@@ -45,9 +45,11 @@ public class OrgSeatUseCase {
   private final OrgStore store;
   private final WorkspaceDirectory directory;
   private final ObjectProvider<NotificationBus> notifications;
+  private final BlueprintUseCase blueprints;
 
   public OrgSeatUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory,
-                        ObjectProvider<NotificationBus> notifications) {
+                        ObjectProvider<NotificationBus> notifications, BlueprintUseCase blueprints) {
+    this.blueprints = blueprints;
     this.guard = guard;
     this.store = store;
     this.directory = directory;
@@ -149,6 +151,7 @@ public class OrgSeatUseCase {
     store.lock(ws);
     Seat seat = activeSeat(ws, seatId);
     if (!seat.vacant()) throw new ConflictException("Empty this seat before archiving it.");
+    blueprints.requireUnused(ws, "seat", seatId, seat.title());
     store.clearHeadSeat(ws, seatId);
     store.archiveSeat(ws, seatId);
     guard.changed(ctx, "seat_archived", seat.title(), seat, null);

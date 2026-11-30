@@ -8,6 +8,7 @@
   <name>Jizza :: workflow (saga engine, interventions, JEXL sandbox)</name>
   <dependencies>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-api</artifactId></dependency>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-sandbox</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-persistence</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-security</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-agents</artifactId></dependency>

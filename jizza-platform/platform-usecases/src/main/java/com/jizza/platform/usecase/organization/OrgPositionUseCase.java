@@ -31,8 +31,10 @@ public class OrgPositionUseCase {
   private final OrgGuard guard;
   private final OrgStore store;
   private final PermissionCatalog catalog;
+  private final BlueprintUseCase blueprints;
 
-  public OrgPositionUseCase(OrgGuard guard, OrgStore store, PermissionCatalog catalog) {
+  public OrgPositionUseCase(OrgGuard guard, OrgStore store, PermissionCatalog catalog, BlueprintUseCase blueprints) {
+    this.blueprints = blueprints;
     this.guard = guard;
     this.store = store;
     this.catalog = catalog;
@@ -132,6 +134,7 @@ public class OrgPositionUseCase {
       throw new ConflictException("This position is used by " + used + (used == 1 ? " seat" : " seats")
           + ". Give those seats another position first.");
     }
+    blueprints.requireUnused(ws, "position", id, position.name());
     store.archivePosition(ws, id);
     guard.changed(ctx, "position_removed", position.name(), position, null);
   }

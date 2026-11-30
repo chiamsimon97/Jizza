@@ -22,7 +22,9 @@
     <module>engine-mcp</module>
     <module>engine-devices</module>
     <module>engine-scheduler</module>
+    <module>engine-sandbox</module>
     <module>engine-workflow</module>
+    <module>engine-blueprint</module>
     <module>engine-webauto</module>
     <module>engine-procedures</module>
     <module>engine-notifications</module>

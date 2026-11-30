@@ -35,11 +35,13 @@ public class OrgTreeUseCase {
   private final OrgGuard guard;
   private final OrgStore store;
   private final WorkspaceDirectory directory;
+  private final BlueprintUseCase blueprints;
 
-  public OrgTreeUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory) {
+  public OrgTreeUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory, BlueprintUseCase blueprints) {
     this.guard = guard;
     this.store = store;
     this.directory = directory;
+    this.blueprints = blueprints;
   }
 
   @Transactional(readOnly = true)
@@ -118,6 +120,7 @@ public class OrgTreeUseCase {
     store.lock(ws);
     Unit unit = activeUnit(ws, id);
     OrgTreeRules.checkArchiveUnit(unit, store.activeChildren(ws, id), store.activeSeats(ws, id));
+    blueprints.requireUnused(ws, "unit", id, unit.name());
     store.archiveUnit(ws, id);
     guard.changed(ctx, "unit_archived", unit.name(), unit, null);
   }

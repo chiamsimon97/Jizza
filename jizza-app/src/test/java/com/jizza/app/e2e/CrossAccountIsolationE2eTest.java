@@ -248,6 +248,12 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
         "positionId", position.json().path("id").asText(), "title", "Owner's seat"));
     assertThat(seat.status()).as(seat.body()).isEqualTo(201);
     firm.put("/api/organization/seats/", seat.json().path("id").asText());
+    // ...and a blueprint, drawn and published: its versions, where-used and draft are all the owner's.
+    var blueprint = ownerFirm.post("/api/organization/blueprints", Map.of("name", "Owner's blueprint", "kind", "company"));
+    assertThat(blueprint.status()).as(blueprint.body()).isEqualTo(201);
+    firm.put("/api/organization/blueprints/", blueprint.json().path("summary").path("id").asText());
+    assertThat(ownerFirm.post("/api/organization/blueprints/" + blueprint.json().path("summary").path("id").asText()
+        + "/publish", Map.of()).ok()).isTrue();
 
     owned.forEach((prefix, id) -> assertThat(id).as("owner's id under %s", prefix).isNotBlank());
   }
@@ -524,6 +530,11 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     assertThat(tree.path("units").findValuesAsText("id")).contains(firm.get("/api/organization/units/"));
     assertThat(tree.path("seats").findValuesAsText("id")).contains(firm.get("/api/organization/seats/"));
     assertThat(tree.path("positions").findValuesAsText("id")).contains(firm.get("/api/organization/positions/"));
+    var blueprints = ownerFirm.get("/api/organization/blueprints").json();
+    assertThat(blueprints.findValuesAsText("id")).contains(firm.get("/api/organization/blueprints/"));
+    assertThat(blueprints.toString()).doesNotContain("Hijacked");
+    assertThat(ownerFirm.get("/api/organization/blueprints/" + firm.get("/api/organization/blueprints/")).json()
+        .path("summary").path("status").asText()).isEqualTo("published");
     // The other account's own organization lists none of the owner's ids.
     String theirs = otherFirm.get("/api/organization/tree").body();
     for (String id : firm.values()) assertThat(theirs).doesNotContain(id);
@@ -531,6 +542,11 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     var seat = otherFirm.post("/api/organization/seats", Map.of("unitId", firm.get("/api/organization/units/"),
         "positionId", firm.get("/api/organization/positions/"), "title", "Intruder"));
     assertThat(seat.ok()).as("seat in the owner's unit: %s", seat.body()).isFalse();
+    // The other organization's own blueprints never list the owner's, and cannot name the owner's unit as an owner.
+    assertThat(otherFirm.get("/api/organization/blueprints").body()).doesNotContain(firm.get("/api/organization/blueprints/"));
+    var borrowed = otherFirm.post("/api/organization/blueprints", Map.of("name", "Borrowed", "kind", "team",
+        "ownerUnitId", firm.get("/api/organization/units/")));
+    assertThat(borrowed.ok()).as("blueprint owned by the owner's unit: %s", borrowed.body()).isFalse();
     var unit = otherFirm.post("/api/organization/units", Map.of("parentId", firm.get("/api/organization/units/"),
         "kind", "TEAM", "name", "Intruder team"));
     assertThat(unit.ok()).as("unit under the owner's unit: %s", unit.body()).isFalse();
