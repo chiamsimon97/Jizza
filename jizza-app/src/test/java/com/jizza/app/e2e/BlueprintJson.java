@@ -147,6 +147,8 @@ final class BlueprintJson {
     Map<String, Object> review = stage("review", "Code review", Map.of("kind", "unit", "unitId", eng, "includeBelow", true),
         "team_queue", List.of(), List.of("backend", "frontend"), field("review_summary", "text", true));
     ((Map<String, Object>) review.get("config")).put("exclude", List.of("backend", "frontend"));
+    ((Map<String, Object>) review.get("config")).put("positions",
+        List.of(acme.positions.get("Team Head"), acme.positions.get("Senior Software Engineer")));
     Map<String, Object> qaConfig = new LinkedHashMap<>();
     qaConfig.put("target", unit(acme.units.get("QA team")));
     qaConfig.put("rule", "head_of_unit");

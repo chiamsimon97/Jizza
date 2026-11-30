@@ -100,7 +100,7 @@ public final class JobVisibilitySql {
     }
     if (!reach.isEmpty()) {
       any.add("(" + a + ".confidential = false and exists (select 1 from org_stage_run r where r.job_id = " + a
-          + ".id and r.status not in ('skipped', 'queued', 'waiting') and (" + String.join(" or ", reach) + ")))");
+          + ".id and r.status not in ('skipped', 'queued') and (" + String.join(" or ", reach) + ")))");
     }
     return String.join(" or ", any);
   }

@@ -18,13 +18,14 @@ public record JobFacts(UUID jobId, UUID parentJobId, boolean confidential, UUID 
                        List<QueuedClaim> queued) {
 
   /**
-   * A stage run: where it runs, which seat it is on and who holds or held it. A stage gives a scope
-   * its view only once it is {@link #reached()}: not skipped, and not still waiting for its turn or
-   * for someone to claim it from a queue (those people have Brief, see {@link QueuedClaim}).
+   * A stage run: where it runs, which seat it is on and who holds or held it. A stage run exists
+   * only once the job has reached the stage; it gives a scope its view once it is {@link #reached()}:
+   * not skipped, and not still in a queue waiting to be claimed (those who may claim it have Brief,
+   * see {@link QueuedClaim}). Assigned but not yet started ("waiting") counts as reached.
    */
   public record StageFact(String nodeId, UUID unitId, UUID seatId, UUID assigneeUserId, String status) {
     public boolean reached() {
-      return !"skipped".equals(status) && !"queued".equals(status) && !"waiting".equals(status);
+      return !"skipped".equals(status) && !"queued".equals(status);
     }
   }
 

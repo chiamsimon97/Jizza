@@ -163,6 +163,38 @@ final class AcmeApi {
     return client;
   }
 
+  /** The whole staff of section 10 with seats (Nikhil without one); Kavya's seat stays vacant. */
+  AcmeApi staff() {
+    String[][] everyone = {
+        {"Sanjay Iyer", "USER", "Delivery/Delivery Manager"}, {"Priya Nair", "USER", "Product management/PM Head"},
+        {"Karan Mehta", "USER", "Product management/Product Manager"}, {"Farah Khan", "USER", "Business analysis/BA Lead"},
+        {"Rohit Bansal", "USER", "Business analysis/Business Analyst"}, {"Arjun Das", "USER", "UI team/UI Lead"},
+        {"Isha Sen", "USER", "UI team/UI Designer"}, {"Vikram Shah", "USER", "Engineering/Engineering Head"},
+        {"Ravi Kumar", "USER", "Backend squad/Team Head"}, {"Meera Joshi", "USER", "Backend squad/Senior Software Engineer"},
+        {"Neha Gupta", "USER", "Frontend squad/Team Head"}, {"Rahul Singh", "USER", "Frontend squad/Software Engineer"},
+        {"Divya Menon", "USER", "QA team/QA Lead"}, {"Lakshmi Pillai", "ADMIN", "HR/HR Head"},
+        {"Joseph Thomas", "ADMIN", "IT and systems/System Admin"}, {"Nikhil Verma", "ADMIN", null}};
+    for (String[] p : everyone) join(p[0], p[1], p[2]);
+    return this;
+  }
+
+  /**
+   * A session of the person acting in their own Individual account (not in the shared account), as
+   * the phone and the My work tab use.
+   */
+  ApiClient individual(String name) {
+    ApiClient c = new ApiClient(port);
+    c.prime();
+    assertThat(c.post("/api/auth/login", Map.of("email", emails.get(name), "password", PASSWORD)).ok()).isTrue();
+    String personal = null;
+    for (JsonNode m : c.get("/api/me/context").json().path("workspaces")) {
+      if ("PERSONAL".equals(m.path("type").asText())) personal = m.path("id").asText();
+    }
+    assertThat(personal).isNotNull();
+    assertThat(c.post("/api/me/active-workspace", Map.of("workspaceId", personal)).ok()).isTrue();
+    return c;
+  }
+
   /**
    * A Super Admin signed in with two-step verification, as the bootstrapper would make one from
    * configuration: the role is set in the database, which the caller undoes afterwards.

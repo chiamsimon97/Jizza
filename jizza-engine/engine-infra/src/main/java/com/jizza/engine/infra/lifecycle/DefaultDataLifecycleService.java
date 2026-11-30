@@ -366,6 +366,8 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
     audit.record(userId, ActorType.USER, userId, "data.hard_delete_requested", null, null);
 
     for (FileEntity file : files.findByUserId(userId)) {
+      // A file attached to a job belongs to the organization and stays when its uploader goes.
+      if (file.getWorkspaceId() != null) continue;
       try {
         storage.delete(file.getStorageRef());
       } catch (RuntimeException e) {

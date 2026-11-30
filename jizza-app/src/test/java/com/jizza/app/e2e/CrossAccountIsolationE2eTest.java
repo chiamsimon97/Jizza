@@ -254,6 +254,11 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     firm.put("/api/organization/blueprints/", blueprint.json().path("summary").path("id").asText());
     assertThat(ownerFirm.post("/api/organization/blueprints/" + blueprint.json().path("summary").path("id").asText()
         + "/publish", Map.of()).ok()).isTrue();
+    // ...and a job posted on it (Start straight to Hand back, so it closes at once): the job, its events and its number are the owner's.
+    var job = ownerFirm.post("/api/organization/jobs", Map.of("blueprintId", blueprint.json().path("summary").path("id").asText(),
+        "title", "Owner's job", "startValues", Map.of()));
+    assertThat(job.status()).as(job.body()).isEqualTo(201);
+    firm.put("/api/organization/jobs/", job.json().path("id").asText());
 
     owned.forEach((prefix, id) -> assertThat(id).as("owner's id under %s", prefix).isNotBlank());
   }
@@ -535,8 +540,13 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     assertThat(blueprints.toString()).doesNotContain("Hijacked");
     assertThat(ownerFirm.get("/api/organization/blueprints/" + firm.get("/api/organization/blueprints/")).json()
         .path("summary").path("status").asText()).isEqualTo("published");
-    // The other account's own organization lists none of the owner's ids.
-    String theirs = otherFirm.get("/api/organization/tree").body();
+    var ownJob = ownerFirm.get("/api/organization/jobs/" + firm.get("/api/organization/jobs/")).json();
+    assertThat(ownJob.path("title").asText()).isEqualTo("Owner's job");
+    assertThat(ownJob.path("status").asText()).as("nobody changed the owner's job").isEqualTo("done");
+    // The other account's own organization lists none of the owner's ids, jobs included, and so does My work.
+    String theirs = otherFirm.get("/api/organization/tree").body()
+        + otherFirm.get("/api/organization/jobs?status=all").body() + otherFirm.get("/api/me/org-work").body()
+        + other.get("/api/me/org-work").body();
     for (String id : firm.values()) assertThat(theirs).doesNotContain(id);
     // And a unit id in a request body cannot attach the other account's new seat to the owner's tree.
     var seat = otherFirm.post("/api/organization/seats", Map.of("unitId", firm.get("/api/organization/units/"),

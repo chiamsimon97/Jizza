@@ -93,8 +93,7 @@ class OrgFixtureDTest {
         List.of(new StageFact("it_setup", unit("IT and systems"), seat("IT and systems", "System Admin"),
                 acme.user("Joseph Thomas"), "active"),
             new StageFact("team_welcome", unit("QA team"), seat("QA team", "QA Lead"),
-                acme.user("Divya Menon"), "active"),
-            new StageFact("hr_close", unit("HR"), seat("HR", "HR Head"), null, "waiting")),
+                acme.user("Divya Menon"), "active")),
         List.of());
   }
 
@@ -194,8 +193,8 @@ class OrgFixtureDTest {
         seat("Engineering", "Engineering Head"), eng2207().participantUserIds(), stages, List.of());
     assertThat(OrgVisibility.viewLevel(snapshot, who("Divya Menon"), reached, job1042(), List.of()))
         .isEqualTo(ViewLevel.FULL);
-    // A skipped stage is not a stage that ran, and nor is one still waiting for its turn.
-    for (String status : List.of("skipped", "waiting")) {
+    // A skipped stage is not a stage that ran, and nor is one still unclaimed in a queue.
+    for (String status : List.of("skipped", "queued")) {
       List<StageFact> notRun = new ArrayList<>(eng2207().stages());
       notRun.add(new StageFact("qa", unit("QA team"), seat("QA team", "QA Lead"), null, status));
       JobFacts job = new JobFacts(eng2207().jobId(), eng2207().parentJobId(), false, acme.user("Vikram Shah"),
@@ -337,7 +336,7 @@ class OrgFixtureDTest {
     assertThat(predicate.sql()).contains("j.workspace_id = :ws").contains("j.posted_by_user_id = :uid")
         .contains("org_job_participant").contains("u.path like :prefix0")
         .contains("j.confidential = false").contains("pj.id = j.parent_job_id")
-        .contains("r.status not in ('skipped', 'queued', 'waiting')");
+        .contains("r.status not in ('skipped', 'queued')");
     assertThat(predicate.params()).containsEntry("uid", acme.user("Priya Nair"))
         .containsEntry("prefix0", acme.u("Product management").path() + "%").containsKey("seatIds");
 
