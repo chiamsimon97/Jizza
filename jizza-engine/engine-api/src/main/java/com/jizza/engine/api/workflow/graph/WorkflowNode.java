@@ -41,6 +41,7 @@ public record WorkflowNode(String id, NodeType type, String label, JsonNode conf
     if (type == NodeType.CONNECTOR_TOOL) {
       return config == null || config.path("sideEffecting").asBoolean(true);
     }
+    if (type == NodeType.ORG_JOB) return config != null && !"read".equals(config.path("action").asText());
     return type == NodeType.MCP_TOOL;
   }
 }

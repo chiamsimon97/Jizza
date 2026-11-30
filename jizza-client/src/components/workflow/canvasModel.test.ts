@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addAfter, addNode, applyStepEdit, newNode, branchByButton, buttonPathsAfter, clickedCondition, cloneNodes, descendantsOf, emptyGraph, exitsOf, fieldIssues, fromDuration, fromGraph, insertChain, insertOnEdge, issues, nextCaseId, problems, recordedItem, setNext, targetsFor, tidy,
+  addAfter, addNode, applyStepEdit, newNode, branchByButton, buttonPathsAfter, clickedCondition, cloneNodes, descendantsOf, emptyGraph, exitsOf, fieldIssues, fromDuration, groupOf, fromGraph, insertChain, insertOnEdge, issues, nextCaseId, problems, recordedItem, setNext, targetsFor, tidy,
   toDuration, toGraph, type CanvasGraph, unreachable, updateNode, NODE_META, PALETTE, PALETTE_GROUPS, WEB_PALETTE,
 } from './canvasModel'
 
@@ -333,5 +333,18 @@ describe('check steps', () => {
     expect(added.graph.edges.some(e => e.from === 'c' && e.branch === 'false')).toBe(false)
     const asked = addNode(graph, 'NOTIFY', 0, 10, 'c')
     expect(asked.graph.edges).toContainEqual({ from: 'c', to: asked.id, branch: 'false' })
+  })
+})
+
+describe('Work a job step', () => {
+  it('needs an action, is listed under Organization, and survives a round trip', () => {
+    const hook = addAfter(emptyGraph(), 'start', null, 'ORG_JOB')
+    expect(groupOf('ORG_JOB')).toBe('Organization')
+    const node = hook.graph.nodes.find(n => n.id === hook.id)!
+    expect(fieldIssues(node).map(i => i.field)).toEqual(['action'])
+    const set = { ...node, config: { action: 'fill', arguments: { fields: { priority: 'P2' } } } }
+    expect(fieldIssues(set)).toEqual([])
+    const back = fromGraph(toGraph({ ...hook.graph, nodes: hook.graph.nodes.map(n => (n.id === hook.id ? set : n)) }))
+    expect(back.nodes.find(n => n.id === hook.id)).toMatchObject({ type: 'ORG_JOB', config: { action: 'fill' } })
   })
 })

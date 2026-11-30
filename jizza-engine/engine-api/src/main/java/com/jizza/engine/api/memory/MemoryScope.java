@@ -1,14 +1,26 @@
 package com.jizza.engine.api.memory;
 
+import com.jizza.engine.api.enums.DataClassification;
 import java.util.List;
 
 /**
  * Which memories a reader may see. A memory is visible when it is shared (no domains) or shares a
  * domain with the reader; {@code allDomains} sees every domain. Restricted facts are seen only with
  * {@code withRestricted}, which only the user looking at their own memory has: no agent is ever
- * handed one, whatever its domains.
+ * handed one, whatever its domains. {@code hideSensitive} also hides health and financial facts: it
+ * is set while an agent works with the content of an organization.
  */
-public record MemoryScope(List<String> domains, boolean allDomains, boolean withRestricted) {
+public record MemoryScope(List<String> domains, boolean allDomains, boolean withRestricted,
+                          boolean hideSensitive) {
+
+  public MemoryScope(List<String> domains, boolean allDomains, boolean withRestricted) {
+    this(domains, allDomains, withRestricted, false);
+  }
+
+  /** The same scope, without health and financial facts. */
+  public MemoryScope withoutSensitive() {
+    return new MemoryScope(domains, allDomains, withRestricted, true);
+  }
 
   /** The user, looking at their own memory. */
   public static MemoryScope everything() { return new MemoryScope(List.of(), true, true); }
@@ -30,5 +42,11 @@ public record MemoryScope(List<String> domains, boolean allDomains, boolean with
 
   public boolean sees(List<String> memoryDomains, boolean restricted) {
     return (withRestricted || !restricted) && sees(memoryDomains);
+  }
+
+  public boolean sees(List<String> memoryDomains, boolean restricted, DataClassification classification) {
+    if (hideSensitive && (classification == DataClassification.HEALTH
+        || classification == DataClassification.FINANCIAL)) return false;
+    return sees(memoryDomains, restricted);
   }
 }

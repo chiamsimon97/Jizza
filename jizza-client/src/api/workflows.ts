@@ -53,6 +53,10 @@ export const workflowsApi = {
   setFormTrigger: (id: string, formId: string | null) =>
     api.put<WorkflowDto>(`/api/workflows/${id}/form-trigger`, { formId }),
 
+  /** Starts the workflow when a job reaches the person in an organization; null for none. */
+  setOrgTrigger: (id: string, organizationId: string | null) =>
+    api.put<WorkflowDto>(`/api/me/org-work/workflow-trigger/${id}`, { organizationId }),
+
   /** Starts the workflow when a service trigger fires; null for none. */
   setServiceTrigger: (id: string, triggerId: string | null) =>
     api.put<WorkflowDto>(`/api/workflows/${id}/service-trigger`, { triggerId }),

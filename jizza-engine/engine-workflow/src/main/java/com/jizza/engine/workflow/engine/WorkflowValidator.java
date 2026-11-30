@@ -1,5 +1,6 @@
 package com.jizza.engine.workflow.engine;
 
+import com.jizza.engine.workflow.nodes.OrgJobNodeExecutor;
 import com.jizza.engine.api.enums.NodeType;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.workflow.graph.WorkflowEdge;
@@ -49,6 +50,12 @@ public class WorkflowValidator {
         case MCP_TOOL -> {
           requireConfig(node, "serverId");
           requireConfig(node, "tool");
+        }
+        case ORG_JOB -> {
+          if (node.config() == null || !OrgJobNodeExecutor.TOOLS.containsKey(node.config().path("action").asText(""))) {
+            throw new ValidationException("Job step '" + node.id()
+                + "' needs an 'action': read, fill, start, hand_back or send_back");
+          }
         }
         case AGENT_STEP -> {
           requireConfig(node, "agentId");

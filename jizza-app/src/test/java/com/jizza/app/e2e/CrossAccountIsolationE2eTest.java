@@ -561,8 +561,15 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     // The other account's own organization lists none of the owner's ids, jobs included, and so does My work.
     String theirs = otherFirm.get("/api/organization/tree").body()
         + otherFirm.get("/api/organization/jobs?status=all").body() + otherFirm.get("/api/me/org-work").body()
-        + other.get("/api/me/org-work").body();
+        + other.get("/api/me/org-work").body()
+        + otherFirm.get("/api/me/org-memory").body() + other.get("/api/me/org-memory").body();
     for (String id : firm.values()) assertThat(theirs).doesNotContain(id);
+    // "Whose memory is whose" lists only the caller's own accounts, and forgetting reaches only their own.
+    for (var account : other.get("/api/me/org-memory").json().path("accounts")) {
+      assertThat(account.path("account").asText()).isEqualTo("Other's firm");
+    }
+    assertThat(other.post("/api/me/org-memory/" + UUID.randomUUID() + "/forget", Map.of()).status())
+        .isEqualTo(404);
     // And a unit id in a request body cannot attach the other account's new seat to the owner's tree.
     var seat = otherFirm.post("/api/organization/seats", Map.of("unitId", firm.get("/api/organization/units/"),
         "positionId", firm.get("/api/organization/positions/"), "title", "Intruder"));

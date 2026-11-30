@@ -54,6 +54,11 @@ public interface WorkflowRegistry {
     throw new UnsupportedOperationException("Form triggers are not supported here");
   }
 
+  /** Sets the trigger filters kept with the workflow (for example "a job reaches me"); null clears them. */
+  default WorkflowDto setTriggerConfig(UUID workflowId, com.fasterxml.jackson.databind.JsonNode triggerConfig) {
+    throw new UnsupportedOperationException("Trigger settings are not supported here");
+  }
+
   /** Makes the service trigger start the workflow whenever it fires; null stops any starting it. */
   default WorkflowDto setServiceTrigger(UUID workflowId, UUID triggerId) {
     throw new UnsupportedOperationException("Service triggers are not supported here");

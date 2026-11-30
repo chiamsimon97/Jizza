@@ -58,6 +58,8 @@ class OrgSwitchedOffE2eTest extends E2eSupport {
     assertThat(owner.get("/api/organization/blueprints/" + UUID.randomUUID() + "/repeats").status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/units", Map.of()).status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/seats", Map.of()).status()).isEqualTo(404);
+    assertThat(owner.get("/api/me/org-memory").status()).isEqualTo(404);
+    assertThat(owner.post("/api/me/org-memory/" + UUID.randomUUID() + "/forget", Map.of()).status()).isEqualTo(404);
     assertThat(owner.get("/api/organization/listing").status()).as("the public listing is unaffected").isNotEqualTo(404);
     assertThat(owner.get("/api/organization/agent-templates").status()).isNotEqualTo(404);
 
@@ -67,7 +69,7 @@ class OrgSwitchedOffE2eTest extends E2eSupport {
           .as("%s is registered with Blueprints off", e.getKey())
           .doesNotContain("rest.organization");
       assertThat(e.getKey().getPatternValues()).noneMatch(p -> p.startsWith("/api/me/org-work")
-          || p.equals("/api/organization/tree"));
+          || p.startsWith("/api/me/org-memory") || p.equals("/api/organization/tree"));
     }
   }
 }

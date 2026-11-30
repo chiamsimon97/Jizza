@@ -22,10 +22,13 @@ package com.jizza.engine.api.enums;
  *
  * <p>{@code DEVICE_ACTION} runs one action of the device action catalog on one of the person's
  * paired devices (a laptop, a phone) and waits for the device's result without holding a worker.
+ *
+ * <p>{@code ORG_JOB} does one thing to a job that reached the person in an organization (read it,
+ * fill its returns, start, hand back, send back), under the person's own guardrails.
  */
 public enum NodeType {
   TRIGGER, CONNECTOR_TOOL, AGENT_STEP, TRANSFORM, BRANCH, HUMAN_INTERVENTION, END,
   PARALLEL, JOIN, WAIT, SUB_WORKFLOW, FOR_EACH,
   APPROVAL, HTTP_REQUEST, FILTER, SWITCH, SET_VARIABLE, STORAGE, NOTIFY, MCP_TOOL, SCRIPT,
-  DEVICE_ACTION
+  DEVICE_ACTION, ORG_JOB
 }

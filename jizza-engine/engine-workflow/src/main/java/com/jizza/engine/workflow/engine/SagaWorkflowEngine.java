@@ -112,7 +112,8 @@ public class SagaWorkflowEngine implements WorkflowEngine,
    * this one. Device actions are already asynchronous: they hand the command over and park.
    */
   static final Set<NodeType> RUN_ALONGSIDE = Set.of(NodeType.HTTP_REQUEST,
-      NodeType.CONNECTOR_TOOL, NodeType.MCP_TOOL, NodeType.AGENT_STEP, NodeType.SCRIPT);
+      NodeType.CONNECTOR_TOOL, NodeType.MCP_TOOL, NodeType.AGENT_STEP, NodeType.SCRIPT,
+      NodeType.ORG_JOB);
 
   /** Threads for steps running alongside others; virtual, so a waiting step costs next to nothing. */
   private final java.util.concurrent.ExecutorService stepThreads =

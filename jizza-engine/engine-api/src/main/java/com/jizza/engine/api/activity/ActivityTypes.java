@@ -25,6 +25,8 @@ public final class ActivityTypes {
   public static final String TOOL_API = "tool.api";
   /** The memory an agent was handed before it started. */
   public static final String MEMORY_USED = "memory.used";
+  /** A tool handed the job content of an organization: nothing from it is learned unless allowed. */
+  public static final String ORG_CONTENT = "org.content";
   /** Something saved to memory during the job. */
   public static final String MEMORY_SAVED = "memory.saved";
   /** Data a tool returned that is worth showing, already summarised. */

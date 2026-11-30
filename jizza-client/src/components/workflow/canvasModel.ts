@@ -12,7 +12,7 @@ import { readGroups, writeGroups, type StepGroup } from './groupModel'
 export type NodeType = 'TRIGGER' | 'AGENT_STEP' | 'HUMAN_INTERVENTION' | 'CONNECTOR_TOOL' | 'TRANSFORM' | 'BRANCH' | 'END'
   | 'PARALLEL' | 'JOIN' | 'WAIT' | 'SUB_WORKFLOW' | 'FOR_EACH'
   | 'APPROVAL' | 'HTTP_REQUEST' | 'FILTER' | 'SWITCH' | 'SET_VARIABLE' | 'STORAGE' | 'NOTIFY'
-  | 'MCP_TOOL' | 'SCRIPT' | 'DEVICE_ACTION'
+  | 'MCP_TOOL' | 'SCRIPT' | 'DEVICE_ACTION' | 'ORG_JOB'
 
 /**
  * Which exit of a node an edge leaves from: "true"/"false" on a branch, a lane letter on a
@@ -90,6 +90,7 @@ export const NODE_META: Record<NodeType, { label: string; desc: string; tone: st
   STORAGE: { label: 'Storage', desc: 'Remembers values between runs.', tone: 'bg-slate-600 text-white' },
   NOTIFY: { label: 'Notify me', desc: 'Sends you a notification.', tone: 'bg-rose-500 text-white' },
   MCP_TOOL: { label: 'MCP tool', desc: 'Calls a tool on an MCP server you added.', tone: 'bg-violet-700 text-white' },
+  ORG_JOB: { label: 'Work a job', desc: 'Reads, fills in, starts or hands back the job that reached you in an organization, as your agent would.', tone: 'bg-indigo-700 text-white' },
   DEVICE_ACTION: { label: 'Device action', desc: 'Runs an action on your computer or phone with the Jizza Agent app.', tone: 'bg-stone-700 text-white' },
 }
 
@@ -178,6 +179,7 @@ export const WEB_ELEMENT_INPUT_ACTIONS = new Set([
 export const PALETTE_GROUPS: Array<{ title: string; icon?: 'globe'; entries: PaletteEntry[] }> = [
   { title: 'Agents and people', entries: entries('Agents and people', 'AGENT_STEP', 'HUMAN_INTERVENTION', 'APPROVAL', 'NOTIFY') },
   { title: 'Apps and webhooks', entries: entries('Apps and webhooks', 'CONNECTOR_TOOL', 'MCP_TOOL', 'HTTP_REQUEST', 'DEVICE_ACTION') },
+  { title: 'Organization', entries: entries('Organization', 'ORG_JOB') },
   { title: 'Web Automation', icon: 'globe', entries: WEB_PALETTE },
   { title: 'Data', entries: entries('Data', 'TRANSFORM', 'SCRIPT', 'SET_VARIABLE', 'STORAGE') },
   { title: 'Conditions and paths', entries: entries('Conditions and paths', 'BRANCH', 'SWITCH', 'FILTER', 'PARALLEL', 'JOIN') },
@@ -617,6 +619,7 @@ export function fieldIssues(n: CanvasNode, name = `"${n.label}"`): FieldIssue[] 
   if (n.type === 'AGENT_STEP' && !text(n.config.agentId)) add('agentId', `${name} needs an agent.`)
   if (n.type === 'AGENT_STEP' && !text(n.config.instruction) && !text(n.config.instructionExpr)) add('instruction', `${name} needs an instruction.`)
   if (n.type === 'CONNECTOR_TOOL' && !text(n.config.toolId)) add('toolId', `${name} needs a service action.`)
+  if (n.type === 'ORG_JOB' && !text(n.config.action)) add('action', `${name} needs what to do with the job.`)
   if (n.type === 'MCP_TOOL' && !text(n.config.serverId)) add('serverId', `${name} needs an MCP server.`)
   if (n.type === 'DEVICE_ACTION' && !text(n.config.action)) add('action', `${name} needs an action to run on the device.`)
   if (n.type === 'DEVICE_ACTION' && n.config.preset === 'web' && WEB_ELEMENT_ACTIONS.has(text(n.config.action))) {

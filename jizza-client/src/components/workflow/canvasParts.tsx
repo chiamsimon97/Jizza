@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Bell, Bot, Braces, Clock, Code2, Database, Filter, Flag, GitBranch, GitMerge, Hand, Play, Plug, Repeat, Search,
+  Bell, Bot, Braces, Briefcase, Clock, Code2, Database, Filter, Flag, GitBranch, GitMerge, Hand, Play, Plug, Repeat, Search,
   Server, ShieldCheck, Shuffle, Signpost, Split, Webhook, Workflow,
   MonitorSmartphone,
 } from 'lucide-react'
@@ -34,11 +34,16 @@ export function exitLabel(b: Exit, node?: CanvasNode): string {
   return 'abc'.includes(b) ? `path ${'abc'.indexOf(b) + 1}` : b
 }
 
+/** What a Work a job step can do, as the person sees it. */
+export const ORG_JOB_ACTIONS: Record<string, string> = {
+  read: 'Read the job', fill: 'Fill in the stage', start: 'Start the stage', hand_back: 'Hand the stage back', send_back: 'Send the job back',
+}
+
 export const NODE_ICON: Record<NodeType, typeof Bot> = {
   TRIGGER: Play, AGENT_STEP: Bot, HUMAN_INTERVENTION: Hand, CONNECTOR_TOOL: Plug, TRANSFORM: Shuffle, BRANCH: GitBranch, END: Flag,
   PARALLEL: Split, JOIN: GitMerge, WAIT: Clock, SUB_WORKFLOW: Workflow, FOR_EACH: Repeat,
   APPROVAL: ShieldCheck, HTTP_REQUEST: Webhook, FILTER: Filter, SWITCH: Signpost, SET_VARIABLE: Braces, STORAGE: Database, NOTIFY: Bell,
-  MCP_TOOL: Server, SCRIPT: Code2, DEVICE_ACTION: MonitorSmartphone,
+  MCP_TOOL: Server, SCRIPT: Code2, DEVICE_ACTION: MonitorSmartphone, ORG_JOB: Briefcase,
 }
 
 export function summarise(node: CanvasNode, agent?: AgentDto): string {
@@ -59,6 +64,7 @@ function describe(node: CanvasNode, agent?: AgentDto): string {
     case 'HUMAN_INTERVENTION': return String(c.prompt ?? 'Pauses and asks you')
     case 'CONNECTOR_TOOL': return c.toolName ? String(c.toolName) : c.toolId ? 'Service action set' : 'Choose a service action'
     case 'MCP_TOOL': return c.tool ? `${c.serverName ? `${String(c.serverName)} · ` : ''}${String(c.toolLabel ?? c.tool)}` : c.serverId ? 'Choose a tool' : 'Choose an MCP server and tool'
+    case 'ORG_JOB': return ORG_JOB_ACTIONS[String(c.action ?? '')] ?? 'Choose what to do with the job'
     case 'DEVICE_ACTION': return c.action ? `${String(c.actionTitle ?? c.action)}${c.deviceName ? ` on ${String(c.deviceName)}` : ''}` : 'Choose what to do on a device'
     case 'TRANSFORM': return String(c.expression ?? 'Set an expression')
     case 'SCRIPT': {

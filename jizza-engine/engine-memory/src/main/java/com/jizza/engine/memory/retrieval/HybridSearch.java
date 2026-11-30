@@ -147,7 +147,7 @@ public class HybridSearch {
     List<Ranked> ranked = new ArrayList<>();
     for (MemoryEntryEntity m : memories.findAllById(candidates.keySet())) {
       if (!m.getUserId().equals(userId) || m.getStatus() != MemoryStatus.ACTIVE) continue;
-      if (!scope.sees(List.of(m.getDomains()), m.isRestricted())) continue;
+      if (!scope.sees(List.of(m.getDomains()), m.isRestricted(), m.getClassification())) continue;
       if (m.getExpiresAt() != null && m.getExpiresAt().isBefore(now)) continue;
 
       Candidate c = candidates.get(m.getId());

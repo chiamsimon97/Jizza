@@ -1013,6 +1013,8 @@ export interface WorkflowDto {
   enabled?: boolean
   /** The form whose submissions start it. */
   formId?: string | null
+  /** Other starts, such as "a job reaches me" (kind org_job_reaches_me, with the organization it is for). */
+  triggerConfig?: { kind?: string; organizationId?: string; blueprintId?: string; stage?: string } | null
 }
 
 export type RunStatus = 'RUNNING' | 'PAUSED_WAITING_INSTRUCTION' | 'WAITING' | 'DONE' | 'FAILED' | 'CANCELLED'

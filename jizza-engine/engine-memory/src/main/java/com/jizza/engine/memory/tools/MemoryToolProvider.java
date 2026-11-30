@@ -195,7 +195,20 @@ public class MemoryToolProvider implements ToolProvider {
     return ToolResult.ok(out);
   }
 
+  private com.jizza.engine.memory.learning.OrgLearning orgLearning;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setOrgLearning(com.jizza.engine.memory.learning.OrgLearning orgLearning) {
+    this.orgLearning = orgLearning;
+  }
+
   private ToolResult remember(AgentEntity agent, JsonNode args) {
+    // While an organization's content is in hand, nothing is saved unless the organization allows it.
+    if (orgLearning != null && !orgLearning.mayLearn(agent.getUserId())) {
+      return ToolResult.ok(Json.obj().put("outcome", "not_saved")
+          .put("note", "This work involves an organization's content, and the organization does not let "
+              + "members' agents remember it, so nothing was saved."));
+    }
     MemoryCategory category = parse(MemoryCategory.class, args.path("category").asText(null), "category");
     List<UUID> about = new ArrayList<>();
     for (JsonNode ref : args.path("about")) {
@@ -208,7 +221,7 @@ public class MemoryToolProvider implements ToolProvider {
             ? parse(DataClassification.class, args.path("classification").asText(), "classification") : null,
         props.getWrite().getAgentConfidence(),
         args.hasNonNull("importance") ? args.path("importance").asDouble() : null,
-        MemorySource.AGENT, "agent:" + agent.getKey(), false, about,
+        MemorySource.AGENT, com.jizza.engine.memory.learning.OrgLearning.tag("agent:" + agent.getKey()), false, about,
         args.path("shared").asBoolean(false) ? List.of()
             // What a custom agent learns stays in its own domain unless it shares it.
             : agent.isCustom() && agent.getDomain() != null ? List.of(agent.getDomain()) : null,
@@ -269,7 +282,7 @@ public class MemoryToolProvider implements ToolProvider {
       return ToolResult.error("'id' must be a memory id");
     }
     MemoryScope scope = scopes.forAgent(agent);
-    Optional<Memory> memory = store.get(agent.getUserId(), id).filter(m -> scope.sees(m.domains(), m.restricted()));
+    Optional<Memory> memory = store.get(agent.getUserId(), id).filter(m -> scope.sees(m.domains(), m.restricted(), m.classification()));
     if (memory.isEmpty()) return ToolResult.error("No memory with id " + id + " that you can see");
     store.retire(agent.getUserId(), id, textOrNull(args.path("reason")), Actor.agent(agent.getId()));
     return ToolResult.ok(Json.obj().put("id", id.toString()).put("status", "retired"));

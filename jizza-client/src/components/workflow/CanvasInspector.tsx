@@ -13,7 +13,7 @@ import {
   MAX_CASES, NODE_META, buttonPathsAfter, clickedCondition, groupButtonsOf, WEB_ELEMENT_ACTIONS, WEB_ELEMENT_INPUT_ACTIONS, WEB_PALETTE, casesOf, fieldIssues, fromDuration, isInlineScript, issues as findIssues, nextCaseId, recordedItem, toDuration, updateNode,
   type CanvasGraph, type CanvasNode, type FieldIssue, type SwitchCase,
 } from './canvasModel'
-import { NODE_ICON } from './canvasParts'
+import { NODE_ICON, ORG_JOB_ACTIONS } from './canvasParts'
 import { LayerFields } from './LayerFields'
 import { FoldSection, MoreOptions, countOf } from './MoreOptions'
 import { GOES_BACK, GoBackFields } from './GoBackFields'
@@ -305,6 +305,16 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
             </select>
           </Labelled>
           <JsonField key={node.id} label="Arguments (JSON)" value={node.config.arguments} onChange={v => setConfig({ arguments: v })} />
+        </>}
+
+        {node.type === 'ORG_JOB' && <>
+          <Labelled label="Do this to the job" required missing={isMissing('action')} hint="The job that reached you; your guardrails decide it as they would for your agent.">
+            <select className={fieldClass} value={str('action')} onChange={e => setConfig({ action: e.target.value || undefined })}>
+              <option value="">Choose…</option>
+              {Object.entries(ORG_JOB_ACTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </Labelled>
+          <JsonField key={node.id} label="Arguments (JSON, optional)" value={node.config.arguments} hint="For example the fields to fill in. Text can use {{ … }}." onChange={v => setConfig({ arguments: v })} />
         </>}
 
         {node.type === 'MCP_TOOL' && <McpToolFields node={node} servers={mcpServers} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />}

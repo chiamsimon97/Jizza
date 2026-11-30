@@ -1,6 +1,7 @@
 package com.jizza.engine.api.autonomy;
 
 import com.jizza.engine.api.enums.ActionType;
+import com.jizza.engine.api.enums.AutonomyRule;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,5 +24,14 @@ public interface ActionTypeSource {
    */
   default boolean alwaysAsks(UUID agentId, String toolRef) {
     return false;
+  }
+
+  /**
+   * What to do with a call to this tool when none of the person's rules covers it, for a source
+   * that knows its own tools are safe to run without asking, such as filling in a form that only
+   * changes the organization's own record. Empty leaves the built-in default for the kind of tool.
+   */
+  default Optional<AutonomyRule> defaultRule(UUID agentId, String toolRef) {
+    return Optional.empty();
   }
 }

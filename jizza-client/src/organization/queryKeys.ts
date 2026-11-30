@@ -39,3 +39,8 @@ export const workKeys = {
   list: ['org-work', 'list'] as const,
   job: (workspaceId: string, jobId: string) => ['org-work', 'job', workspaceId, jobId] as const,
 }
+
+/** "Whose memory is whose" is the person's own, across accounts: `['org-memory']`. */
+export const memoryKeys = {
+  all: ['org-memory'] as const,
+}

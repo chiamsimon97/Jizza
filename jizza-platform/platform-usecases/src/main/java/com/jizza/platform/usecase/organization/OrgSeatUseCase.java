@@ -47,9 +47,14 @@ public class OrgSeatUseCase {
   private final ObjectProvider<NotificationBus> notifications;
   private final BlueprintUseCase blueprints;
   private final OrgSeatChangeUseCase changes;
+  private final JobTriggerStarter triggers;
+  private final OrgMemoryUseCase memory;
 
   public OrgSeatUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory,
-                        ObjectProvider<NotificationBus> notifications, BlueprintUseCase blueprints, OrgSeatChangeUseCase changes) {
+                        ObjectProvider<NotificationBus> notifications, BlueprintUseCase blueprints, OrgSeatChangeUseCase changes,
+                        JobTriggerStarter triggers, OrgMemoryUseCase memory) {
+    this.triggers = triggers;
+    this.memory = memory;
     this.blueprints = blueprints;
     this.changes = changes;
     this.guard = guard;
@@ -202,6 +207,28 @@ public class OrgSeatUseCase {
     }
     changes.seatsVacated(ws, event.userId(), name, true);
     store.deleteProfile(ws, event.userId());
+    leaveAutomation(ws, event.userId());
+  }
+
+  /**
+   * The person's workflows for this organization are switched off and what their agents learned from
+   * its jobs is forgotten (spec 2.12). Their Individual account keeps everything else.
+   */
+  private void leaveAutomation(UUID ws, UUID userId) {
+    try {
+      List<String> off = triggers.switchOff(userId, ws);
+      int forgotten = memory.forgetFrom(userId, ws);
+      if (off.isEmpty() && forgotten == 0) return;
+      String name = directory.workspace(ws).map(w -> w.name()).orElse("the organization");
+      StringBuilder note = new StringBuilder("You left ").append(name).append(".");
+      if (!off.isEmpty()) note.append(" Switched off: ").append(String.join(", ", off)).append(".");
+      if (forgotten > 0) note.append(" Forgot ").append(forgotten).append(forgotten == 1 ? " memory" : " memories")
+          .append(" learned from its jobs.");
+      notifications.ifAvailable(bus -> bus.raise(NotificationKind.INFO, null,
+          NotificationContext.info(userId, note.toString())));
+    } catch (RuntimeException e) {
+      log.warn("Could not clean up a leaver's automation for account {}", ws, e);
+    }
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────

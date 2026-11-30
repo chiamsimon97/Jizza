@@ -158,11 +158,12 @@ public class JobUseCase {
   private final OrgClockService clocks;
   private final OrgAssignerSnapshots snapshots;
   private final int actionsPerHour;
+  private final JobTriggerStarter triggers;
   private final Map<String, Deque<Instant>> recent = new ConcurrentHashMap<>();
 
   public JobUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore blueprints, JobStore store,
                     JobEngine engine, Assigner assigner, WorkspaceDirectory directory,
-                    ObjectProvider<NotificationBus> notifications, OrgClockService clocks, OrgAssignerSnapshots snapshots,
+                    ObjectProvider<NotificationBus> notifications, OrgClockService clocks, OrgAssignerSnapshots snapshots, JobTriggerStarter triggers,
                     @Value("${jizza.org.limits.posts-per-hour:60}") int postsPerHour,
                     @Value("${jizza.org.limits.actions-per-hour:600}") int actionsPerHour) {
     this.guard = guard;
@@ -176,6 +177,7 @@ public class JobUseCase {
     this.notifications = notifications;
     this.clocks = clocks;
     this.snapshots = snapshots;
+    this.triggers = triggers;
     this.postsPerHour = postsPerHour;
     this.actionsPerHour = actionsPerHour;
   }
@@ -299,6 +301,7 @@ public class JobUseCase {
       store.addParticipant(l.ws(), l.job.id(), l.ctx.userId(), "assigned");
       store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "claimed", run.id(), Json.obj()
           .put("stage", run.nodeLabel()).put("attempt", run.attempt()).put("seat", seat.title()));
+      triggers.assigned(l.ws(), l.job, run, l.ctx.userId());
       return false;
     });
   }
@@ -545,6 +548,7 @@ public class JobUseCase {
       store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "reassigned", run.id(), Json.obj()
           .put("stage", run.nodeLabel()).put("to", name).put("from", run.assigneeName()));
       tell(l, seat.holderUserId(), "Reassigned to you: " + l.job.numberText() + " " + run.nodeLabel(), run);
+      triggers.assigned(l.ws(), l.job, run, seat.holderUserId());
       return false;
     });
   }
@@ -973,6 +977,7 @@ public class JobUseCase {
       store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
       String what = gate ? "Waiting for your decision: " : e.attempt() > 1 && again.isPresent() ? "Sent back to you: " : "Assigned to you: ";
       tell(l, a.userId(), what + l.job.numberText() + " " + l.job.title() + " · " + node.name(), run);
+      triggers.assigned(ws, l.job, run, a.userId());
     } else if (queue != null) {
       OrgSnapshot snapshot = l.snapshot();
       Set<UUID> told = new LinkedHashSet<>();

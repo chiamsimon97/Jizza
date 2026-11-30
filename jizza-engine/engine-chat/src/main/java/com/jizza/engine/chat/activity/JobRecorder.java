@@ -47,6 +47,7 @@ public class JobRecorder implements ActivitySink {
   private final List<JobEventDto> kept = new ArrayList<>();
   private final StringBuilder partial = new StringBuilder();
   private volatile boolean cancelled;
+  private volatile UUID orgContent;
 
   public JobRecorder(UUID jobId, UUID userId, UUID conversationId, String origin, boolean persist,
                      JobEventRepository events, TransactionTemplate tx, RealtimeGateway realtime) {
@@ -69,10 +70,20 @@ public class JobRecorder implements ActivitySink {
   public UUID conversationId() { return conversationId; }
 
   @Override
+  public java.util.Optional<UUID> orgContent() { return java.util.Optional.ofNullable(orgContent); }
+
+  @Override
   public void emit(ActivityEvent event) {
     int n = seq.incrementAndGet();
     Instant at = Instant.now();
     ObjectNode payload = event.payload() == null ? Json.obj() : event.payload();
+    if (ActivityTypes.ORG_CONTENT.equals(event.type())) {
+      try {
+        orgContent = UUID.fromString(payload.path("workspaceId").asText());
+      } catch (IllegalArgumentException ignored) {
+        // Not an account id: nothing to remember it by.
+      }
+    }
 
     if (ActivityTypes.DELTA.equals(event.type())) {
       synchronized (partial) { partial.append(payload.path("text").asText()); }

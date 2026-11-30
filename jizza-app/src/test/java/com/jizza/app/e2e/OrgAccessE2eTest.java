@@ -192,6 +192,7 @@ class OrgAccessE2eTest extends E2eSupport {
       for (String pattern : entry.getKey().getPatternValues()) {
         if (pattern.equals("/api/organization/blueprints-status")) continue; // answers organization:false, below
         if (pattern.equals("/api/me/org-work") || pattern.equals("/api/me/org-work/status")) continue; // the caller's own work, empty, below
+        if (pattern.equals("/api/me/org-memory")) continue; // the caller's own accounts only, checked below
         String path = pattern.replaceAll("\\{[^/]+}", UUID.randomUUID().toString());
         var methods = entry.getKey().getMethodsCondition().getMethods();
         for (RequestMethod method : methods.isEmpty() ? Set.of(RequestMethod.GET) : methods) {
@@ -205,6 +206,7 @@ class OrgAccessE2eTest extends E2eSupport {
     assertThat(reached).as("routes that did not answer 404 to a Super Admin").isEmpty();
     assertThat(sa.get("/api/me/org-work").json().path("open").asInt()).as("no work of their own in Acme").isZero();
     assertThat(sa.get("/api/me/org-work").json().path("groups")).isEmpty();
+    assertThat(sa.get("/api/me/org-memory").body()).as("not a member of Acme").doesNotContain(acme.workspace.toString());
     var status = sa.get("/api/organization/blueprints-status");
     assertThat(status.json().path("organization").asBoolean()).as("Blueprints is not on for them here").isFalse();
     // And the real ids in Acme answer the same, and nothing changed.

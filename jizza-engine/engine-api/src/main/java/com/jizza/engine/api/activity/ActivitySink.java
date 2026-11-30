@@ -20,4 +20,11 @@ public interface ActivitySink {
 
   /** The conversation the job belongs to, if any. */
   default java.util.UUID conversationId() { return null; }
+
+  /**
+   * The organization account whose content this job has handled, once a tool has handed it some
+   * (an {@code org.content} event). From then on the rest of the job is held to the organization's
+   * rules for what may be remembered.
+   */
+  default java.util.Optional<java.util.UUID> orgContent() { return java.util.Optional.empty(); }
 }
