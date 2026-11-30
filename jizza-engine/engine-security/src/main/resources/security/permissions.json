@@ -247,6 +247,51 @@
     "dependencies": ["device_view"],
     "permittedAccountTypes": ["personal", "organization"],
     "permittedRoles": ["owner", "admin"]
-  }
+  },
   // ========== DEVICE PERMISSIONS END ==========
+
+  // ========== ORGANIZATION BLUEPRINTS PERMISSIONS BEGIN ==========
+  // Ceilings, not grants: a position can give a subset of these and never more than the account
+  // role allows. Organization accounts only until the Family pack arrives (Phase 4).
+  {
+    "name": "org_tree_view",
+    "label": "See the org chart",
+    "description": "See the organization's units, seats and the people in them.",
+    "category": "read",
+    "module": "org",
+    "dependencies": [],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "org_tree_manage",
+    "label": "Change the org chart",
+    "description": "Add, move, rename and archive units, set head seats, and edit levels and positions.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_seats_manage",
+    "label": "Manage seats",
+    "description": "Create seats, seat people, invite someone for a seat and hand seats over.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_settings_manage",
+    "label": "Manage Blueprints settings",
+    "description": "Turn Blueprints on for the account; set its calendar, notice points, agent switches and job prefix.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  }
+  // ========== ORGANIZATION BLUEPRINTS PERMISSIONS END ==========
 ]

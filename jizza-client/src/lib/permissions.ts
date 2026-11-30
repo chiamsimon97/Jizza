@@ -26,6 +26,10 @@ export const PERMISSIONS = {
   DEVICE_PAIR: 'device_pair',
   DEVICE_USE: 'device_use',
   DEVICE_MANAGE: 'device_manage',
+  ORG_TREE_VIEW: 'org_tree_view',
+  ORG_TREE_MANAGE: 'org_tree_manage',
+  ORG_SEATS_MANAGE: 'org_seats_manage',
+  ORG_SETTINGS_MANAGE: 'org_settings_manage',
 } as const
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
@@ -55,6 +59,10 @@ export const PERMISSION_MODULE: Record<PermissionName, string> = {
   device_pair: 'device',
   device_use: 'device',
   device_manage: 'device',
+  org_tree_view: 'org',
+  org_tree_manage: 'org',
+  org_seats_manage: 'org',
+  org_settings_manage: 'org',
 }
 
 export const ROLE_LABELS = {

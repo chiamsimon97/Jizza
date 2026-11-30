@@ -41,6 +41,13 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
 
   private ApiClient owner;
   private ApiClient other;
+  /** Each account's own login, to sign in a second session that acts in an organization. */
+  private final Map<ApiClient, String> emails = new java.util.IdentityHashMap<>();
+  /** The owner's organization session, and the other account's, each with Blueprints turned on. */
+  private ApiClient ownerFirm;
+  private ApiClient otherFirm;
+  /** Organization Blueprints: the ids in the owner's organization. */
+  private final Map<String, String> firm = new LinkedHashMap<>();
   /** Route prefix (up to the first id) to the owner's id for it. */
   private final Map<String, String> owned = new LinkedHashMap<>();
   /** Vita's rows under the owner's person: section to row id. */
@@ -224,7 +231,41 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     vitaRows.put("checks", check.json().path("id").asText());
     owned.put("/api/vita/visits/", vitaRows.get("visits"));
 
+    // Organization Blueprints: the owner also owns an organization with a tree, a position and a seat.
+    ownerFirm = firmOf(owner, "Owner's firm");
+    otherFirm = firmOf(other, "Other's firm");
+    var root = ownerFirm.get("/api/organization/tree").json();
+    String rootId = root.path("units").get(0).path("id").asText();
+    var unit = ownerFirm.post("/api/organization/units", Map.of("parentId", rootId, "kind", "TEAM", "name", "Owner's team"));
+    assertThat(unit.status()).as(unit.body()).isEqualTo(201);
+    firm.put("/api/organization/units/", unit.json().path("id").asText());
+    firm.put("/api/organization/levels/", root.path("levels").get(0).path("id").asText());
+    var position = ownerFirm.post("/api/organization/positions", Map.of("name", "Owner's position",
+        "levelId", root.path("levels").get(0).path("id").asText()));
+    assertThat(position.status()).as(position.body()).isEqualTo(201);
+    firm.put("/api/organization/positions/", position.json().path("id").asText());
+    var seat = ownerFirm.post("/api/organization/seats", Map.of("unitId", unit.json().path("id").asText(),
+        "positionId", position.json().path("id").asText(), "title", "Owner's seat"));
+    assertThat(seat.status()).as(seat.body()).isEqualTo(201);
+    firm.put("/api/organization/seats/", seat.json().path("id").asText());
+
     owned.forEach((prefix, id) -> assertThat(id).as("owner's id under %s", prefix).isNotBlank());
+  }
+
+  /** A second session of the same person, acting in a new organization with Blueprints turned on. */
+  private ApiClient firmOf(ApiClient person, String name) {
+    String email = emails.get(person);
+    // A session of its own, so stepping up here does not unlock the person's main session.
+    ApiClient session = new ApiClient(port);
+    session.prime();
+    assertThat(session.post("/api/auth/login", Map.of("email", email, "password", PASSWORD)).ok()).isTrue();
+    assertThat(session.post("/api/auth/step-up", Map.of("password", PASSWORD)).ok()).isTrue();
+    var created = session.post("/api/workspaces", Map.of("name", name));
+    assertThat(created.ok()).as(created.body()).isTrue();
+    var switched = session.post("/api/me/active-workspace", Map.of("workspaceId", created.json().path("id").asText()));
+    assertThat(switched.ok()).as(switched.body()).isTrue();
+    assertThat(session.post("/api/organization/settings/enable", Map.of()).ok()).isTrue();
+    return session;
   }
 
   private ApiClient account() {
@@ -235,6 +276,7 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
         .ok()).isTrue();
     assertThat(client.post("/api/auth/login", Map.of("email", email, "password", PASSWORD))
         .ok()).isTrue();
+    emails.put(client, email);
     return client;
   }
 
@@ -434,11 +476,63 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
         "/api/finance/goals", "/api/finance/goal-library", "/api/finance/builder", "/api/finance/holdings",
         "/api/finance/allocation", "/api/finance/realized-gains", "/api/finance/lists",
         "/api/finance/rule-templates", "/api/finance/rules/effective", "/api/people",
-        "/api/people?forHealth=true", "/api/vita/config", "/api/vita/quick-start")) {
+        "/api/people?forHealth=true", "/api/vita/config", "/api/vita/quick-start",
+        "/api/organization/blueprints-status")) {
       String body = other.get(list).body();
       for (String id : owned.values()) {
         assertThat(body).as("%s shows the owner's %s", list, id).doesNotContain(id);
       }
     }
+  }
+
+  /**
+   * Organization Blueprints: another account, in its own organization with Blueprints on or in its
+   * Individual account, cannot read or change the owner's units, seats, levels or positions by id,
+   * and the owner's tree is intact afterwards.
+   */
+  @Test
+  void noRouteLetsAnotherAccountReachTheOwnersOrganizationTree() {
+    List<String> leaks = new ArrayList<>();
+    int tried = 0;
+    for (var entry : mappings.getHandlerMethods().entrySet()) {
+      var info = entry.getKey();
+      for (String pattern : info.getPatternValues()) {
+        if (!pattern.startsWith("/api/organization/")) continue;
+        Matcher m = VAR.matcher(pattern);
+        if (!m.find()) continue;
+        String id = firm.get(pattern.substring(0, m.start()));
+        if (id == null) continue;
+        String path = pattern.substring(0, m.start()) + id
+            + VAR.matcher(pattern.substring(m.end())).replaceAll(r -> UUID.randomUUID().toString());
+        var methods = info.getMethodsCondition().getMethods();
+        for (RequestMethod method : methods.isEmpty() ? java.util.Set.of(RequestMethod.GET) : methods) {
+          for (ApiClient intruder : List.of(other, otherFirm)) {
+            tried++;
+            Object body = method == RequestMethod.GET ? null : Map.of("name", "Hijacked", "note", "x",
+                "userId", UUID.randomUUID().toString(), "email", "x@jizza.local");
+            var result = intruder.send(method.name(), path, body);
+            if (result.ok()) leaks.add(method + " " + pattern + " -> " + result.status());
+          }
+        }
+      }
+    }
+    assertThat(tried).as("organization routes swept").isGreaterThan(10);
+    assertThat(leaks).as("routes another account could use on the owner's organization").isEmpty();
+
+    var tree = ownerFirm.get("/api/organization/tree").json();
+    assertThat(tree.toString()).doesNotContain("Hijacked");
+    assertThat(tree.path("units").findValuesAsText("id")).contains(firm.get("/api/organization/units/"));
+    assertThat(tree.path("seats").findValuesAsText("id")).contains(firm.get("/api/organization/seats/"));
+    assertThat(tree.path("positions").findValuesAsText("id")).contains(firm.get("/api/organization/positions/"));
+    // The other account's own organization lists none of the owner's ids.
+    String theirs = otherFirm.get("/api/organization/tree").body();
+    for (String id : firm.values()) assertThat(theirs).doesNotContain(id);
+    // And a unit id in a request body cannot attach the other account's new seat to the owner's tree.
+    var seat = otherFirm.post("/api/organization/seats", Map.of("unitId", firm.get("/api/organization/units/"),
+        "positionId", firm.get("/api/organization/positions/"), "title", "Intruder"));
+    assertThat(seat.ok()).as("seat in the owner's unit: %s", seat.body()).isFalse();
+    var unit = otherFirm.post("/api/organization/units", Map.of("parentId", firm.get("/api/organization/units/"),
+        "kind", "TEAM", "name", "Intruder team"));
+    assertThat(unit.ok()).as("unit under the owner's unit: %s", unit.body()).isFalse();
   }
 }

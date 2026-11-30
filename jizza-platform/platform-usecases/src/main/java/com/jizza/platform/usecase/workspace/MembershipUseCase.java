@@ -13,6 +13,7 @@ import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.error.PermissionDeniedException;
 import com.jizza.engine.api.error.RateLimitedException;
 import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.event.InvitationAccepted;
 import com.jizza.engine.api.event.MembershipChanged;
 import com.jizza.engine.api.mail.MailSender;
 import com.jizza.engine.api.notification.NotificationBus;
@@ -115,9 +116,12 @@ public class MembershipUseCase {
         .map(i -> i.expired(now) ? withStatus(i, InvitationStatus.EXPIRED) : i).toList();
   }
 
-  /** Sends a membership request. Returns nothing the caller could use to tell who has an account. */
+  /**
+   * Sends a membership request. The answer is the request's id, which says nothing about whether the
+   * address has an account; the Members route ignores it.
+   */
   @Transactional
-  public void invite(Access access, String rawEmail, WorkspaceRole role) {
+  public UUID invite(Access access, String rawEmail, WorkspaceRole role) {
     var workspace = organization(access);
     String email = rawEmail == null ? "" : rawEmail.trim();
     if (!EMAIL.matcher(email).matches() || email.length() > 320) {
@@ -159,6 +163,7 @@ public class MembershipUseCase {
           + roleLabel(role) + ". Open Pending requests to accept or decline.");
     });
     sendInvitationEmail(email, workspace.name(), role, token);
+    return created.id();
   }
 
   @Transactional
@@ -236,6 +241,7 @@ public class MembershipUseCase {
     }
     Membership m = directory.addMember(i.workspaceId(), userId, i.role());
     directory.setInvitationStatus(invitationId, InvitationStatus.ACCEPTED);
+    events.publishEvent(new InvitationAccepted(i.workspaceId(), userId, invitationId, i.email()));
     var detail = Json.obj().put("workspaceId", i.workspaceId().toString())
         .put("role", i.role().name());
     audit.record(userId, ActorType.USER, userId, "member.joined", i.workspaceName(), detail);

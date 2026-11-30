@@ -371,6 +371,13 @@ jizza:
   finance:
     enabled: ${JIZZA_FINANCE_ENABLED:false}
 
+  # Organization Blueprints (the org tree, seats, positions and the jobs that flow between teams).
+  # Off until the feature is ready: while off, /api/organization/** (apart from the routes that
+  # already existed) and /api/me/org-work/** do not exist and every Blueprints menu stays hidden.
+  # See docs/org-handoff/. An organization still turns it on for itself in Settings.
+  org-blueprints:
+    enabled: ${JIZZA_ORG_BLUEPRINTS_ENABLED:false}
+
   # Vita's Health tab (the family health record). Off until the feature is ready: while off,
   # /api/vita/** does not exist, Vita has no health tools and the tab stays hidden.
   # See docs/vita-handoff/.

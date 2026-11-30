@@ -43,6 +43,12 @@ public final class Permissions {
   /** Enrollment tokens, workspace devices, and other people's devices in the workspace. */
   public static final String DEVICE_MANAGE = "device_manage";
 
+  /** Organization Blueprints (spec 2.5). These are ceilings; positions grant subsets of them. */
+  public static final String ORG_TREE_VIEW = "org_tree_view";
+  public static final String ORG_TREE_MANAGE = "org_tree_manage";
+  public static final String ORG_SEATS_MANAGE = "org_seats_manage";
+  public static final String ORG_SETTINGS_MANAGE = "org_settings_manage";
+
   public static final java.util.List<String> ALL = java.util.List.of(
       CONNECTOR_VIEW, CONNECTOR_CREATE, CONNECTOR_MODIFY, CONNECTOR_DELETE, CONNECTOR_USE,
       AGENT_VIEW, AGENT_CREATE, AGENT_MODIFY, AGENT_ARCHIVE,
@@ -50,5 +56,6 @@ public final class Permissions {
       MEMBERS_VIEW, MEMBERS_INVITE, MEMBERS_MODIFY, MEMBERS_REMOVE,
       GUARDRAILS_VIEW, GUARDRAILS_LOCK,
       LISTING_MANAGE,
-      DEVICE_VIEW, DEVICE_PAIR, DEVICE_USE, DEVICE_MANAGE);
+      DEVICE_VIEW, DEVICE_PAIR, DEVICE_USE, DEVICE_MANAGE,
+      ORG_TREE_VIEW, ORG_TREE_MANAGE, ORG_SEATS_MANAGE, ORG_SETTINGS_MANAGE);
 }

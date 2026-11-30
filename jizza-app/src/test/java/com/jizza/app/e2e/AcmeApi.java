@@ -1,0 +1,144 @@
+package com.jizza.app.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Acme Soft (spec section 10) built through the API on a running server: an Organization account
+ * owned by Anita Rao with Blueprints turned on, its eleven units, its positions and seats, and
+ * members signed up, invited, accepted and seated on demand.
+ */
+final class AcmeApi {
+
+  static final String PASSWORD = "Correct-Horse-92";
+
+  /** Title, level rank, for every position the people of section 10 hold. */
+  private static final Object[][] POSITIONS = {
+      {"CEO", 1}, {"Delivery Manager", 2}, {"PM Head", 2}, {"Product Manager", 4}, {"BA Lead", 3},
+      {"Business Analyst", 5}, {"UI Lead", 3}, {"UI Designer", 5}, {"Engineering Head", 2},
+      {"Team Head", 3}, {"Senior Software Engineer", 4}, {"Software Engineer", 5}, {"QA Lead", 3},
+      {"QA Engineer", 5}, {"HR Head", 2}, {"System Admin", 3}};
+
+  /** Unit, kind, parent. */
+  private static final String[][] UNITS = {
+      {"Delivery", "DEPARTMENT", "Acme Soft"}, {"Product management", "DEPARTMENT", "Acme Soft"},
+      {"Business analysis", "TEAM", "Acme Soft"}, {"UI team", "TEAM", "Acme Soft"},
+      {"Engineering", "DEPARTMENT", "Acme Soft"}, {"Backend squad", "SQUAD", "Engineering"},
+      {"Frontend squad", "SQUAD", "Engineering"}, {"QA team", "TEAM", "Engineering"},
+      {"HR", "FUNCTION", "Acme Soft"}, {"IT and systems", "FUNCTION", "Acme Soft"}};
+
+  /** Unit, title: the heads first. Each unit's first seat is its head seat. */
+  private static final String[][] SEATS = {
+      {"Acme Soft", "CEO"}, {"Delivery", "Delivery Manager"}, {"Product management", "PM Head"},
+      {"Product management", "Product Manager"}, {"Business analysis", "BA Lead"},
+      {"Business analysis", "Business Analyst"}, {"UI team", "UI Lead"}, {"UI team", "UI Designer"},
+      {"Engineering", "Engineering Head"}, {"Backend squad", "Team Head"},
+      {"Backend squad", "Senior Software Engineer"}, {"Backend squad", "Software Engineer"},
+      {"Frontend squad", "Team Head"}, {"Frontend squad", "Software Engineer"},
+      {"QA team", "QA Lead"}, {"QA team", "QA Engineer"}, {"HR", "HR Head"},
+      {"IT and systems", "System Admin"}};
+
+  final int port;
+  final ApiClient anita;
+  final UUID workspace;
+  final Map<String, String> units = new LinkedHashMap<>();
+  final Map<String, String> levels = new LinkedHashMap<>();
+  final Map<String, String> positions = new LinkedHashMap<>();
+  final Map<String, String> seats = new LinkedHashMap<>();
+  final Map<String, ApiClient> people = new LinkedHashMap<>();
+  final Map<String, String> emails = new LinkedHashMap<>();
+  final Map<String, String> userIds = new LinkedHashMap<>();
+
+  AcmeApi(int port) {
+    this.port = port;
+    this.anita = signUp("anita-" + UUID.randomUUID() + "@acme.test",
+        Map.of("accountType", "ORGANIZATION", "organizationName", "Acme Soft"));
+    this.workspace = UUID.fromString(anita.get("/api/me/context").json()
+        .path("activeWorkspace").path("id").asText());
+    people.put("Anita Rao", anita);
+  }
+
+  ApiClient signUp(String email, Map<String, Object> extra) {
+    ApiClient client = new ApiClient(port);
+    client.prime();
+    Map<String, Object> body = new java.util.HashMap<>(extra);
+    body.put("email", email);
+    body.put("password", PASSWORD);
+    assertThat(client.post("/api/auth/register", body).ok()).isTrue();
+    assertThat(client.post("/api/auth/login", Map.of("email", email, "password", PASSWORD)).ok()).isTrue();
+    return client;
+  }
+
+  void stepUp(ApiClient client) {
+    assertThat(client.post("/api/auth/step-up", Map.of("password", PASSWORD)).ok()).isTrue();
+  }
+
+  /** Turns Blueprints on for the account and builds all eleven units, the positions and the seats. */
+  AcmeApi build() {
+    var enabled = anita.post("/api/organization/settings/enable", Map.of());
+    assertThat(enabled.ok()).as(enabled.body()).isTrue();
+    JsonNode tree = anita.get("/api/organization/tree").json();
+    units.put("Acme Soft", tree.path("units").get(0).path("id").asText());
+    for (JsonNode level : tree.path("levels")) levels.put(level.path("rank").asText(), level.path("id").asText());
+    for (String[] u : UNITS) {
+      var created = anita.post("/api/organization/units",
+          Map.of("parentId", units.get(u[2]), "kind", u[1], "name", u[0]));
+      assertThat(created.status()).as(created.body()).isEqualTo(201);
+      units.put(u[0], created.json().path("id").asText());
+    }
+    for (Object[] p : POSITIONS) {
+      var created = anita.post("/api/organization/positions",
+          Map.of("name", p[0], "levelId", levels.get(String.valueOf(p[1]))));
+      assertThat(created.status()).as(created.body()).isEqualTo(201);
+      positions.put((String) p[0], created.json().path("id").asText());
+    }
+    for (String[] s : SEATS) {
+      var created = anita.post("/api/organization/seats", Map.of("unitId", units.get(s[0]),
+          "positionId", positions.get(s[1]), "title", s[1]));
+      assertThat(created.status()).as(created.body()).isEqualTo(201);
+      seats.put(s[0] + "/" + s[1], created.json().path("id").asText());
+    }
+    // The first seat of each unit is its head seat.
+    java.util.Set<String> done = new java.util.HashSet<>();
+    for (String[] s : SEATS) {
+      if (!done.add(s[0])) continue;
+      var head = anita.put("/api/organization/units/" + units.get(s[0]),
+          Map.of("headSeatId", seats.get(s[0] + "/" + s[1])));
+      assertThat(head.ok()).as(head.body()).isTrue();
+    }
+    return this;
+  }
+
+  /**
+   * Signs a person up, makes them a member with the account role and puts them in the seat.
+   * Returns their signed-in client, acting in Acme Soft.
+   */
+  ApiClient join(String name, String role, String seatKey) {
+    String email = name.toLowerCase().replace(' ', '.') + "-" + UUID.randomUUID() + "@acme.test";
+    ApiClient client = signUp(email, Map.of());
+    stepUp(anita);
+    var invited = anita.post("/api/workspaces/current/invitations", Map.of("email", email, "role", role));
+    assertThat(invited.status()).as(invited.body()).isEqualTo(202);
+    String invitation = client.get("/api/me/invitations").json().get(0).path("id").asText();
+    assertThat(client.post("/api/me/invitations/" + invitation + "/accept", null).ok()).isTrue();
+    var switched = client.post("/api/me/active-workspace", Map.of("workspaceId", workspace.toString()));
+    assertThat(switched.ok()).as(switched.body()).isTrue();
+    String userId = switched.json().path("user").path("id").asText(null);
+    for (JsonNode m : anita.get("/api/organization/tree").json().path("members")) {
+      if (m.path("email").asText().equals(email)) userId = m.path("userId").asText();
+    }
+    people.put(name, client);
+    emails.put(name, email);
+    userIds.put(name, userId);
+    if (seatKey != null) {
+      var seated = anita.post("/api/organization/seats/" + seats.get(seatKey) + "/assign",
+          Map.of("userId", userId, "displayName", name));
+      assertThat(seated.ok()).as(seated.body()).isTrue();
+    }
+    return client;
+  }
+}
