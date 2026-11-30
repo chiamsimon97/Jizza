@@ -18,12 +18,13 @@ const labels = (nav: { getAllByRole: (role: string) => HTMLElement[] }) => nav.g
 afterEach(() => vi.restoreAllMocks())
 
 describe('orgHubs', () => {
-  it('lists People and Blueprints, because Work has no screen yet', () => {
-    expect(orgHubs().map(h => h.label)).toEqual(['People', 'Blueprints'])
-    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([
+  it('lists Work, People and Blueprints', () => {
+    expect(orgHubs().map(h => h.label)).toEqual(['Work', 'People', 'Blueprints'])
+    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Blueprint panel', '/work/panel'], ['Jobs', '/work/jobs']])
+    expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
       ['Org chart', '/people/chart'], ['Positions and access', '/people/access'], ['Members', '/members'],
     ])
-    expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints']])
+    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints']])
   })
 })
 
@@ -32,8 +33,16 @@ describe('menuFor', () => {
     const snapshot = orgSnapshot('OWNER')
     const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
-    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Notifications', 'Discover', 'People', 'Blueprints', 'Organization'])
+    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Blueprints', 'Organization'])
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs[0].to).toBe('/blueprints')
+  })
+
+  it('shows Work to anyone access/me has answered for, even with no permission, and to no one before it has', () => {
+    const snapshot = orgSnapshot('USER')
+    const work = (orgPermissions?: string[]) =>
+      menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'work')?.tabs.map(t => t.label)
+    expect(work(undefined)).toBeUndefined()
+    expect(work([])).toEqual(['Blueprint panel', 'Jobs'])
   })
 
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
@@ -45,9 +54,9 @@ describe('menuFor', () => {
 
   it('adds People and moves Members under it while Blueprints is on', () => {
     const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
-    expect(main.map(h => h.label)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
-    expect(main[3].tabs.map(t => t.label)).toEqual(['Public listing'])
+    expect(main.map(h => h.label)).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Organization'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
+    expect(main[4].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
 
   it('draws the org tabs from access/me, not from the session permission list (E-3)', () => {
@@ -99,12 +108,13 @@ describe('Sidebar', () => {
     expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Organization'])
   })
 
-  it('shows People, linked to the org chart, once Blueprints is on; Work and Blueprints stay hidden', async () => {
+  it('shows Work and People, linked to the panel and the org chart, once Blueprints is on; Blueprints stays hidden', async () => {
     vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     const nav = renderSidebar()
     await waitFor(() => expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart'))
-    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
+    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Organization'])
+    expect(nav.getByRole('link', { name: 'Work' })).toHaveAttribute('href', '/work/panel')
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
   })
 

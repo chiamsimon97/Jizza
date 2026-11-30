@@ -5,7 +5,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
-import { MEMBERS_PATH, orgHubs, PEOPLE_HUB } from '@/organization/nav'
+import { MEMBERS_PATH, orgHubs, PEOPLE_HUB, WORK_HUB } from '@/organization/nav'
 import type { AuthorizationSnapshot } from '@/types'
 
 /** One page inside a menu entry, shown as a tab at the top of the page. */
@@ -16,7 +16,8 @@ export interface NavTab {
   permission?: string
   /**
    * `permission` is an organization permission (Blueprints). It is checked against what the person is
-   * given in the organization (`access/me`), never the session's list, which holds ceilings.
+   * given in the organization (`access/me`), never the session's list, which holds ceilings. With no
+   * `permission` the tab shows once `access/me` has answered.
    */
   org?: boolean
   /** Shown only to the platform's Super Admin. */
@@ -64,6 +65,7 @@ export const HUBS = {
     { to: '/organization/listing', label: 'Public listing', icon: Globe, permission: PERMISSIONS.LISTING_MANAGE },
     { to: '/organization/agent-templates', label: 'Agent templates', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
   ]),
+  work: WORK_HUB,
   people: PEOPLE_HUB,
   platform: hub('platform', 'Platform', Crown, [
     { to: '/admin/listings', label: 'Listing reviews', icon: ClipboardCheck, superAdmin: true },
@@ -171,7 +173,8 @@ function forType<T>(snapshot: AuthorizationSnapshot | undefined, personal: T, or
  * `access/me`) instead, and stays hidden until those are known.
  */
 export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined, orgPermissions?: readonly string[]): boolean {
-  if (tab.org) return !!tab.permission && !!orgPermissions?.includes(tab.permission)
+  // An org tab with no permission is open to anyone `access/me` has answered for.
+  if (tab.org) return tab.permission ? !!orgPermissions?.includes(tab.permission) : !!orgPermissions
   if (!snapshot) return !tab.permission && !tab.superAdmin
   if (tab.permission && !snapshot.permissions.includes(tab.permission)) return false
   if (tab.superAdmin && snapshot.platformRole !== 'SUPER_ADMIN') return false

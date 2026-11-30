@@ -17,4 +17,19 @@ export const orgKeys = {
   blueprint: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id] as const,
   versions: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id, 'versions'] as const,
   usedBy: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id, 'used-by'] as const,
+  jobs: (ws: string | undefined) => ['organization', ws ?? 'none', 'jobs'] as const,
+  jobLists: (ws: string | undefined) => ['organization', ws ?? 'none', 'jobs', 'list'] as const,
+  jobList: (ws: string | undefined, filter: unknown) => ['organization', ws ?? 'none', 'jobs', 'list', filter] as const,
+  job: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'jobs', id] as const,
+}
+
+/**
+ * My work lives in the Individual account and names each shared account in the path, so its keys do not
+ * carry the active account: `['org-work', …]`.
+ */
+export const workKeys = {
+  all: ['org-work'] as const,
+  status: ['org-work', 'status'] as const,
+  list: ['org-work', 'list'] as const,
+  job: (workspaceId: string, jobId: string) => ['org-work', 'job', workspaceId, jobId] as const,
 }

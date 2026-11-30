@@ -4,6 +4,9 @@ import type {
   BlueprintDetail, BlueprintSummary, BlueprintVersion, CreateBlueprintInput, DraftInput, SaveResult, UsedBy,
 } from '@/organization/blueprintTypes'
 import type {
+  JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
+} from '@/organization/jobTypes'
+import type {
   LevelInput, OrgAccessView, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
 
@@ -59,4 +62,43 @@ export const organizationApi = {
   archiveBlueprint: (id: string) => api.post<void>(`/api/organization/blueprints/${id}/archive`),
   blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
   blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
+
+  jobs: (f: JobFilter) => {
+    const q = new URLSearchParams({ status: f.status, limit: String(f.limit ?? 50), offset: String(f.offset ?? 0) })
+    if (f.blueprintId) q.set('blueprintId', f.blueprintId)
+    if (f.mine) q.set('mine', 'true')
+    if (f.q?.trim()) q.set('q', f.q.trim())
+    return api.get<JobPage>(`/api/organization/jobs?${q}`)
+  },
+  /** A job the person may not see answers 404, as if it were not there. */
+  job: (id: string) => api.get<JobView>(`/api/organization/jobs/${id}`),
+  postJob: (body: PostJobInput) => api.post<JobView>('/api/organization/jobs', body),
+  /** Priority, wanted-by, or cancel with a reason. */
+  updateJob: (id: string, body: UpdateJobInput) => api.put<JobView>(`/api/organization/jobs/${id}`, body),
+  resendJob: (id: string, body: { title: string; brief: string; startValues: Record<string, unknown> }) =>
+    api.post<JobView>(`/api/organization/jobs/${id}/resend`, body),
+  reassignStage: (id: string, runId: string, seatId: string) =>
+    api.post<JobView>(`/api/organization/jobs/${id}/stages/${runId}/reassign`, { seatId }),
+  comment: (id: string, body: { body: string; stageRunId?: string | null; mentions?: string[] }) =>
+    api.post<JobView>(`/api/organization/jobs/${id}/comments`, body),
+  attachFile: (id: string, fileId: string, stageRunId?: string | null) =>
+    api.post<JobView>(`/api/organization/jobs/${id}/files`, { fileId, stageRunId: stageRunId ?? null }),
+  addParticipant: (id: string, userId: string) => api.post<JobView>(`/api/organization/jobs/${id}/participants`, { userId }),
+  removeParticipant: (id: string, userId: string) => api.delete<JobView>(`/api/organization/jobs/${id}/participants/${userId}`),
+  unitQueue: (unitId: string) => api.get<QueueItem[]>(`/api/organization/units/${unitId}/queue`),
+}
+
+/** The stage actions on one job, inside the organization account. */
+export function orgStageApi(jobId: string): StageApi {
+  const at = (runId: string, action: string) => `/api/organization/jobs/${jobId}/stages/${runId}/${action}`
+  return {
+    start: runId => api.post<JobView>(at(runId, 'start')),
+    claim: runId => api.post<JobView>(at(runId, 'claim')),
+    release: runId => api.post<JobView>(at(runId, 'release')),
+    saveDraft: (runId, returns) => api.put<JobView>(at(runId, 'draft'), { returns }),
+    handBack: (runId, returns) => api.post<JobView>(at(runId, 'hand-back'), { returns }),
+    sendBack: (runId, target, reason) => api.post<JobView>(at(runId, 'send-back'), { target, reason }),
+    decide: (runId, decision, comment, sendBackTo) => api.post<JobView>(at(runId, 'decide'), { decision, comment, sendBackTo }),
+    askHelp: (runId, message) => api.post<JobView>(at(runId, 'ask-help'), { message }),
+  }
 }

@@ -54,6 +54,9 @@ import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 import { Blueprints } from '@/organization/screens/Blueprints'
 import { Designer } from '@/organization/screens/Designer'
+import { Jobs } from '@/organization/screens/Jobs'
+import { JobPage } from '@/organization/screens/JobPage'
+import { PostJob } from '@/organization/screens/PostJob'
 
 export default function App() {
   return (
@@ -89,7 +92,7 @@ export default function App() {
             </Route>
             <Route path="/agents/new" element={<NewAgentPage />} />
             <Route path="/agents/:agentId" element={<AgentDetailPage />} />
-            <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/tasks/:tab?" element={<TasksPage />} />
             <Route path="/build" element={<Navigate to="/workflows" replace />} />
             <Route element={<HubLayout hub="build" />}>
               <Route path="/workflows" element={<WorkflowsPage />} />
@@ -124,6 +127,16 @@ export default function App() {
             </Route>
             <Route element={<RequirePermission permission={PERMISSIONS.AGENT_TEMPLATE_MANAGE} />}>
               <Route path="/organization/agent-templates" element={<OrganizationAgentTemplatesPage />} />
+            </Route>
+          </Route>
+          {/* Organization Blueprints: Work. Jobs are open to every member; what they see and do comes from OrgAccess. */}
+          <Route element={<BlueprintsGate />}>
+            <Route element={<HubLayout hub="work" />}>
+              <Route path="/work" element={<Navigate to="/work/panel" replace />} />
+              <Route path="/work/panel" element={<Jobs panel />} />
+              <Route path="/work/jobs" element={<Jobs />} />
+              <Route path="/work/jobs/:id" element={<JobPage />} />
+              <Route path="/work/post" element={<PostJob />} />
             </Route>
           </Route>
           {/* Organization Blueprints: People. Not there while the switch is off or the account has not turned it on. */}

@@ -1,4 +1,4 @@
-import { Briefcase, KeyRound, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { Briefcase, KeyRound, LayoutDashboard, ListChecks, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
 import type { NavHub, NavTab } from '@/components/layout/navigation'
 
@@ -13,7 +13,9 @@ const entry = (id: string, label: string, icon: LucideIcon, tabs: OrgEntry['tabs
 
 export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
   work: entry('work', 'Work', Briefcase, [
-    { built: false, tab: { to: '/work', label: 'Blueprint panel', icon: Briefcase } },
+    // Anyone with a place in the organization may open Work; what they see in it is decided by OrgAccess.
+    { built: true, tab: { to: '/work/panel', label: 'Blueprint panel', icon: LayoutDashboard, org: true, also: ['/work/post'] } },
+    { built: true, tab: { to: '/work/jobs', label: 'Jobs', icon: ListChecks, org: true } },
   ]),
   people: entry('people', 'People', Network, [
     { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
@@ -32,6 +34,9 @@ export const MEMBERS_PATH = '/members'
 function built(e: OrgEntry): NavHub {
   return { id: e.id, label: e.label, icon: e.icon, tabs: e.tabs.filter(t => t.built).map(t => t.tab) }
 }
+
+/** The Work entry, for the page tabs of the panel and the jobs. */
+export const WORK_HUB: NavHub = built(ORG_ENTRIES.work)
 
 /** The People entry, for the page tabs of the org chart and of Members. */
 export const PEOPLE_HUB: NavHub = built(ORG_ENTRIES.people)

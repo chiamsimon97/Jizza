@@ -10,6 +10,8 @@ import { hasMembers } from '@/lib/account'
 import { useLinkedToOwnRecord } from '@/vita/useMyMedicines'
 import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
 import { useOrgAccess } from '@/organization/useOrgAccess'
+import { useMyWork } from '@/organization/useMyWork'
+import { badgeText } from '@/organization/model/work'
 import { menuFor, pathMatches, type NavHub } from './navigation'
 
 interface SidebarProps {
@@ -32,6 +34,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
   const myMedicines = useLinkedToOwnRecord(!!snapshot && !hasMembers(snapshot))
   const { on: blueprints } = useBlueprintsEnabled()
   const orgAccess = useOrgAccess(blueprints)
+  const myWork = useMyWork()
   const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, orgPermissions: orgAccess.data?.permissions }) : { main: [], platform: null }
   // What is waiting on the user shows on the Notifications item, red when any of it is urgent.
   const { data: inbox } = useQuery({
@@ -66,6 +69,16 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
         />
         <Icon className="h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-110" />
         {!collapsed && <span className="truncate">{hub.label}</span>}
+        {to === '/tasks' && myWork.open > 0 && (
+          <span
+            aria-label={`${myWork.open} open stages in My work`}
+            className={`grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white ${
+              collapsed ? 'absolute right-1 top-0.5 min-w-[1rem] px-1 text-[10px] leading-4' : 'ml-auto'
+            }`}
+          >
+            {badgeText(myWork.open)}
+          </span>
+        )}
         {to === '/notifications' && inbox && inbox.needsYou > 0 && (
           <span
             aria-label={`${inbox.needsYou} waiting on you`}
