@@ -412,6 +412,16 @@ public class BlueprintUseCase {
     return new Rights(ctx, snapshot, access.effective(snapshot, ctx.workspaceId(), ctx.userId()));
   }
 
+  /** What the caller may do with one blueprint; used by repeats. A blueprint they cannot see is not found. */
+  record Standing(OrgGuard.Ctx ctx, Blueprint blueprint, boolean canEdit, boolean canStart) {}
+
+  Standing standing(Access who, UUID id) {
+    var ctx = guard.enabled(who);
+    Rights rights = rights(ctx);
+    Blueprint bp = visible(ctx.workspaceId(), id, rights);
+    return new Standing(ctx, bp, rights.canEdit(bp), rights.canStart(bp));
+  }
+
   private Blueprint visible(UUID ws, UUID id, Rights rights) {
     return store.blueprint(ws, id).filter(rights::canView).orElseThrow(() -> new NotFoundException("Blueprint", id));
   }
@@ -427,7 +437,7 @@ public class BlueprintUseCase {
 
   // ── Checking ──────────────────────────────────────────────────────────────
 
-  private BlueprintCheck.Report report(UUID ws, Blueprint bp, JsonNode graph, JsonNode startForm, JsonNode handBack) {
+  BlueprintCheck.Report report(UUID ws, Blueprint bp, JsonNode graph, JsonNode startForm, JsonNode handBack) {
     BlueprintGraph parsed = BlueprintCodec.graph(graph);
     List<Field> start = BlueprintCodec.fields(startForm);
     List<Field> back = BlueprintCodec.fields(handBack);

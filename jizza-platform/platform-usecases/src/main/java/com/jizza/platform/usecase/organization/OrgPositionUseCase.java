@@ -162,7 +162,7 @@ public class OrgPositionUseCase {
    * one of the Blueprints permissions, none repeats at one scope, and each comes with the
    * permissions it depends on, as the catalogue says (a manager of jobs also sees them).
    */
-  private JsonNode checkGrants(JsonNode grants) {
+  JsonNode checkGrants(JsonNode grants) {
     var out = Json.mapper().createArrayNode();
     if (grants == null || grants.isNull()) return out;
     if (!grants.isArray()) throw new ValidationException("Grants are a list of permissions.");

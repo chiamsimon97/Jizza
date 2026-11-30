@@ -88,7 +88,11 @@ public final class WorkingClock {
   public enum Kind { WORKING, ALL_HOURS, BY_DATE }
 
   /** A length in hours or working days (days count the calendar's daily hours; all-hours counts 24). */
-  public record Length(Integer hours, Integer days) {
+  public record Length(Integer hours, Integer days, boolean allHours) {
+    public Length(Integer hours, Integer days) {
+      this(hours, days, false);
+    }
+
     Duration working(WorkCalendar c) {
       long s = 0;
       if (hours != null) s += hours * 3600L;
@@ -136,14 +140,22 @@ public final class WorkingClock {
     }
 
     private static Length length(JsonNode n) {
-      return new Length(n.path("hours").isNumber() ? n.path("hours").asInt() : null, n.path("days").isNumber() ? n.path("days").asInt() : null);
+      return new Length(n.path("hours").isNumber() ? n.path("hours").asInt() : null, n.path("days").isNumber() ? n.path("days").asInt() : null,
+          n.path("allHours").asBoolean(false));
+    }
+
+    /** A priority's own length may be counted day and night ({@code allHours}) while the others count working time. */
+    public Kind kindFor(String priority) {
+      if (kind == Kind.BY_DATE) return kind;
+      Length l = byPriority.get(priority);
+      return l != null && l.allHours() && (l.hours() != null || l.days() != null) ? Kind.ALL_HOURS : kind;
     }
 
     /** The length for the job's priority, falling back to the clock's own length. */
     public Duration length(String priority, WorkCalendar c) {
       Length l = byPriority.getOrDefault(priority, base);
       if (l.hours() == null && l.days() == null) l = base;
-      return kind == Kind.ALL_HOURS ? l.clockHours() : l.working(c);
+      return kindFor(priority) == Kind.ALL_HOURS ? l.clockHours() : l.working(c);
     }
   }
 
@@ -176,7 +188,7 @@ public final class WorkingClock {
           at(entered, span, points.pastDue(), true, c), at(entered, span, points.up(), true, c)));
     }
     Duration total = clock.length(priority, c);
-    boolean working = clock.kind() == Kind.WORKING;
+    boolean working = clock.kindFor(priority) == Kind.WORKING;
     return Optional.of(new Schedule(at(entered, total, 100, working, c), at(entered, total, points.queue(), working, c),
         at(entered, total, points.reminder(), working, c), at(entered, total, points.pastDue(), working, c),
         at(entered, total, points.up(), working, c)));

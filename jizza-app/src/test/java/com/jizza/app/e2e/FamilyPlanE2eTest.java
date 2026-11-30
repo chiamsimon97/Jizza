@@ -87,10 +87,10 @@ class FamilyPlanE2eTest extends E2eSupport {
     String invitation = adminClient.get("/api/me/invitations").json().get(0).path("id").asText();
     assertThat(adminClient.post("/api/me/invitations/" + invitation + "/accept", null).ok()).isTrue();
 
-    // The Family's own page is Members; nothing Individual or Organization-only opens there.
+    // The Family's own page is Members, plus Blueprints (Phase 4); nothing Individual or Organization-only opens there.
     var context = owner.get("/api/me/context").json();
     assertThat(context.path("activeWorkspace").path("type").asText()).isEqualTo("FAMILY");
-    for (JsonNode p : context.path("permissions")) assertThat(p.asText()).startsWith("members_");
+    for (JsonNode p : context.path("permissions")) assertThat(p.asText()).matches("(members|org|blueprint|job)_.*");
     assertThat(owner.get("/api/workspaces/current/members").ok()).isTrue();
     // GET /api/agents lists the caller's own agents in any account (it has no permission); the
     // routes that act on agents, connectors, devices or the listing are refused.

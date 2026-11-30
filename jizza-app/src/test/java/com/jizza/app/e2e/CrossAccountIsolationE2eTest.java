@@ -543,6 +543,13 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     var ownJob = ownerFirm.get("/api/organization/jobs/" + firm.get("/api/organization/jobs/")).json();
     assertThat(ownJob.path("title").asText()).isEqualTo("Owner's job");
     assertThat(ownJob.path("status").asText()).as("nobody changed the owner's job").isEqualTo("done");
+    // Repeats follow their blueprint: another account finds neither the blueprint's repeats nor a way to add one.
+    String ownerBlueprint = firm.get("/api/organization/blueprints/");
+    for (ApiClient intruder : List.of(other, otherFirm)) {
+      assertThat(intruder.get("/api/organization/blueprints/" + ownerBlueprint + "/repeats").status()).isEqualTo(404);
+      assertThat(intruder.post("/api/organization/blueprints/" + ownerBlueprint + "/repeats", Map.of("title", "Hijacked",
+          "schedule", Map.of("every", "daily"), "fromSeatId", firm.get("/api/organization/seats/"))).status()).isEqualTo(404);
+    }
     // The other account's own organization lists none of the owner's ids, jobs included, and so does My work.
     String theirs = otherFirm.get("/api/organization/tree").body()
         + otherFirm.get("/api/organization/jobs?status=all").body() + otherFirm.get("/api/me/org-work").body()

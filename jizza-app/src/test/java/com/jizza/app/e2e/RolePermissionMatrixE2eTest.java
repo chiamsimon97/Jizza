@@ -133,7 +133,7 @@ class RolePermissionMatrixE2eTest extends E2eSupport {
       assertThat(switched.ok()).as(switched.body()).isTrue();
       Set<String> granted = new HashSet<>();
       switched.json().path("permissions").forEach(p -> granted.add(p.asText()));
-      assertThat(granted).allMatch(p -> p.startsWith("members_"));
+      assertThat(granted).allMatch(p -> p.matches("(members|org|blueprint|job)_.*"));
       familyMembers.put(role, member);
       familyGrants.put(role, granted);
     }
