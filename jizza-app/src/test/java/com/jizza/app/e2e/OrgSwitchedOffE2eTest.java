@@ -51,6 +51,9 @@ class OrgSwitchedOffE2eTest extends E2eSupport {
     }
     assertThat(owner.post("/api/organization/settings/enable", Map.of()).status()).isEqualTo(404);
     assertThat(owner.get("/api/organization/templates").status()).isEqualTo(404);
+    assertThat(owner.post("/api/organization/import", Map.of("csv", "unit_path,seat_title,position\n", "apply", false)).status()).isEqualTo(404);
+    assertThat(owner.get("/api/organization/import/invite-planned").status()).isEqualTo(404);
+    assertThat(owner.post("/api/organization/import/invite-planned", Map.of()).status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/templates/it-firm/install", Map.of()).status()).isEqualTo(404);
     assertThat(owner.get("/api/organization/blueprints/" + UUID.randomUUID() + "/repeats").status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/units", Map.of()).status()).isEqualTo(404);

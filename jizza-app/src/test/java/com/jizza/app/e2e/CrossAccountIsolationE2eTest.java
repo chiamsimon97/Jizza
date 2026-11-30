@@ -550,6 +550,14 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
       assertThat(intruder.post("/api/organization/blueprints/" + ownerBlueprint + "/repeats", Map.of("title", "Hijacked",
           "schedule", Map.of("every", "daily"), "fromSeatId", firm.get("/api/organization/seats/"))).status()).isEqualTo(404);
     }
+    // An import and "Invite everyone planned" only ever act on the caller's own account: another account's file,
+    // even one that names the owner's units, adds nothing to the owner's tree and its progress shows nothing of the owner's.
+    int ownerSeats = ownerFirm.get("/api/organization/tree").json().path("seats").size();
+    var foreign = otherFirm.post("/api/organization/import", Map.of("apply", true,
+        "csv", "unit_path,seat_title,position,holder_name,holder_email\nEngineering,Intruder,Anything,Mallory,mallory@other.test\n"));
+    assertThat(foreign.status()).as(foreign.body()).isLessThan(500);
+    assertThat(ownerFirm.get("/api/organization/tree").json().path("seats")).hasSize(ownerSeats);
+    assertThat(otherFirm.get("/api/organization/import/invite-planned").json().path("total").asInt()).isZero();
     // The other account's own organization lists none of the owner's ids, jobs included, and so does My work.
     String theirs = otherFirm.get("/api/organization/tree").body()
         + otherFirm.get("/api/organization/jobs?status=all").body() + otherFirm.get("/api/me/org-work").body()

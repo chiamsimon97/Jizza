@@ -2,6 +2,7 @@ package com.jizza.platform.api.jobs;
 
 import com.jizza.platform.usecase.organization.BlueprintRepeatUseCase;
 import com.jizza.platform.usecase.organization.OrgClockService;
+import com.jizza.platform.usecase.organization.OrgImportUseCase;
 import com.jizza.platform.usecase.organization.OrgSeatChangeUseCase;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -25,8 +26,11 @@ public class OrgClockJob {
   private final OrgClockService clocks;
   private final OrgSeatChangeUseCase seatChanges;
   private final BlueprintRepeatUseCase repeats;
+  private final OrgImportUseCase imports;
 
-  public OrgClockJob(OrgClockService clocks, OrgSeatChangeUseCase seatChanges, BlueprintRepeatUseCase repeats) {
+  public OrgClockJob(OrgClockService clocks, OrgSeatChangeUseCase seatChanges, BlueprintRepeatUseCase repeats,
+                     OrgImportUseCase imports) {
+    this.imports = imports;
     this.clocks = clocks;
     this.seatChanges = seatChanges;
     this.repeats = repeats;
@@ -36,6 +40,7 @@ public class OrgClockJob {
   @SchedulerLock(name = "jizza-org-clocks", lockAtMostFor = "PT10M", lockAtLeastFor = "PT20S")
   public void run() {
     try {
+      imports.resumeAll();
       int sent = clocks.tick();
       if (sent > 0) log.info("Organization clock job sent {} notices", sent);
       int away = seatChanges.tickAway(clocks.now(), null);
