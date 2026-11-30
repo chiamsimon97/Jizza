@@ -53,6 +53,7 @@ import { Positions } from '@/organization/screens/Positions'
 import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 import { Blueprints } from '@/organization/screens/Blueprints'
+import { Templates } from '@/organization/screens/Templates'
 import { Designer } from '@/organization/screens/Designer'
 import { Jobs } from '@/organization/screens/Jobs'
 import { JobPage } from '@/organization/screens/JobPage'
@@ -155,6 +156,9 @@ export default function App() {
             <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
               <Route path="/blueprints" element={<Blueprints />} />
               <Route path="/blueprints/:id" element={<Designer />} />
+            </Route>
+            <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
+              <Route path="/blueprints/templates" element={<Templates />} />
             </Route>
           </Route>
           <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>

@@ -92,6 +92,8 @@ export interface BlueprintVersion {
   publishedAt: string | null
   publishedByName: string | null
   checkReport: CheckReport | null
+  /** Open jobs on this version; the server tells only people who may change the blueprint. */
+  runningJobs?: number | null
 }
 
 export interface BlueprintDetail {

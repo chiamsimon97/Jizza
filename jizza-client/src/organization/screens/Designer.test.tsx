@@ -20,6 +20,7 @@ function open({ permissions = ALL, detail: d = detail(), id = d.summary.id, vers
   vi.spyOn(organizationApi, 'tree').mockResolvedValue(acmeTree())
   vi.spyOn(organizationApi, 'blueprints').mockResolvedValue([])
   vi.spyOn(organizationApi, 'blueprintVersions').mockResolvedValue(versions ?? [version(4)])
+  vi.spyOn(organizationApi, 'repeats').mockResolvedValue([])
   vi.spyOn(organizationApi, 'blueprintUsedBy').mockResolvedValue([])
   vi.spyOn(organizationApi, 'blueprintHealth').mockResolvedValue([])
   renderWithSnapshot(

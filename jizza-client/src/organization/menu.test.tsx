@@ -24,7 +24,7 @@ describe('orgHubs', () => {
     expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
       ['Org chart', '/people/chart'], ['Positions and access', '/people/access'], ['Members', '/members'],
     ])
-    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints']])
+    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Templates', '/blueprints/templates']])
   })
 })
 
@@ -34,7 +34,8 @@ describe('menuFor', () => {
     const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
     expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Blueprints', 'Organization'])
-    expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs[0].to).toBe('/blueprints')
+    expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints'])
+    expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view', 'org_templates_install'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints', '/blueprints/templates'])
   })
 
   it('shows Work to anyone access/me has answered for, even with no permission, and to no one before it has', () => {

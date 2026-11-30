@@ -22,6 +22,7 @@ import { HealthWarnings } from '@/organization/components/blueprint/HealthWarnin
 import { RouteList } from '@/organization/components/blueprint/RouteList'
 import { StepPanel } from '@/organization/components/blueprint/StepPanel'
 import { MustHandBackCard, UsedByCard, contractFor, useTeamUses } from '@/organization/components/blueprint/TeamPanels'
+import { RepeatsCard } from '@/organization/components/blueprint/RepeatsCard'
 import { VersionsCard } from '@/organization/components/blueprint/VersionsList'
 import { askAnAdmin } from '@/organization/components/StatePanels'
 import { decodeGraph, pruneVisibility } from '@/organization/model/blueprint'
@@ -284,6 +285,10 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
       beforeRun={canEdit ? saver.flush : undefined} />
   )
 
+  const repeats = summary.currentVersion !== null
+    ? <RepeatsCard blueprintId={id} startForm={detail.published?.startForm ?? []} published />
+    : null
+
   if (!source) {
     return (
       <div className="page">
@@ -304,6 +309,7 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
         {team && <MustHandBackCard lines={must} hasUses={teamUses.uses.length > 0} />}
         {team && <UsedByCard uses={teamUses.uses} loading={teamUses.loading} error={teamUses.error} onRetry={teamUses.retry} />}
         <VersionsCard id={id} current={summary.currentVersion} />
+      {repeats}
       </div>
     )
   }
@@ -335,6 +341,7 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
       )}
       <DetailsCard value={details} onChange={setDetails} org={org} readOnly={readOnly} />
       <VersionsCard id={id} current={summary.currentVersion} />
+      {repeats}
 
       {archiving && (
         <Dialog open title={`Archive ${summary.name}?`} onClose={() => { setArchiving(false); actions.archive.reset() }}

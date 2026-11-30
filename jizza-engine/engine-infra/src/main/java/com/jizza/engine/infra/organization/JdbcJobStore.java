@@ -173,6 +173,17 @@ public class JdbcJobStore implements JobStore {
     return Boolean.TRUE.equals(found);
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public java.util.Map<Integer, Integer> openJobCountsByVersion(UUID ws, UUID blueprintId) {
+    java.util.Map<Integer, Integer> out = new java.util.HashMap<>();
+    jdbc.query("select blueprint_version, count(*) as n from org_job where workspace_id = ? and blueprint_id = ? "
+        + "and status = 'open' group by blueprint_version", rs -> {
+          out.put(rs.getInt("blueprint_version"), rs.getInt("n"));
+        }, ws, blueprintId);
+    return out;
+  }
+
   // ── Stage runs ────────────────────────────────────────────────────────────
 
   @Override

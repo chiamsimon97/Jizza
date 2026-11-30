@@ -232,6 +232,10 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
     for (JsonNode r : after) if (r.path("id").asText().equals(repeat)) mine = r;
     assertThat(Instant.parse(mine.path("nextAt").asText())).isEqualTo(ist("2027-01-01T07:00"));
 
+    // The versions list says how many jobs run on the published version (to people who may edit the blueprint).
+    JsonNode versions = owner.get("/api/organization/blueprints/" + bills + "/versions").json();
+    assertThat(versions.get(0).path("runningJobs").asInt()).as(versions.toString()).isEqualTo(1);
+
     // A vacant seat skips the repeat and moves it on without posting.
     assertThat(owner.post("/api/organization/seats/" + seat + "/vacate", Map.of()).ok()).isTrue();
     jdbc.update("update org_blueprint_repeat set next_at = ? where id = ?::uuid", java.sql.Timestamp.from(ist("2027-01-01T07:00")), repeat);

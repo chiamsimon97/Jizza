@@ -1,4 +1,4 @@
-import { Briefcase, KeyRound, LayoutDashboard, ListChecks, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { Briefcase, LayoutTemplate, KeyRound, LayoutDashboard, ListChecks, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
 import type { NavHub, NavTab } from '@/components/layout/navigation'
 
@@ -25,6 +25,7 @@ export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
   ]),
   blueprints: entry('blueprints', 'Blueprints', Workflow, [
     { built: true, tab: { to: '/blueprints', label: 'Blueprints', icon: Workflow, permission: PERMISSIONS.BLUEPRINT_VIEW, org: true } },
+    { built: true, tab: { to: '/blueprints/templates', label: 'Templates', icon: LayoutTemplate, permission: PERMISSIONS.ORG_TEMPLATES_INSTALL, org: true } },
   ]),
 }
 

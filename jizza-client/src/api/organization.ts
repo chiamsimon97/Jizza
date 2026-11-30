@@ -5,6 +5,9 @@ import type {
   RouteEstimate, SaveResult, UsedBy,
 } from '@/organization/blueprintTypes'
 import type {
+  BlueprintRepeat, ImportResult, InstallMode, InstallReport, InviteProgress, RepeatInput, SettingsInput, TemplateListing,
+} from '@/organization/templateTypes'
+import type {
   JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
 } from '@/organization/jobTypes'
 import type {
@@ -68,6 +71,21 @@ export const organizationApi = {
   archiveBlueprint: (id: string) => api.post<void>(`/api/organization/blueprints/${id}/archive`),
   blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
   blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
+
+  updateSettings: (body: SettingsInput) => api.put<OrgSettings>('/api/organization/settings', body),
+
+  templates: () => api.get<TemplateListing>('/api/organization/templates'),
+  installTemplate: (key: string, mode: InstallMode) => api.post<InstallReport>(`/api/organization/templates/${key}/install`, { mode }),
+  /** Reads a file of people. With `apply` false it only says what would change; it never sends an invitation either way. */
+  importPeople: (csv: string, apply: boolean) => api.post<ImportResult>('/api/organization/import', { csv, apply }),
+  /** Asks every planned person to join, in the background and within the hourly limit. Needs a fresh password. */
+  invitePlanned: () => api.post<InviteProgress>('/api/organization/import/invite-planned'),
+  invitePlannedProgress: () => api.get<InviteProgress>('/api/organization/import/invite-planned'),
+
+  repeats: (blueprintId: string) => api.get<BlueprintRepeat[]>(`/api/organization/blueprints/${blueprintId}/repeats`),
+  createRepeat: (blueprintId: string, body: RepeatInput) => api.post<BlueprintRepeat>(`/api/organization/blueprints/${blueprintId}/repeats`, body),
+  updateRepeat: (blueprintId: string, id: string, body: RepeatInput) => api.put<BlueprintRepeat>(`/api/organization/blueprints/${blueprintId}/repeats/${id}`, body),
+  deleteRepeat: (blueprintId: string, id: string) => api.delete<void>(`/api/organization/blueprints/${blueprintId}/repeats/${id}`),
 
   holidays: () => api.get<OrgHoliday[]>('/api/organization/settings/holidays'),
   addHoliday: (body: { day: string; name: string }) => api.post<OrgHoliday>('/api/organization/settings/holidays', body),

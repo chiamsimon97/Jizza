@@ -58,7 +58,8 @@ public class BlueprintUseCase {
                         boolean hasDraft, boolean canEdit, boolean canPublish, boolean canStart, Instant updatedAt) {}
 
   public record VersionView(int version, JsonNode graph, JsonNode startForm, JsonNode handBack, JsonNode defaults,
-                            Instant publishedAt, String publishedByName, JsonNode checkReport) {}
+                            Instant publishedAt, String publishedByName, JsonNode checkReport,
+                            Integer runningJobs) {}
 
   public record Detail(Summary summary, JsonNode startRule, VersionView draft, VersionView published) {}
 
@@ -145,8 +146,15 @@ public class BlueprintUseCase {
   public List<VersionView> versions(Access who, UUID id) {
     var ctx = guard.enabled(who);
     Rights rights = rights(ctx);
-    visible(ctx.workspaceId(), id, rights);
-    return store.versions(ctx.workspaceId(), id).stream().map(BlueprintUseCase::view).toList();
+    Blueprint bp = visible(ctx.workspaceId(), id, rights);
+    // Only people who may change the blueprint see how many jobs run on each version; it is a count, never a job.
+    java.util.Map<Integer, Integer> running = rights.canEdit(bp) ? jobs.openJobCountsByVersion(ctx.workspaceId(), id) : null;
+    return store.versions(ctx.workspaceId(), id).stream().map(v -> {
+      VersionView base = view(v);
+      return new VersionView(base.version(), base.graph(), base.startForm(), base.handBack(), base.defaults(),
+          base.publishedAt(), base.publishedByName(), base.checkReport(),
+          running == null || !v.published() ? null : running.getOrDefault(v.version(), 0));
+    }).toList();
   }
 
   /** The blueprints whose current published version opens this one in a stage. */
@@ -525,7 +533,7 @@ public class BlueprintUseCase {
 
   private static VersionView view(Version v) {
     return v == null ? null : new VersionView(v.version(), v.graph(), v.startForm(), v.handBack(), v.defaults(),
-        v.publishedAt(), v.publishedByName(), v.checkReport());
+        v.publishedAt(), v.publishedByName(), v.checkReport(), null);
   }
 
   private void checkNameFree(UUID ws, String name, UUID self) {
