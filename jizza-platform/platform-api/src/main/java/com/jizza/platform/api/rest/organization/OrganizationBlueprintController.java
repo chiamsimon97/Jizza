@@ -82,6 +82,11 @@ public class OrganizationBlueprintController {
     blueprints.archive(CurrentWorkspace.access(), id);
   }
 
+  @GetMapping("/{id}/estimate")
+  public BlueprintUseCase.RouteEstimate estimate(@PathVariable UUID id, @RequestParam(required = false) String priority) {
+    return blueprints.estimate(CurrentWorkspace.access(), id, priority);
+  }
+
   @GetMapping("/{id}/versions")
   public List<BlueprintUseCase.VersionView> versions(@PathVariable UUID id) {
     return blueprints.versions(CurrentWorkspace.access(), id);

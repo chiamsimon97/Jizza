@@ -57,6 +57,31 @@ public class JdbcOrgStore implements OrgStore {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<OrgRecords.Holiday> holidays(UUID ws) {
+    return jdbc.query("select id, workspace_id, day, name from org_holiday where workspace_id = ? order by day",
+        (rs, i) -> new OrgRecords.Holiday(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+            rs.getDate(3).toLocalDate(), rs.getString(4)), ws);
+  }
+
+  @Override
+  @Transactional
+  public OrgRecords.Holiday saveHoliday(UUID ws, java.time.LocalDate day, String name) {
+    return jdbc.queryForObject("""
+        insert into org_holiday (workspace_id, day, name) values (?, ?, ?)
+        on conflict (workspace_id, day) do update set name = excluded.name
+        returning id, workspace_id, day, name""",
+        (rs, i) -> new OrgRecords.Holiday(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+            rs.getDate(3).toLocalDate(), rs.getString(4)), ws, java.sql.Date.valueOf(day), name);
+  }
+
+  @Override
+  @Transactional
+  public boolean deleteHoliday(UUID ws, UUID id) {
+    return jdbc.update("delete from org_holiday where workspace_id = ? and id = ?", ws, id) > 0;
+  }
+
+  @Override
   @Transactional
   public OrgRecords.Settings enable(UUID ws, JsonNode calendar, String jobPrefix) {
     jdbc.update("""

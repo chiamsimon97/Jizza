@@ -103,14 +103,17 @@ public class BlueprintUseCase {
   private final BlueprintStore store;
   private final BlueprintCheck checker;
   private final JobStore jobs;
+  private final OrgClockService clocks;
 
-  public BlueprintUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore store, BlueprintCheck checker, JobStore jobs) {
+  public BlueprintUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore store, BlueprintCheck checker, JobStore jobs,
+                          OrgClockService clocks) {
     this.guard = guard;
     this.access = access;
     this.org = org;
     this.store = store;
     this.checker = checker;
     this.jobs = jobs;
+    this.clocks = clocks;
   }
 
   // ── Reading ───────────────────────────────────────────────────────────────
@@ -232,6 +235,21 @@ public class BlueprintUseCase {
     var report = report(ws, bp, graph, startForm, handBack);
     Version saved = store.saveDraft(ws, id, graph, startForm, handBack, defaults, Json.toNode(report));
     return new SaveResult(view(saved), report);
+  }
+
+  /** What the blueprint's clocks add up to on its longest path, for a job of the priority; shown before posting. */
+  public record RouteEstimate(double workingDays, long hours, List<String> path, String priority) {}
+
+  @Transactional(readOnly = true)
+  public RouteEstimate estimate(Access who, UUID id, String priority) {
+    var ctx = guard.enabled(who);
+    Rights rights = rights(ctx);
+    Blueprint bp = visible(ctx.workspaceId(), id, rights);
+    if (bp.currentVersion() == null) throw new ConflictException("Publish the blueprint first.");
+    Version v = store.version(ctx.workspaceId(), id, bp.currentVersion()).orElseThrow();
+    String p = priority == null || priority.isBlank() ? "normal" : priority.toLowerCase(java.util.Locale.ROOT);
+    var e = clocks.routeEstimate(ctx.workspaceId(), BlueprintCodec.graph(v.graph()), p);
+    return new RouteEstimate(clocks.workingDays(ctx.workspaceId(), e.length()), e.length().toHours(), e.path(), p);
   }
 
   @Transactional

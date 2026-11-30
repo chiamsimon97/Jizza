@@ -71,6 +71,27 @@ public class OrganizationController {
         r.membersAgentsMayRead(), r.membersAgentsMayRemember(), r.escalation(), r.jobPrefix()));
   }
 
+  public record HolidayRequest(java.time.LocalDate day, String name) {}
+
+  @GetMapping("/settings/holidays")
+  @AuthenticatedOnly
+  public java.util.List<OrgRecords.Holiday> holidays() {
+    return settings.holidays(CurrentWorkspace.access());
+  }
+
+  @PostMapping("/settings/holidays")
+  @RequiresPermission(Permissions.ORG_SETTINGS_MANAGE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public OrgRecords.Holiday addHoliday(@RequestBody HolidayRequest r) {
+    return settings.addHoliday(CurrentWorkspace.access(), r.day(), r.name());
+  }
+
+  @org.springframework.web.bind.annotation.DeleteMapping("/settings/holidays/{id}")
+  @RequiresPermission(Permissions.ORG_SETTINGS_MANAGE)
+  public void removeHoliday(@PathVariable UUID id) {
+    settings.removeHoliday(CurrentWorkspace.access(), id);
+  }
+
   @PostMapping("/settings/enable")
   @RequiresPermission(Permissions.ORG_SETTINGS_MANAGE)
   public OrgRecords.Settings enable() {

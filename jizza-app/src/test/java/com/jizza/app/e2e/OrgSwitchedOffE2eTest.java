@@ -27,8 +27,14 @@ class OrgSwitchedOffE2eTest extends E2eSupport {
   }
 
   @LocalServerPort private int port;
+  @Autowired private org.springframework.context.ApplicationContext context;
   @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
   private RequestMappingHandlerMapping mappings;
+
+  @Test
+  void theClockJobDoesNotExistWhileTheSwitchIsOff() {
+    assertThat(context.getBeansOfType(com.jizza.platform.api.jobs.OrgClockJob.class)).isEmpty();
+  }
 
   @Test
   void everyBlueprintsRouteAnswers404AndTheOldOrganizationRoutesStillExist() {

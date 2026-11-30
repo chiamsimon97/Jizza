@@ -118,7 +118,7 @@ public class JobUseCase {
                         boolean awaitingPoster, List<Field> startForm, JsonNode startValues, JsonNode record,
                         List<StageView> stages, List<HandBackField> handBack, List<EventView> events,
                         List<CommentView> comments, List<FileView> files, List<ParticipantView> participants,
-                        List<JobLink> children, JobLink parent, List<String> jobActions) {}
+                        List<JobLink> children, JobLink parent, List<String> jobActions, OrgClockService.Likely estimate) {}
 
   public record JobSummary(UUID id, String number, String title, String status, String priority, boolean confidential,
                            UUID blueprintId, String blueprintName, String postedByName, LocalDate wantedBy,
@@ -155,12 +155,13 @@ public class JobUseCase {
   private final WorkspaceDirectory directory;
   private final ObjectProvider<NotificationBus> notifications;
   private final int postsPerHour;
+  private final OrgClockService clocks;
   private final int actionsPerHour;
   private final Map<String, Deque<Instant>> recent = new ConcurrentHashMap<>();
 
   public JobUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore blueprints, JobStore store,
                     JobEngine engine, Assigner assigner, WorkspaceDirectory directory,
-                    ObjectProvider<NotificationBus> notifications,
+                    ObjectProvider<NotificationBus> notifications, OrgClockService clocks,
                     @Value("${jizza.org.limits.posts-per-hour:60}") int postsPerHour,
                     @Value("${jizza.org.limits.actions-per-hour:600}") int actionsPerHour) {
     this.guard = guard;
@@ -172,6 +173,7 @@ public class JobUseCase {
     this.assigner = assigner;
     this.directory = directory;
     this.notifications = notifications;
+    this.clocks = clocks;
     this.postsPerHour = postsPerHour;
     this.actionsPerHour = actionsPerHour;
   }
@@ -291,6 +293,7 @@ public class JobUseCase {
       Seat seat = claimSeat(l, run, snapshot);
       if (seat == null) throw new PermissionDeniedException("stage_claim", "org");
       store.assign(l.ws(), run.id(), seat.id(), l.ctx.userId(), l.ctx.actorName(), null, "waiting");
+      clocks.refresh(l.ws(), run.id());
       store.addParticipant(l.ws(), l.job.id(), l.ctx.userId(), "assigned");
       store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "claimed", run.id(), Json.obj()
           .put("stage", run.nodeLabel()).put("attempt", run.attempt()).put("seat", seat.title()));
@@ -306,6 +309,7 @@ public class JobUseCase {
       if (run.queue() == null || run.queue().isNull()) throw new ConflictException("Only a stage claimed from a queue can be released.");
       if (!"waiting".equals(run.status())) throw new ConflictException("A stage that has been started can't be released.");
       store.assign(l.ws(), run.id(), null, null, null, null, "queued");
+      clocks.refresh(l.ws(), run.id());
       store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "released", run.id(), Json.obj()
           .put("stage", run.nodeLabel()));
       return false;
@@ -953,6 +957,7 @@ public class JobUseCase {
           .put("decision", "approved").put("comment", "No independent approver"));
       return Optional.of(engine.finished(l.input(), node.id()));
     }
+    clocks.schedule(ws, l.job, run, node, l.record);
     if (spec.teamBlueprintId() != null && !gate) {
       if (a.userId() != null) store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
       ChildOpening opened = openChild(l, run, node, spec, a.userId(), a.userName(), a.seatId(), unit, actor);
@@ -1495,7 +1500,8 @@ public class JobUseCase {
         job.priority(), job.wantedBy(), job.status(), job.confidential(), new BlueprintRef(bp.id(), bp.name(), job.blueprintVersion()),
         posterRef, job.createdAt(), job.closedAt(), job.reworkCount(), job.closedReason(), full ? job.closedNote() : null,
         l.tokens.awaitingPoster(), startForm, startValues, full || progress ? record : Json.obj(), stages, handBack, events, comments,
-        files, participants, children, parent, jobActions);
+        files, participants, children, parent, jobActions,
+        progress && job.open() ? clocks.likelyLate(ws, job, l.graph, eyes.runs, java.time.Instant.now()).orElse(null) : null);
   }
 
   private boolean managerOf(Eyes eyes, OrgSnapshot snapshot, OrgGuard.Ctx ctx) {

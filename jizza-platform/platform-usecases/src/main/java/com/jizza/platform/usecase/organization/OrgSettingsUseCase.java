@@ -47,10 +47,13 @@ public class OrgSettingsUseCase {
   private final OrgStore store;
   private final WorkspaceDirectory directory;
 
-  public OrgSettingsUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory) {
+  private final OrgClockService clocks;
+
+  public OrgSettingsUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory, OrgClockService clocks) {
     this.guard = guard;
     this.store = store;
     this.directory = directory;
+    this.clocks = clocks;
   }
 
   /** Never throws for a stranger: it only says whether this account has Blueprints on. */
@@ -109,7 +112,35 @@ public class OrgSettingsUseCase {
         in.membersAgentsMayRemember() == null ? current.agentsMayRemember() : in.membersAgentsMayRemember(),
         escalation, prefix);
     guard.changed(ctx, "settings_changed", "settings", current, saved);
+    if (!calendar.equals(current.calendar()) || !escalation.equals(current.escalation())) clocks.recomputeAll(ctx.workspaceId());
     return saved;
+  }
+
+  // ── Holidays (spec 2.9): the owner's list, empty to start with ────────────
+
+  @Transactional(readOnly = true)
+  public List<OrgRecords.Holiday> holidays(Access access) {
+    return store.holidays(guard.enabled(access).workspaceId());
+  }
+
+  @Transactional
+  public OrgRecords.Holiday addHoliday(Access access, java.time.LocalDate day, String name) {
+    var ctx = guard.enabled(access);
+    if (day == null) throw new ValidationException("Give the date of the holiday.");
+    String label = name == null ? "" : name.trim();
+    if (label.length() > 100) throw new ValidationException("The name is limited to 100 characters.");
+    var saved = store.saveHoliday(ctx.workspaceId(), day, label);
+    guard.changed(ctx, "holiday_added", day.toString(), null, Json.obj().put("name", label));
+    clocks.recomputeAll(ctx.workspaceId());
+    return saved;
+  }
+
+  @Transactional
+  public void removeHoliday(Access access, java.util.UUID id) {
+    var ctx = guard.enabled(access);
+    if (!store.deleteHoliday(ctx.workspaceId(), id)) throw new com.jizza.engine.api.error.NotFoundException("Holiday", id);
+    guard.changed(ctx, "holiday_removed", id.toString(), null, null);
+    clocks.recomputeAll(ctx.workspaceId());
   }
 
   static JsonNode checkCalendar(JsonNode c) {

@@ -107,6 +107,24 @@ public interface JobStore {
 
   Run setDue(UUID workspaceId, UUID runId, Instant dueAt);
 
+  /** Sets the due time and the next notice time of a stage run; notices already sent are kept. */
+  void setClock(UUID workspaceId, UUID runId, Instant dueAt, Instant nextNoticeAt);
+
+  /** Records a notice as sent and sets the next one (null when none is left). */
+  void noticeSent(UUID workspaceId, UUID runId, String notice, Instant nextNoticeAt);
+
+  /** Notices already sent for a stage run: queue, reminder, past_due, up. */
+  java.util.Set<String> noticesSent(UUID workspaceId, UUID runId);
+
+  /** Open stage runs, in every account, whose next notice time has passed. */
+  List<Run> dueForNotice(Instant now, int limit);
+
+  /** The same for one account. */
+  List<Run> dueForNotice(UUID workspaceId, Instant now, int limit);
+
+  /** Every open stage run of an account, for recomputing clocks after a calendar change. */
+  List<Run> openRuns(UUID workspaceId);
+
   Map<String, Integer> attempts(UUID workspaceId, UUID jobId);
 
   /** People who held any attempt of these stages of the job. */

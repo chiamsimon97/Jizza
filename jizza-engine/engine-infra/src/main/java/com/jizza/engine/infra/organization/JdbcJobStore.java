@@ -256,6 +256,55 @@ public class JdbcJobStore implements JobStore {
   }
 
   @Override
+  @Transactional
+  public void setClock(UUID ws, UUID runId, Instant dueAt, Instant nextNoticeAt) {
+    jdbc.update("update org_stage_run set due_at = ?, next_notice_at = ?, version = version + 1 where workspace_id = ? and id = ?",
+        dueAt == null ? null : Timestamp.from(dueAt), nextNoticeAt == null ? null : Timestamp.from(nextNoticeAt), ws, runId);
+  }
+
+  @Override
+  @Transactional
+  public void noticeSent(UUID ws, UUID runId, String notice, Instant nextNoticeAt) {
+    jdbc.update("update org_stage_run set notices_sent = array_append(notices_sent, ?), next_notice_at = ?, version = version + 1 "
+        + "where workspace_id = ? and id = ? and not (? = any(notices_sent))",
+        notice, nextNoticeAt == null ? null : Timestamp.from(nextNoticeAt), ws, runId, notice);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Set<String> noticesSent(UUID ws, UUID runId) {
+    Set<String> out = new java.util.HashSet<>();
+    jdbc.query("select unnest(notices_sent) from org_stage_run where workspace_id = ? and id = ?",
+        rs -> {
+          out.add(rs.getString(1));
+        }, ws, runId);
+    return out;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> dueForNotice(Instant now, int limit) {
+    return jdbc.query("select " + RUN + " from org_stage_run where next_notice_at <= ? "
+        + "and status in ('waiting', 'active', 'queued') order by next_notice_at limit ?",
+        JdbcJobStore::run, Timestamp.from(now), limit);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> dueForNotice(UUID ws, Instant now, int limit) {
+    return jdbc.query("select " + RUN + " from org_stage_run where workspace_id = ? and next_notice_at <= ? "
+        + "and status in ('waiting', 'active', 'queued') order by next_notice_at limit ?",
+        JdbcJobStore::run, ws, Timestamp.from(now), limit);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> openRuns(UUID ws) {
+    return jdbc.query("select " + RUN + " from org_stage_run where workspace_id = ? and status in ('waiting', 'active', 'queued')",
+        JdbcJobStore::run, ws);
+  }
+
+  @Override
   @Transactional(readOnly = true)
   public Map<String, Integer> attempts(UUID ws, UUID jobId) {
     Map<String, Integer> out = new HashMap<>();

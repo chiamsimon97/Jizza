@@ -26,6 +26,15 @@ public interface OrgStore {
   OrgRecords.Settings updateSettings(UUID workspaceId, JsonNode calendar, boolean agentsMayRead,
                                      boolean agentsMayRemember, JsonNode escalation, String jobPrefix);
 
+  // ── Holidays (spec 2.9) ───────────────────────────────────────────────────
+
+  List<OrgRecords.Holiday> holidays(UUID workspaceId);
+
+  /** Adds the day, or renames it when it is already a holiday. */
+  OrgRecords.Holiday saveHoliday(UUID workspaceId, java.time.LocalDate day, String name);
+
+  boolean deleteHoliday(UUID workspaceId, UUID id);
+
   // ── Levels ────────────────────────────────────────────────────────────────
 
   List<OrgRecords.Level> levels(UUID workspaceId);
