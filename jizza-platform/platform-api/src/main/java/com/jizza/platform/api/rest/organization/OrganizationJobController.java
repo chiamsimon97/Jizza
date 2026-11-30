@@ -131,6 +131,11 @@ public class OrganizationJobController {
     return jobs.askHelp(CurrentWorkspace.access(), id, runId, r.message());
   }
 
+  @PostMapping("/jobs/{id}/stages/{runId}/open-child")
+  public JobUseCase.JobView openChild(@PathVariable UUID id, @PathVariable UUID runId) {
+    return jobs.openChild(CurrentWorkspace.access(), id, runId);
+  }
+
   @PostMapping("/jobs/{id}/stages/{runId}/reassign")
   public JobUseCase.JobView reassign(@PathVariable UUID id, @PathVariable UUID runId, @RequestBody ReassignRequest r) {
     return jobs.reassign(CurrentWorkspace.access(), id, runId, r.seatId());

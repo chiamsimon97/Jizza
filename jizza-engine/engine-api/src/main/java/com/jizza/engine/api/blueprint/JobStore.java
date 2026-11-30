@@ -78,6 +78,12 @@ public interface JobStore {
 
   List<Job> children(UUID workspaceId, UUID parentJobId);
 
+  /** The open child job that a parent stage run is waiting on, if any. */
+  Optional<Job> openChildOfRun(UUID workspaceId, UUID parentStageRunId);
+
+  /** Whether an open job on this version of the blueprint has not yet reached the step (spec 5.8 contract check). */
+  boolean hasOpenJobNotReached(UUID workspaceId, UUID blueprintId, int version, String nodeId);
+
   // ── Stage runs ────────────────────────────────────────────────────────────
 
   List<Run> runs(UUID workspaceId, UUID jobId);

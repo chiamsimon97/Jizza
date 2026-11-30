@@ -157,6 +157,22 @@ public class JdbcJobStore implements JobStore {
         JdbcJobStore::job, ws, parentJobId);
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<Job> openChildOfRun(UUID ws, UUID parentStageRunId) {
+    return jdbc.query("select " + JOB + " from org_job where workspace_id = ? and parent_stage_run_id = ? and status = 'open' "
+        + "order by created_at desc limit 1", JdbcJobStore::job, ws, parentStageRunId).stream().findFirst();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public boolean hasOpenJobNotReached(UUID ws, UUID blueprintId, int version, String nodeId) {
+    Boolean found = jdbc.queryForObject("select exists(select 1 from org_job j where j.workspace_id = ? and j.blueprint_id = ? "
+        + "and j.blueprint_version = ? and j.status = 'open' and not exists "
+        + "(select 1 from org_stage_run r where r.job_id = j.id and r.node_id = ?))", Boolean.class, ws, blueprintId, version, nodeId);
+    return Boolean.TRUE.equals(found);
+  }
+
   // ── Stage runs ────────────────────────────────────────────────────────────
 
   @Override
@@ -269,7 +285,8 @@ public class JdbcJobStore implements JobStore {
   public Map<UUID, Integer> openStageCounts(UUID ws) {
     Map<UUID, Integer> out = new HashMap<>();
     jdbc.query("select assignee_user_id, count(*) from org_stage_run where workspace_id = ? "
-        + "and status in ('waiting', 'active') and assignee_user_id is not null group by assignee_user_id",
+        + "and status in ('waiting', 'active') and assignee_user_id is not null "
+        + "and not exists (select 1 from org_job c where c.parent_stage_run_id = org_stage_run.id and c.status = 'open') group by assignee_user_id",
         rs -> {
           out.put(rs.getObject(1, UUID.class), rs.getInt(2));
         }, ws);
@@ -302,7 +319,8 @@ public class JdbcJobStore implements JobStore {
   public List<Station> assignedTo(UUID ws, UUID userId) {
     return jdbc.query("select " + aliased("r", RUN) + ", j.number_text, j.title, j.priority, j.confidential, j.blueprint_id "
         + "from org_stage_run r join org_job j on j.id = r.job_id where r.workspace_id = ? and r.assignee_user_id = ? "
-        + "and r.status in ('waiting', 'active') and j.status = 'open' order by coalesce(r.due_at, r.entered_at), r.id",
+        + "and r.status in ('waiting', 'active') and j.status = 'open'"
+        + " and not exists (select 1 from org_job c where c.parent_stage_run_id = r.id and c.status = 'open') order by coalesce(r.due_at, r.entered_at), r.id",
         (rs, i) -> station(rs, ws), ws, userId);
   }
 
@@ -311,7 +329,8 @@ public class JdbcJobStore implements JobStore {
   public List<Station> queued(UUID ws) {
     return jdbc.query("select " + aliased("r", RUN) + ", j.number_text, j.title, j.priority, j.confidential, j.blueprint_id "
         + "from org_stage_run r join org_job j on j.id = r.job_id where r.workspace_id = ? and r.status = 'queued' "
-        + "and j.status = 'open' order by r.entered_at, r.id", (rs, i) -> station(rs, ws), ws);
+        + "and j.status = 'open'"
+        + " and not exists (select 1 from org_job c where c.parent_stage_run_id = r.id and c.status = 'open') order by r.entered_at, r.id", (rs, i) -> station(rs, ws), ws);
   }
 
   @Override

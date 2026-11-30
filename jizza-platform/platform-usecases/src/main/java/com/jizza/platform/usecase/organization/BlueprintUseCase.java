@@ -12,6 +12,8 @@ import com.jizza.engine.api.blueprint.BlueprintStore;
 import com.jizza.engine.api.blueprint.BlueprintStore.Blueprint;
 import com.jizza.engine.api.blueprint.BlueprintStore.Version;
 import com.jizza.engine.api.blueprint.Field;
+import com.jizza.engine.api.blueprint.JobStore;
+import com.jizza.engine.api.blueprint.NodeKind;
 import com.jizza.engine.api.enums.WorkspaceRole;
 import com.jizza.engine.api.error.ConflictException;
 import com.jizza.engine.api.error.JizzaException;
@@ -28,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -99,13 +102,15 @@ public class BlueprintUseCase {
   private final OrgStore org;
   private final BlueprintStore store;
   private final BlueprintCheck checker;
+  private final JobStore jobs;
 
-  public BlueprintUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore store, BlueprintCheck checker) {
+  public BlueprintUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore store, BlueprintCheck checker, JobStore jobs) {
     this.guard = guard;
     this.access = access;
     this.org = org;
     this.store = store;
     this.checker = checker;
+    this.jobs = jobs;
   }
 
   // ── Reading ───────────────────────────────────────────────────────────────
@@ -424,8 +429,60 @@ public class BlueprintUseCase {
       teams.put(other.id(), new BlueprintCheck.TeamBlueprint(other.id(), other.name(),
           "published".equals(other.status()) && v != null, "team".equals(other.kind()), keys));
     }
-    return checker.check(new BlueprintCheck.Definition(bp.name(), bp.kind(), parsed, start, back),
+    var base = checker.check(new BlueprintCheck.Definition(bp.name(), bp.kind(), parsed, start, back),
         new BlueprintCheck.Context(units, seats, positions, teams, bp.id()));
+    if (!"team".equals(bp.kind())) return base;
+    List<BlueprintCheck.Problem> extra = contractProblems(ws, bp, parsed, start, back);
+    if (extra.isEmpty()) return base;
+    List<BlueprintCheck.Problem> all = new ArrayList<>(base.problems());
+    all.addAll(extra);
+    return new BlueprintCheck.Report(all);
+  }
+
+  /**
+   * A team blueprint must keep handing back what its parents' stages promise (spec 2.7): checked against each
+   * parent's current version and every older version that still has an open job which has not reached the stage.
+   */
+  private List<BlueprintCheck.Problem> contractProblems(UUID ws, Blueprint team, BlueprintGraph graph, List<Field> start, List<Field> back) {
+    Set<String> produced = new HashSet<>();
+    for (Field f : start) produced.add(f.key());
+    for (BlueprintGraph.Node n : graph.nodes()) {
+      if (n.kind() == NodeKind.STAGE) for (Field f : BlueprintCodec.stage(n).returns()) produced.add(f.key());
+    }
+    Set<String> returned = new HashSet<>();
+    for (Field f : back) if (produced.contains(f.key())) returned.add(f.key());
+    Map<String, List<Integer>> versions = new LinkedHashMap<>();
+    Map<String, String[]> labels = new LinkedHashMap<>();
+    for (Blueprint parent : store.blueprints(ws)) {
+      if (parent.id().equals(team.id()) || parent.archived()) continue;
+      List<Version> published = new ArrayList<>(store.versions(ws, parent.id()).stream().filter(Version::published).toList());
+      published.sort((a, b) -> Integer.compare(b.version(), a.version()));
+      for (Version v : published) {
+        boolean current = parent.currentVersion() != null && parent.currentVersion() == v.version();
+        for (BlueprintGraph.Node n : BlueprintCodec.graph(v.graph()).nodes()) {
+          if (n.kind() != NodeKind.STAGE) continue;
+          var spec = BlueprintCodec.stage(n);
+          if (!team.id().equals(spec.teamBlueprintId())) continue;
+          if (!current && !jobs.hasOpenJobNotReached(ws, parent.id(), v.version(), n.id())) continue;
+          for (Field f : spec.returns()) {
+            if (!f.required() || returned.contains(f.key())) continue;
+            String id = parent.id() + "|" + n.id() + "|" + f.key();
+            versions.computeIfAbsent(id, k -> new ArrayList<>()).add(v.version());
+            labels.put(id, new String[] {f.key(), f.label() == null || f.label().isBlank() ? f.key() : f.label(), parent.name(), n.name()});
+          }
+        }
+      }
+    }
+    List<BlueprintCheck.Problem> out = new ArrayList<>();
+    versions.forEach((id, vs) -> {
+      String[] l = labels.get(id);
+      List<String> names = new ArrayList<>();
+      for (int v : vs) names.add(l[2] + " v" + v);
+      out.add(new BlueprintCheck.Problem(BlueprintCheck.Severity.ERROR, "team_contract", null, l[0], List.of(),
+          l[1] + " is promised to " + l[2] + " (stage " + l[3] + ") but no path in this draft returns it. Affected: "
+              + String.join(", ", names) + "."));
+    });
+    return out;
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────

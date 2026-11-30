@@ -79,6 +79,9 @@ public class JobUseCase {
   private static final int TITLE_MAX = 200;
   private static final int BRIEF_MAX = 10_000;
   private static final Set<String> PRIORITIES = Set.of("low", "normal", "high", "urgent");
+  /** A team blueprint may open a team blueprint, down to this many levels of child jobs. */
+  private static final int MAX_DEPTH = 4;
+  private final ThreadLocal<Set<UUID>> opening = ThreadLocal.withInitial(HashSet::new);
   private static final Set<String> CLOSE_REASONS = Set.of("declined", "duplicate", "withdrawn", "other");
 
   // ── Views ─────────────────────────────────────────────────────────────────
@@ -94,7 +97,7 @@ public class JobUseCase {
                           String unitName, UUID seatId, UUID assigneeUserId, String assigneeName, String badge,
                           Instant enteredAt, Instant startedAt, Instant dueAt, Instant doneAt, boolean queued,
                           JsonNode returns, boolean returnsDraft, List<String> needs, List<Field> returnFields,
-                          List<String> sendBackTo, List<String> actions) {}
+                          List<String> sendBackTo, List<String> actions, JobLink child, int childRework) {}
 
   public record EventView(Instant at, String actorName, String kind, UUID stageRunId, JsonNode payload) {}
 
@@ -200,17 +203,27 @@ public class JobUseCase {
     ObjectNode values = FieldValues.validate(startForm, in.startValues(), true);
 
     Seat from = postingSeat(ctx, snapshot, in.fromSeatId());
-    String number = store.nextNumber(ws, bp.numberPrefix());
-    ObjectNode tokens = (ObjectNode) JobEngine.Tokens.empty().toJson();
-    Job job = store.insertJob(ws, number, bp.id(), version.version(), null, null, title, brief, priority, in.wantedBy(),
-        confidential, values, tokens, ctx.userId(), ctx.actorName(), from == null ? null : from.id());
-    store.addParticipant(ws, job.id(), ctx.userId(), "posted");
-    store.addEvent(ws, job.id(), ctx.userId(), ctx.actorName(), "posted", null, Json.obj()
-        .put("blueprint", bp.name()).put("version", version.version()).put("priority", priority));
-    Loaded l = new Loaded(ctx, job, bp, version);
+    Loaded l = openJob(ctx, bp, version, title, brief, priority, in.wantedBy(), confidential, values, ctx.userId(), ctx.actorName(),
+        from == null ? null : from.id(), null, null);
     apply(l, engine.begin(l.input()), ctx);
     save(l);
-    return view(who, ctx, job.id());
+    return view(who, ctx, l.job.id());
+  }
+
+  /** Inserts a job and its first events; the caller starts it. */
+  private Loaded openJob(OrgGuard.Ctx ctx, Blueprint bp, Version version, String title, String brief, String priority, LocalDate wantedBy,
+                         boolean confidential, ObjectNode values, UUID posterUserId, String posterName, UUID fromSeatId,
+                         UUID parentJobId, UUID parentRunId) {
+    UUID ws = ctx.workspaceId();
+    String number = store.nextNumber(ws, bp.numberPrefix());
+    ObjectNode tokens = (ObjectNode) JobEngine.Tokens.empty().toJson();
+    Job job = store.insertJob(ws, number, bp.id(), version.version(), parentJobId, parentRunId, title, brief, priority, wantedBy,
+        confidential, values, tokens, posterUserId, posterName, fromSeatId);
+    if (posterUserId != null) store.addParticipant(ws, job.id(), posterUserId, "posted");
+    ObjectNode payload = Json.obj().put("blueprint", bp.name()).put("version", version.version()).put("priority", priority);
+    if (parentJobId != null) payload.put("parentJobId", parentJobId.toString());
+    store.addEvent(ws, job.id(), posterUserId, posterName, "posted", null, payload);
+    return new Loaded(ctx, job, bp, version);
   }
 
   @Transactional(readOnly = true)
@@ -257,6 +270,7 @@ public class JobUseCase {
       if (!run.open() && !"done".equals(run.status())) throw new ConflictException("This stage is no longer open.");
       if (!"waiting".equals(run.status()) && !"active".equals(run.status())) return false;
       requireAssignee(l, run);
+      requireNoOpenChild(l, run);
       if ("waiting".equals(run.status())) {
         Run started = store.start(l.ws(), run.id());
         store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "started", started.id(), Json.obj()
@@ -303,6 +317,7 @@ public class JobUseCase {
     return act(who, jobId, runId, (l, run) -> {
       if (!"waiting".equals(run.status()) && !"active".equals(run.status())) throw new ConflictException("This stage is no longer open.");
       requireAssignee(l, run);
+      requireNoOpenChild(l, run);
       List<Field> fields = returnFields(l, run);
       ObjectNode cleaned = FieldValues.validate(fields, returns, false);
       store.saveReturns(l.ws(), run.id(), cleaned, true);
@@ -318,6 +333,7 @@ public class JobUseCase {
       if ("done".equals(run.status())) return false; // a repeated click changes nothing
       if (!"waiting".equals(run.status()) && !"active".equals(run.status())) throw new ConflictException("This stage is no longer open.");
       requireAssignee(l, run);
+      requireNoOpenChild(l, run);
       if (run.gate()) throw new ValidationException("A gate is answered with approve or decline.");
       List<Field> fields = returnFields(l, run);
       // Whatever was saved as a draft counts, so a hand-back may add only what is still missing.
@@ -527,6 +543,21 @@ public class JobUseCase {
     });
   }
 
+  /** Opens the team blueprint of a stage again, after the earlier child job was cancelled. */
+  @Transactional
+  public JobView openChild(Access who, UUID jobId, UUID runId) {
+    return act(who, jobId, runId, (l, run) -> {
+      if (!"waiting".equals(run.status()) && !"active".equals(run.status())) throw new ConflictException("This stage is no longer open.");
+      requireAssignee(l, run);
+      BlueprintCodec.StageSpec spec = BlueprintCodec.stage(l.node(run.nodeId()));
+      if (spec.teamBlueprintId() == null) throw new ValidationException("This stage does not use a team blueprint.");
+      requireNoOpenChild(l, run);
+      ChildOpening o = openChild(l, run, l.node(run.nodeId()), spec, run.assigneeUserId(), run.assigneeName(), run.seatId(), run.unitId(), l.ctx);
+      if (!o.opened()) throw new ConflictException("The team blueprint can't be opened just now; see the job's activity for why.");
+      return o.follow().isPresent();
+    });
+  }
+
   /** The job a stage belongs to, for the routes that name only the stage (My work). */
   @Transactional(readOnly = true)
   public UUID jobOfRun(Access who, UUID runId) {
@@ -684,7 +715,16 @@ public class JobUseCase {
     }
   }
 
+  /** Locks the job's ancestors from the top down, then the job itself, so a parent and a child never wait on each other. */
   private Loaded lock(OrgGuard.Ctx ctx, UUID jobId) {
+    UUID ws = ctx.workspaceId();
+    List<UUID> chain = new ArrayList<>();
+    Job peek = store.job(ws, jobId).orElse(null);
+    for (int depth = 0; peek != null && peek.parentJobId() != null && depth < MAX_DEPTH + 1; depth++) {
+      chain.add(0, peek.parentJobId());
+      peek = store.job(ws, peek.parentJobId()).orElse(null);
+    }
+    for (UUID ancestor : chain) store.lockJob(ws, ancestor);
     Job job = store.lockJob(ctx.workspaceId(), jobId).orElseThrow(() -> new NotFoundException("Job", jobId));
     Blueprint bp = blueprints.blueprint(ctx.workspaceId(), job.blueprintId()).orElseThrow();
     Version version = blueprints.version(ctx.workspaceId(), bp.id(), job.blueprintVersion()).orElseThrow();
@@ -760,6 +800,127 @@ public class JobUseCase {
     }
   }
 
+  private record ChildOpening(boolean opened, Optional<JobEngine.Advance> follow) {}
+
+  private void requireNoOpenChild(Loaded l, Run run) {
+    Optional<Job> child = store.openChildOfRun(l.ws(), run.id());
+    if (child.isPresent()) {
+      throw new ConflictException("This stage is waiting on " + child.get().numberText() + "; it finishes when that job is handed back.");
+    }
+  }
+
+  private int depthOf(Loaded l) {
+    int depth = 0;
+    Job at = l.job;
+    while (at != null && at.parentJobId() != null && depth < MAX_DEPTH + 1) {
+      depth++;
+      at = store.job(l.ws(), at.parentJobId()).orElse(null);
+    }
+    return depth;
+  }
+
+  private ChildOpening notOpened(Loaded l, Run run, String why) {
+    store.addEvent(l.ws(), l.job.id(), null, "Jizza", "child_not_opened", run.id(), Json.obj().put("stage", run.nodeLabel()).put("why", why));
+    return new ChildOpening(false, Optional.empty());
+  }
+
+  /**
+   * A stage with a team blueprint opens a child job when it is entered (spec 5.3): the stage's needs fill the
+   * child's start form, the poster is the stage's seat, and the child runs the team blueprint's current version.
+   */
+  private ChildOpening openChild(Loaded l, Run run, BlueprintGraph.Node node, BlueprintCodec.StageSpec spec, UUID seatHolder,
+                                 String holderName, UUID seatId, UUID unitId, OrgGuard.Ctx actor) {
+    UUID ws = l.ws();
+    Blueprint team = blueprints.blueprint(ws, spec.teamBlueprintId()).orElse(null);
+    Version tv = team == null || team.archived() || team.currentVersion() == null ? null
+        : blueprints.version(ws, team.id(), team.currentVersion()).orElse(null);
+    if (tv == null) return notOpened(l, run, "The team blueprint is not published.");
+    if (depthOf(l) >= MAX_DEPTH) return notOpened(l, run, "Team blueprints are nested too deep.");
+    List<Field> childStart = BlueprintCodec.fields(tv.startForm());
+    ObjectNode merged = Json.obj();
+    if (l.job.startValues() != null && l.job.startValues().isObject()) merged.setAll((ObjectNode) l.job.startValues());
+    merged.setAll(l.record);
+    ObjectNode given = Json.obj();
+    for (Field f : childStart) if (merged.hasNonNull(f.key())) given.set(f.key(), merged.get(f.key()));
+    ObjectNode values;
+    try {
+      values = FieldValues.validate(childStart, given, true);
+    } catch (ValidationException e) {
+      return notOpened(l, run, "The start form of '" + team.name() + "' could not be filled from this job: " + e.getMessage());
+    }
+    UUID posterUser = seatHolder;
+    String posterName = holderName;
+    UUID posterSeat = seatId;
+    if (posterUser == null) {
+      OrgSnapshot snapshot = l.snapshot();
+      Unit unit = snapshot.units().get(unitId);
+      Seat head = unit == null || unit.headSeatId() == null ? null : snapshot.seats().get(unit.headSeatId());
+      if (head != null && head.holderUserId() != null) {
+        posterUser = head.holderUserId();
+        posterName = head.holderName();
+        posterSeat = head.id();
+      } else {
+        posterUser = l.job.postedByUserId();
+        posterName = l.job.postedByName();
+        posterSeat = l.job.postedFromSeatId();
+      }
+    }
+    Loaded child = openJob(actor, team, tv, l.job.title(), l.job.brief(), l.job.priority(), null, l.job.confidential(), values,
+        posterUser, posterName == null ? "Jizza" : posterName, posterSeat, l.job.id(), run.id());
+    store.addEvent(ws, l.job.id(), null, "Jizza", "child_opened", run.id(), Json.obj().put("stage", run.nodeLabel())
+        .put("child", child.job.numberText()).put("childId", child.job.id().toString()).put("blueprint", team.name()));
+    opening.get().add(run.id());
+    try {
+      apply(child, engine.begin(child.input()), actor);
+      save(child);
+    } finally {
+      opening.get().remove(run.id());
+    }
+    Job after = store.job(ws, child.job.id()).orElseThrow();
+    if ("done".equals(after.status())) {
+      ObjectNode returns = childReturns(spec, child.handBackFields, after.record());
+      store.finish(ws, run.id(), "done", returns);
+      l.record.setAll(returns);
+      l.recordChanged(l.record);
+      store.addEvent(ws, l.job.id(), null, "Jizza", "child_done", run.id(), Json.obj().put("stage", run.nodeLabel()).put("child", after.numberText()));
+      return new ChildOpening(true, Optional.of(engine.finished(l.input(), node.id())));
+    }
+    return new ChildOpening(true, Optional.empty());
+  }
+
+  /** The child's hand-back as the parent stage's returns: the contract's fields, limited to what the stage declares. */
+  private static ObjectNode childReturns(BlueprintCodec.StageSpec spec, List<Field> contract, JsonNode childRecord) {
+    Set<String> declared = new HashSet<>();
+    for (Field f : spec.returns()) declared.add(f.key());
+    ObjectNode out = Json.obj();
+    for (Field f : contract) {
+      if (!declared.isEmpty() && !declared.contains(f.key())) continue;
+      if (childRecord != null && childRecord.hasNonNull(f.key())) out.set(f.key(), childRecord.get(f.key()));
+    }
+    return out;
+  }
+
+  /** A child's hand-back completes the parent stage with those returns and moves the parent on. */
+  private void completeParentStage(Loaded child) {
+    UUID ws = child.ws();
+    UUID runId = child.job.parentStageRunId();
+    if (opening.get().contains(runId)) return; // the parent is opening this child and finishes the stage itself
+    Run run = store.run(ws, runId).orElse(null);
+    if (run == null || !run.open()) return;
+    Loaded parent = lock(child.ctx, child.job.parentJobId());
+    run = store.run(ws, runId).orElse(null);
+    if (!parent.job.open() || run == null || !run.open()) return;
+    BlueprintGraph.Node node = parent.node(run.nodeId());
+    ObjectNode returns = childReturns(BlueprintCodec.stage(node), child.handBackFields, child.record);
+    store.finish(ws, run.id(), "done", returns);
+    parent.record.setAll(returns);
+    parent.recordChanged(parent.record);
+    store.addEvent(ws, parent.job.id(), null, "Jizza", "child_done", run.id(), Json.obj().put("stage", run.nodeLabel())
+        .put("child", child.job.numberText()).put("rework", child.rework));
+    apply(parent, engine.finished(parent.input(), node.id()), child.ctx);
+    save(parent);
+  }
+
   /** A stage or gate is reached: assign it and open its stage run. Returns the follow-up when it settles itself. */
   private Optional<JobEngine.Advance> enter(Loaded l, JobEngine.Enter e, OrgGuard.Ctx actor) {
     BlueprintGraph.Node node = l.node(e.nodeId());
@@ -791,6 +952,11 @@ public class JobUseCase {
       store.addEvent(ws, l.job.id(), null, "Jizza", "gate_decided", run.id(), Json.obj().put("stage", node.name())
           .put("decision", "approved").put("comment", "No independent approver"));
       return Optional.of(engine.finished(l.input(), node.id()));
+    }
+    if (spec.teamBlueprintId() != null && !gate) {
+      if (a.userId() != null) store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
+      ChildOpening opened = openChild(l, run, node, spec, a.userId(), a.userName(), a.seatId(), unit, actor);
+      if (opened.opened()) return opened.follow();
     }
     if (a.userId() != null) {
       store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
@@ -975,6 +1141,7 @@ public class JobUseCase {
       throw new LimitReachedException("Not sent back: " + names + " has already had its maximum number of attempts.");
     }
     if (afterChecks != null) afterChecks.run();
+    cancelChildOfRun(l, run);
     store.finish(l.ws(), run.id(), "sent_back", null);
     l.rework++;
     String targetName = BlueprintGraph.START_TARGET.equals(target) ? "Start" : l.node(target).name();
@@ -983,6 +1150,7 @@ public class JobUseCase {
     // Any other open stage among those that run again is closed too: it will start afresh.
     for (Run other : store.runs(l.ws(), l.job.id())) {
       if (other.open() && !other.id().equals(run.id()) && plan.reopened().contains(other.nodeId())) {
+        cancelChildOfRun(l, other);
         store.finish(l.ws(), other.id(), "sent_back", null);
       }
     }
@@ -1000,6 +1168,11 @@ public class JobUseCase {
     UUID ws = l.ws();
     store.close(ws, l.job.id(), "done", null, null, null);
     store.addEvent(ws, l.job.id(), null, "Jizza", "job_done", null, Json.obj().put("rework", l.rework));
+    if (l.job.parentStageRunId() != null) {
+      l.job = store.job(ws, l.job.id()).orElseThrow();
+      completeParentStage(l);
+      return;
+    }
     OrgSnapshot snapshot = l.snapshot();
     UUID to = l.job.postedByUserId();
     if (l.job.postedFromSeatId() != null) {
@@ -1054,7 +1227,63 @@ public class JobUseCase {
     store.close(l.ws(), l.job.id(), "cancelled", reason, c.note(), duplicate);
     store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "cancelled", null, Json.obj()
         .put("reason", reason).put("note", c.note()));
+    cancelChildren(l, l.job.id());
+    if (l.job.parentStageRunId() != null) returnStageToHolder(l);
     l.job = store.job(l.ws(), l.job.id()).orElseThrow();
+  }
+
+  /** A stage that is sent back, or sent back through, drops its open child; its next attempt opens a new one (spec 2.6). */
+  private void cancelChildOfRun(Loaded l, Run run) {
+    Job child = store.openChildOfRun(l.ws(), run.id()).orElse(null);
+    if (child == null) return;
+    UUID ws = l.ws();
+    store.lockJob(ws, child.id());
+    for (Run r : store.runs(ws, child.id())) {
+      if (r.open()) {
+        store.finish(ws, r.id(), "cancelled", null);
+        if (r.assigneeUserId() != null && !r.assigneeUserId().equals(l.ctx.userId())) {
+          tell(l, r.assigneeUserId(), child.numberText() + " was cancelled: " + run.nodeLabel() + " was sent back", null);
+        }
+      }
+    }
+    store.close(ws, child.id(), "cancelled", "parent_cancelled", "The parent stage was sent back.", null);
+    store.addEvent(ws, child.id(), l.ctx.userId(), l.ctx.actorName(), "cancelled", null, Json.obj().put("reason", "parent_cancelled"));
+    cancelChildren(l, child.id());
+  }
+
+  /** Cancelling a job cancels its open child jobs, and theirs (spec C-14). */
+  private void cancelChildren(Loaded l, UUID jobId) {
+    UUID ws = l.ws();
+    for (Job child : store.children(ws, jobId)) {
+      if (!child.open()) continue;
+      store.lockJob(ws, child.id());
+      for (Run r : store.runs(ws, child.id())) {
+        if (r.open()) {
+          store.finish(ws, r.id(), "cancelled", null);
+          if (r.assigneeUserId() != null && !r.assigneeUserId().equals(l.ctx.userId())) {
+            tell(l, r.assigneeUserId(), child.numberText() + " was cancelled with " + l.job.numberText(), null);
+          }
+        }
+      }
+      store.close(ws, child.id(), "cancelled", "parent_cancelled", null, null);
+      store.addEvent(ws, child.id(), l.ctx.userId(), l.ctx.actorName(), "cancelled", null, Json.obj().put("reason", "parent_cancelled"));
+      cancelChildren(l, child.id());
+    }
+  }
+
+  /** A cancelled child leaves its parent stage with its holder, who may open a new child, hand back by hand, or cancel. */
+  private void returnStageToHolder(Loaded child) {
+    UUID ws = child.ws();
+    Run run = store.run(ws, child.job.parentStageRunId()).orElse(null);
+    if (run == null || !run.open()) return;
+    store.addEvent(ws, child.job.parentJobId(), child.ctx.userId(), child.ctx.actorName(), "child_cancelled", run.id(),
+        Json.obj().put("stage", run.nodeLabel()).put("child", child.job.numberText()));
+    if (run.assigneeUserId() != null) {
+      Job parent = store.job(ws, child.job.parentJobId()).orElse(null);
+      String text = child.job.numberText() + " was cancelled; " + run.nodeLabel() + " is with you again"
+          + (parent == null ? "" : " on " + parent.numberText());
+      tell(child, run.assigneeUserId(), text, run);
+    }
   }
 
   private void tell(Loaded l, UUID userId, String text, Run run) {
@@ -1210,12 +1439,14 @@ public class JobUseCase {
     List<Field> startForm = new ArrayList<>();
     for (Field f : l.startForm) if (visible.test(f.key())) startForm.add(f);
 
+    Map<UUID, Job> childByRun = new HashMap<>();
+    for (Job c : store.children(ws, jobId)) if (c.parentStageRunId() != null) childByRun.put(c.parentStageRunId(), c);
     List<StageView> stages = new ArrayList<>();
     if (progress) {
-      for (Run r : eyes.runs) stages.add(stageView(l, r, ctx, full, visible, unitNames, job));
+      for (Run r : eyes.runs) stages.add(stageView(l, r, ctx, full, visible, unitNames, job, childByRun));
     } else {
       for (Run r : eyes.runs) {
-        if (ctx.userId().equals(r.assigneeUserId()) && r.open()) stages.add(stageView(l, r, ctx, false, visible, unitNames, job));
+        if (ctx.userId().equals(r.assigneeUserId()) && r.open()) stages.add(stageView(l, r, ctx, false, visible, unitNames, job, childByRun));
       }
     }
     List<HandBackField> handBack = new ArrayList<>();
@@ -1274,12 +1505,16 @@ public class JobUseCase {
   }
 
   private StageView stageView(Loaded l, Run r, OrgGuard.Ctx ctx, boolean full, java.util.function.Predicate<String> visible,
-                              Map<UUID, String> unitNames, Job job) {
+                              Map<UUID, String> unitNames, Job job, Map<UUID, Job> childByRun) {
+    Job childJob = childByRun.get(r.id());
+    boolean waitingOnChild = childJob != null && childJob.open();
     BlueprintGraph.Node node = l.graph.byId().get(r.nodeId());
     BlueprintCodec.StageSpec spec = node == null ? null : BlueprintCodec.stage(node);
     List<String> actions = new ArrayList<>();
     boolean mine = ctx.userId().equals(r.assigneeUserId());
-    if (job.open() && !l.tokens.awaitingPoster()) {
+    if (job.open() && !l.tokens.awaitingPoster() && waitingOnChild) {
+      // The stage finishes when its child job is handed back; nobody acts on it meanwhile.
+    } else if (job.open() && !l.tokens.awaitingPoster()) {
       if ("waiting".equals(r.status()) && mine) actions.add("start");
       if (("waiting".equals(r.status()) || "active".equals(r.status())) && mine) {
         if (r.gate()) {
@@ -1291,6 +1526,7 @@ public class JobUseCase {
         if (spec != null && !spec.sendBackTo().isEmpty()) actions.add("send_back");
         actions.add("ask_help");
         if (r.queue() != null && !r.queue().isNull() && "waiting".equals(r.status())) actions.add("release");
+        if (spec != null && spec.teamBlueprintId() != null && !r.gate()) actions.add("open_child");
       }
       if ("queued".equals(r.status()) && claimSeat(l, r, l.snapshot()) != null) actions.add("claim");
     }
@@ -1301,7 +1537,9 @@ public class JobUseCase {
     String badge = r.actingForUserId() != null ? "acting for someone" : null;
     return new StageView(r.id(), r.nodeId(), r.nodeLabel(), r.nodeKind(), r.attempt(), r.status(), r.unitId(), unitNames.get(r.unitId()),
         r.seatId(), r.assigneeUserId(), r.assigneeName(), badge, r.enteredAt(), r.startedAt(), r.dueAt(), r.doneAt(), "queued".equals(r.status()),
-        returns, r.returnsDraft(), full && spec != null ? spec.needs() : List.of(), full || mine ? fields : List.of(), sendBack, actions);
+        returns, r.returnsDraft(), full && spec != null ? spec.needs() : List.of(), full || mine ? fields : List.of(), sendBack, actions,
+        childJob == null || !full ? null : new JobLink(childJob.id(), childJob.numberText(), childJob.title(), childJob.status()),
+        childJob == null ? 0 : childJob.reworkCount());
   }
 
   private static String filledBy(List<Run> runs, String key) {
