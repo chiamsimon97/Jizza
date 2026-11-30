@@ -3,6 +3,7 @@ package com.jizza.platform.api.rest.organization;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.util.AuthenticatedOnly;
 import com.jizza.engine.security.session.CurrentWorkspace;
+import com.jizza.platform.usecase.organization.BlueprintDryRunUseCase;
 import com.jizza.platform.usecase.organization.BlueprintUseCase;
 import java.util.List;
 import java.util.UUID;
@@ -31,9 +32,16 @@ public class OrganizationBlueprintController {
 
   private final BlueprintUseCase blueprints;
 
-  public OrganizationBlueprintController(BlueprintUseCase blueprints) {
+  private final BlueprintDryRunUseCase dryRuns;
+
+  public OrganizationBlueprintController(BlueprintUseCase blueprints, BlueprintDryRunUseCase dryRuns) {
     this.blueprints = blueprints;
+    this.dryRuns = dryRuns;
   }
+
+  /** The published blueprint with the health-check warnings, which never block publishing. */
+  public record Published(BlueprintUseCase.Summary summary, JsonNode startRule, BlueprintUseCase.VersionView draft,
+                          BlueprintUseCase.VersionView published, List<BlueprintDryRunUseCase.Warning> health) {}
 
   public record CreateRequest(String name, String description, String kind, UUID ownerUnitId, String numberPrefix,
                               JsonNode startRule, Boolean allowConfidential) {}
@@ -73,8 +81,21 @@ public class OrganizationBlueprintController {
 
   /** Publishing is refused (422) while the draft has an error, with every problem named. */
   @PostMapping("/{id}/publish")
-  public BlueprintUseCase.Detail publish(@PathVariable UUID id) {
-    return blueprints.publish(CurrentWorkspace.access(), id);
+  public Published publish(@PathVariable UUID id) {
+    var detail = blueprints.publish(CurrentWorkspace.access(), id);
+    return new Published(detail.summary(), detail.startRule(), detail.draft(), detail.published(),
+        dryRuns.health(CurrentWorkspace.access(), id));
+  }
+
+  /** A pretend job along the route: who would get each stage and why. It writes nothing and sends nothing. */
+  @PostMapping("/{id}/dry-run")
+  public BlueprintDryRunUseCase.Result dryRun(@PathVariable UUID id, @RequestBody(required = false) BlueprintDryRunUseCase.Request r) {
+    return dryRuns.dryRun(CurrentWorkspace.access(), id, r);
+  }
+
+  @GetMapping("/{id}/health")
+  public List<BlueprintDryRunUseCase.Warning> health(@PathVariable UUID id) {
+    return dryRuns.health(CurrentWorkspace.access(), id);
   }
 
   @PostMapping("/{id}/archive")
