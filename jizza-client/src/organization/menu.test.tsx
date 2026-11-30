@@ -18,15 +18,24 @@ const labels = (nav: { getAllByRole: (role: string) => HTMLElement[] }) => nav.g
 afterEach(() => vi.restoreAllMocks())
 
 describe('orgHubs', () => {
-  it('lists only People, because Work and Blueprints have no screen yet', () => {
-    expect(orgHubs().map(h => h.label)).toEqual(['People'])
+  it('lists People and Blueprints, because Work has no screen yet', () => {
+    expect(orgHubs().map(h => h.label)).toEqual(['People', 'Blueprints'])
     expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([
       ['Org chart', '/people/chart'], ['Positions and access', '/people/access'], ['Members', '/members'],
     ])
+    expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints']])
   })
 })
 
 describe('menuFor', () => {
+  it('shows Blueprints only to a person whose positions give blueprint_view, from access/me', () => {
+    const snapshot = orgSnapshot('OWNER')
+    const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
+    expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
+    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Notifications', 'Discover', 'People', 'Blueprints', 'Organization'])
+    expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs[0].to).toBe('/blueprints')
+  })
+
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
     const off = menuFor(orgSnapshot('OWNER')).main.map(h => h.label)
     expect(off).toEqual(['Notifications', 'Discover', 'Organization'])

@@ -22,7 +22,7 @@ export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
     { built: true, tab: { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW } },
   ]),
   blueprints: entry('blueprints', 'Blueprints', Workflow, [
-    { built: false, tab: { to: '/blueprints', label: 'Blueprints', icon: Workflow } },
+    { built: true, tab: { to: '/blueprints', label: 'Blueprints', icon: Workflow, permission: PERMISSIONS.BLUEPRINT_VIEW, org: true } },
   ]),
 }
 

@@ -11,4 +11,10 @@ export const orgKeys = {
   person: (ws: string | undefined, userId: string) => ['organization', ws ?? 'none', 'access', userId] as const,
   tree: (ws: string | undefined) => ['organization', ws ?? 'none', 'tree'] as const,
   settings: (ws: string | undefined) => ['organization', ws ?? 'none', 'settings'] as const,
+  blueprints: (ws: string | undefined) => ['organization', ws ?? 'none', 'blueprints'] as const,
+  blueprintLists: (ws: string | undefined) => ['organization', ws ?? 'none', 'blueprints', 'list'] as const,
+  blueprintList: (ws: string | undefined, archived: boolean) => ['organization', ws ?? 'none', 'blueprints', 'list', archived] as const,
+  blueprint: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id] as const,
+  versions: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id, 'versions'] as const,
+  usedBy: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id, 'used-by'] as const,
 }

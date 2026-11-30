@@ -5,9 +5,9 @@ import type { CanvasGraph } from './canvasModel'
  * Undo history for the workflow builder. It lives above the board so going full screen keeps it.
  * A graph it didn't produce (another workflow opened) starts the history afresh.
  */
-export function useHistory(graph: CanvasGraph, onChange: (g: CanvasGraph) => void) {
-  const past = useRef<CanvasGraph[]>([])
-  const future = useRef<CanvasGraph[]>([])
+export function useHistory<G = CanvasGraph>(graph: G, onChange: (g: G) => void) {
+  const past = useRef<G[]>([])
+  const future = useRef<G[]>([])
   const last = useRef<{ key?: string; at: number }>({ at: 0 })
   const emitted = useRef(graph)
   const [, rerender] = useState(0)
@@ -18,12 +18,12 @@ export function useHistory(graph: CanvasGraph, onChange: (g: CanvasGraph) => voi
     emitted.current = graph
   }
 
-  const emit = (next: CanvasGraph) => { emitted.current = next; onChange(next) }
+  const emit = (next: G) => { emitted.current = next; onChange(next) }
   return {
     canUndo: past.current.length > 0,
     canRedo: future.current.length > 0,
     /** A change worth its own undo step. Changes with the same key within a second share one. */
-    commit(next: CanvasGraph, key?: string) {
+    commit(next: G, key?: string) {
       const now = Date.now()
       if (!(key && last.current.key === key && now - last.current.at < 1000)) {
         past.current = [...past.current.slice(-99), emitted.current]
@@ -52,4 +52,4 @@ export function useHistory(graph: CanvasGraph, onChange: (g: CanvasGraph) => voi
   }
 }
 
-export type History = ReturnType<typeof useHistory>
+export type History<G = CanvasGraph> = ReturnType<typeof useHistory<G>>

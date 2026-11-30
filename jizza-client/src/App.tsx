@@ -52,6 +52,8 @@ import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
 import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
+import { Blueprints } from '@/organization/screens/Blueprints'
+import { Designer } from '@/organization/screens/Designer'
 
 export default function App() {
   return (
@@ -133,6 +135,13 @@ export default function App() {
               <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
                 <Route path="/people/access" element={<Positions />} />
               </Route>
+            </Route>
+          </Route>
+          {/* Organization Blueprints: the blueprints and their designer. */}
+          <Route element={<BlueprintsGate />}>
+            <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
+              <Route path="/blueprints" element={<Blueprints />} />
+              <Route path="/blueprints/:id" element={<Designer />} />
             </Route>
           </Route>
           <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>

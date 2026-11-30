@@ -1,6 +1,9 @@
 import { api } from '@/lib/api'
 import type { WorkspaceRole } from '@/types'
 import type {
+  BlueprintDetail, BlueprintSummary, BlueprintVersion, CreateBlueprintInput, DraftInput, SaveResult, UsedBy,
+} from '@/organization/blueprintTypes'
+import type {
   LevelInput, OrgAccessView, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
 
@@ -42,4 +45,18 @@ export const organizationApi = {
   updatePosition: (id: string, body: Partial<PositionInput>) => api.put<OrgPosition>(`/api/organization/positions/${id}`, body),
   /** Refused with the reason while seats or blueprints use the position. */
   deletePosition: (id: string) => api.delete<void>(`/api/organization/positions/${id}`),
+
+  blueprints: (includeArchived = false) =>
+    api.get<BlueprintSummary[]>(`/api/organization/blueprints${includeArchived ? '?includeArchived=true' : ''}`),
+  blueprint: (id: string) => api.get<BlueprintDetail>(`/api/organization/blueprints/${id}`),
+  createBlueprint: (body: CreateBlueprintInput) => api.post<BlueprintDetail>('/api/organization/blueprints', body),
+  /** Saves the draft and answers with the live check: warnings and errors, never a refusal. */
+  saveBlueprintDraft: (id: string, body: DraftInput) => api.put<SaveResult>(`/api/organization/blueprints/${id}`, body),
+  discardBlueprintDraft: (id: string) => api.delete<void>(`/api/organization/blueprints/${id}/draft`),
+  /** Refused with 422 and every problem while the draft has an error. */
+  publishBlueprint: (id: string) => api.post<BlueprintDetail>(`/api/organization/blueprints/${id}/publish`),
+  /** Refused with 409 and the names of the blueprints that still use this one. */
+  archiveBlueprint: (id: string) => api.post<void>(`/api/organization/blueprints/${id}/archive`),
+  blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
+  blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
 }
