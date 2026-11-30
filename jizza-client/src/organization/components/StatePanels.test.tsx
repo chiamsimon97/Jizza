@@ -1,0 +1,41 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { accessView } from '@/organization/model/fixtures'
+import { askAnAdmin, ChartEmpty, NoPermission, NotTurnedOn, ViewingAs } from './StatePanels'
+
+describe('StatePanels', () => {
+  it('says Ask an Admin of the account', () => {
+    expect(askAnAdmin('Acme Soft')).toBe('Ask an Admin of Acme Soft.')
+    render(<NoPermission orgName="Acme Soft" what="change the org chart" />)
+    expect(screen.getByText("You can't change the org chart")).toBeInTheDocument()
+    expect(screen.getByText(/Ask an Admin of Acme Soft\./)).toBeInTheDocument()
+  })
+
+  it('offers Turn Blueprints on only to someone who may', () => {
+    const onEnable = vi.fn()
+    const { rerender } = render(<NotTurnedOn orgName="Acme Soft" canEnable onEnable={onEnable} enabling={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Turn Blueprints on' }))
+    expect(onEnable).toHaveBeenCalled()
+    rerender(<NotTurnedOn orgName="Acme Soft" canEnable={false} onEnable={onEnable} enabling={false} />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByText(/Ask an Admin of Acme Soft\./)).toBeInTheDocument()
+  })
+
+  it('draws the empty chart with its two starting points', () => {
+    const onUnit = vi.fn(); const onSeat = vi.fn()
+    render(<ChartEmpty onAddUnit={onUnit} onAddSeat={onSeat} />)
+    expect(screen.getByText('Start from a template or add your first unit.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a unit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a seat' }))
+    expect(onUnit).toHaveBeenCalled(); expect(onSeat).toHaveBeenCalled()
+  })
+
+  it('says whose seats the page is drawn for', () => {
+    const { rerender } = render(<ViewingAs access={accessView()} />)
+    expect(screen.getByText('Viewing as your seats: CEO in Acme Soft')).toBeInTheDocument()
+    rerender(<ViewingAs access={accessView({ seats: [] })} />)
+    expect(screen.getByText('Viewing as a member with no seat yet')).toBeInTheDocument()
+    rerender(<ViewingAs access={undefined} />)
+    expect(screen.queryByText(/Viewing as/)).not.toBeInTheDocument()
+  })
+})

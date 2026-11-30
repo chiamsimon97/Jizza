@@ -1,0 +1,190 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Route, Routes } from 'react-router-dom'
+import { screen, waitFor, within } from '@testing-library/react'
+import { organizationApi } from '@/api/organization'
+import { Sidebar } from '@/components/layout/Sidebar'
+import { HubLayout } from '@/components/layout/HubLayout'
+import { SettingsLayout } from '@/pages/settings/SettingsLayout'
+import { menuFor, settingsFor } from '@/components/layout/navigation'
+import { ApiError } from '@/lib/api'
+import { makeSnapshot, renderWithSnapshot } from '@/test/utils'
+import { BlueprintsGate } from './BlueprintsGate'
+import { orgHubs } from './nav'
+import { orgSnapshot } from './model/fixtures'
+
+const notFound = () => new ApiError(404, { type: 'about:blank', title: 'Not Found', status: 404 })
+const labels = (nav: { getAllByRole: (role: string) => HTMLElement[] }) => nav.getAllByRole('link').map(l => l.textContent)
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('orgHubs', () => {
+  it('lists only People, because Work and Blueprints have no screen yet', () => {
+    expect(orgHubs().map(h => h.label)).toEqual(['People'])
+    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Org chart', '/people/chart'], ['Members', '/members']])
+  })
+})
+
+describe('menuFor', () => {
+  it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
+    const off = menuFor(orgSnapshot('OWNER')).main.map(h => h.label)
+    expect(off).toEqual(['Notifications', 'Discover', 'Organization'])
+    expect(menuFor(makeSnapshot('PERSONAL'), { blueprints: true }).main.map(h => h.label)).not.toContain('People')
+    expect(menuFor(makeSnapshot('FAMILY'), { blueprints: true }).main.map(h => h.label)).toEqual(['Members'])
+  })
+
+  it('adds People and moves Members under it while Blueprints is on', () => {
+    const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true })
+    expect(main.map(h => h.label)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Members'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Public listing'])
+  })
+
+  it('leaves out an org chart tab the role is not given', () => {
+    const snapshot = { ...orgSnapshot('USER'), permissions: ['members_view'] }
+    const people = menuFor(snapshot, { blueprints: true }).main.find(h => h.id === 'people')
+    expect(people?.tabs.map(t => t.label)).toEqual(['Members'])
+  })
+
+  it('offers Settings > Blueprints only to a role that may manage it, and only when the server has it', () => {
+    const items = (snap: ReturnType<typeof orgSnapshot>, blueprints: boolean) =>
+      settingsFor(snap, { blueprints }).flatMap(g => g.items.map(i => i.label))
+    expect(items(orgSnapshot('OWNER'), true)).toContain('Blueprints')
+    expect(items(orgSnapshot('OWNER'), false)).not.toContain('Blueprints')
+    expect(items(orgSnapshot('USER'), true)).not.toContain('Blueprints')
+  })
+})
+
+describe('Sidebar', () => {
+  function renderSidebar() {
+    renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, orgSnapshot('OWNER'))
+    return within(screen.getByRole('navigation'))
+  }
+
+  it('shows no Blueprints entry when the server switch is off (404)', async () => {
+    const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
+    const nav = renderSidebar()
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Organization'])
+    expect(nav.queryByRole('link', { name: 'People' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Work' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Blueprints' })).not.toBeInTheDocument()
+  })
+
+  it('shows no entry while the account has not turned Blueprints on', async () => {
+    const status = vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
+    const nav = renderSidebar()
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Organization'])
+  })
+
+  it('shows People, linked to the org chart, once Blueprints is on; Work and Blueprints stay hidden', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    const nav = renderSidebar()
+    expect(await nav.findByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart')
+    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
+    expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
+  })
+
+  it('never asks the server from an Individual account', () => {
+    const status = vi.spyOn(organizationApi, 'status')
+    renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('PERSONAL'))
+    expect(status).not.toHaveBeenCalled()
+  })
+})
+
+describe('the People tabs', () => {
+  it('put Members under People while Blueprints is on', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    renderWithSnapshot(
+      <Routes>
+        <Route element={<HubLayout hub="organization" />}>
+          <Route path="/members" element={<p>members page</p>} />
+        </Route>
+      </Routes>, orgSnapshot('OWNER'), '/members')
+    const tabs = within(await screen.findByRole('navigation', { name: 'People' }))
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Members'])
+    expect(tabs.getByRole('link', { name: 'Members' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('stay the old Organization tabs while it is off', async () => {
+    const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
+    renderWithSnapshot(
+      <Routes>
+        <Route element={<HubLayout hub="organization" />}>
+          <Route path="/members" element={<p>members page</p>} />
+        </Route>
+      </Routes>, orgSnapshot('OWNER'), '/members')
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    const tabs = within(screen.getByRole('navigation', { name: 'Organization' }))
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Members', 'Public listing'])
+  })
+})
+
+describe('Settings list', () => {
+  it('lists Blueprints for an Owner while the account has not turned it on, so it can be turned on', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
+    renderWithSnapshot(<Routes><Route element={<SettingsLayout />}><Route path="/settings/general" element={<p>general</p>} /></Route></Routes>,
+      orgSnapshot('OWNER'), '/settings/general')
+    expect(await screen.findByRole('link', { name: 'Blueprints' })).toHaveAttribute('href', '/settings/blueprints')
+  })
+
+  it('has no Blueprints entry when the server switch is off', async () => {
+    const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
+    renderWithSnapshot(<Routes><Route element={<SettingsLayout />}><Route path="/settings/general" element={<p>general</p>} /></Route></Routes>,
+      orgSnapshot('OWNER'), '/settings/general')
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: 'Blueprints' })).not.toBeInTheDocument()
+  })
+})
+
+describe('BlueprintsGate', () => {
+  function renderAt(snapshot = orgSnapshot('OWNER')) {
+    return renderWithSnapshot(
+      <Routes>
+        <Route element={<BlueprintsGate />}><Route path="/people/chart" element={<p>the chart</p>} /></Route>
+        <Route path="/members" element={<p>members home</p>} />
+        <Route path="/chat" element={<p>chat home</p>} />
+      </Routes>, snapshot, '/people/chart')
+  }
+
+  it('sends the person home when the switch is off', async () => {
+    vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
+    renderAt()
+    expect(await screen.findByText('members home')).toBeInTheDocument()
+    expect(screen.queryByText('the chart')).not.toBeInTheDocument()
+  })
+
+  it('sends an Individual account home without asking', () => {
+    const status = vi.spyOn(organizationApi, 'status')
+    renderAt(makeSnapshot('PERSONAL'))
+    expect(screen.getByText('chat home')).toBeInTheDocument()
+    expect(status).not.toHaveBeenCalled()
+  })
+
+  it('opens the page when Blueprints is on', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    renderAt()
+    expect(await screen.findByText('the chart')).toBeInTheDocument()
+  })
+
+  it('says Blueprints is not turned on, with the button for an Owner', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
+    renderAt()
+    expect(await screen.findByText('Blueprints is not turned on for Acme')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Turn Blueprints on' })).toBeInTheDocument()
+  })
+
+  it('tells a member without the permission to ask an Admin, and offers no button', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
+    renderAt(orgSnapshot('USER'))
+    expect(await screen.findByText(/Ask an Admin of Acme\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Turn Blueprints on' })).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the status cannot be read', async () => {
+    vi.spyOn(organizationApi, 'status').mockRejectedValue(new ApiError(500, { type: 'about:blank', title: 'Oops', status: 500 }))
+    renderAt()
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent("Couldn't load Blueprints")
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})

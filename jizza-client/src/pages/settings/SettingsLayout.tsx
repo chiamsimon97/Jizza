@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { pathMatches, settingsFor } from '@/components/layout/navigation'
+import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
 
 /**
  * Settings: the configuration pages (theme, accounts, security, AI models, devices, connectors and
@@ -11,7 +12,8 @@ import { pathMatches, settingsFor } from '@/components/layout/navigation'
 export function SettingsLayout() {
   const { data: snapshot } = useAuthorization()
   const { pathname } = useLocation()
-  const groups = settingsFor(snapshot)
+  const { serverOn } = useBlueprintsEnabled()
+  const groups = settingsFor(snapshot, { blueprints: serverOn })
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col md:flex-row">
       <aside className="shrink-0 px-4 pt-6 sm:px-6 md:sticky md:top-0 md:w-56 md:self-start md:py-6 md:pl-8 md:pr-0">

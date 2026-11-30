@@ -1,0 +1,57 @@
+import { Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Network } from 'lucide-react'
+import { organizationApi } from '@/api/organization'
+import { accountHome, useAuthorization } from '@/auth/useAuthorization'
+import { Badge } from '@/components/ui/Badge'
+import { Card } from '@/components/ui/Card'
+import { LoadError } from '@/components/ui/EmptyState'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Spinner } from '@/components/ui/Spinner'
+import { PERMISSIONS } from '@/lib/permissions'
+import { NotTurnedOn } from '@/organization/components/StatePanels'
+import { orgKeys } from '@/organization/queryKeys'
+import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
+import { errorText, useOrgActions } from '@/organization/useOrgActions'
+
+/** Settings > Blueprints (spec 7.11): turn Blueprints on for the account. The rest of its settings come with later screens. */
+export function BlueprintsSettings() {
+  const { data: snapshot } = useAuthorization()
+  const orgName = snapshot?.activeWorkspace.name ?? 'this organization'
+  const ws = snapshot?.activeWorkspace.id
+  const { state, refetch } = useBlueprintsEnabled()
+  const { enable } = useOrgActions()
+  const settings = useQuery({
+    queryKey: orgKeys.settings(ws), queryFn: organizationApi.settings, enabled: state === 'on', retry: false,
+  })
+
+  if (state === 'loading') return <div className="page flex justify-center py-16" role="status"><Spinner /></div>
+  if (state === 'off') return <Navigate to={accountHome(snapshot)} replace />
+  if (state === 'error') return <div className="page"><LoadError what="Blueprints settings" onRetry={refetch} /></div>
+
+  return (
+    <div className="page">
+      <PageHeader icon={Network} title="Blueprints" description={`The org chart and the work that moves along it, for ${orgName}.`} />
+      {state === 'notOn' ? (
+        <NotTurnedOn orgName={orgName}
+          canEnable={snapshot?.permissions.includes(PERMISSIONS.ORG_SETTINGS_MANAGE) ?? false}
+          onEnable={() => enable.mutate()} enabling={enable.isPending}
+          error={enable.error ? errorText(enable.error) : undefined} />
+      ) : (
+        <Card padding="lg" className="max-w-xl">
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold text-gray-900 dark:text-gray-100">Blueprints is on</h2>
+            <Badge variant="success">On</Badge>
+          </div>
+          {settings.isError && <div className="mt-3"><LoadError what="the settings" onRetry={() => void settings.refetch()} /></div>}
+          {settings.data && (
+            <dl className="mt-3 space-y-1 text-sm text-gray-600 dark:text-gray-300">
+              {settings.data.enabledAt && <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Turned on</dt><dd>{new Date(settings.data.enabledAt).toLocaleDateString()}</dd></div>}
+              <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Job number prefix</dt><dd className="font-mono">{settings.data.jobPrefix}</dd></div>
+            </dl>
+          )}
+        </Card>
+      )}
+    </div>
+  )
+}

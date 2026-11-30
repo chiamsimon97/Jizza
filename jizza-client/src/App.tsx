@@ -47,6 +47,9 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { HubLayout } from '@/components/layout/HubLayout'
 import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
+import { BlueprintsGate } from '@/organization/BlueprintsGate'
+import { OrgChart } from '@/organization/screens/OrgChart'
+import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 
 export default function App() {
   return (
@@ -119,6 +122,14 @@ export default function App() {
               <Route path="/organization/agent-templates" element={<OrganizationAgentTemplatesPage />} />
             </Route>
           </Route>
+          {/* Organization Blueprints: People. Not there while the switch is off or the account has not turned it on. */}
+          <Route element={<BlueprintsGate />}>
+            <Route element={<HubLayout hub="people" />}>
+              <Route element={<RequirePermission permission={PERMISSIONS.ORG_TREE_VIEW} />}>
+                <Route path="/people/chart" element={<OrgChart />} />
+              </Route>
+            </Route>
+          </Route>
           <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
             <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
             <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
@@ -141,6 +152,9 @@ export default function App() {
             </Route>
             <Route element={<RequirePermission permission={PERMISSIONS.GUARDRAILS_VIEW} />}>
               <Route path="/organization/guardrails" element={<OrganizationGuardrailsPage />} />
+            </Route>
+            <Route element={<RequirePermission permission={PERMISSIONS.ORG_SETTINGS_MANAGE} />}>
+              <Route path="/settings/blueprints" element={<BlueprintsSettings />} />
             </Route>
           </Route>
           <Route path="/settings" element={<Navigate to="/settings/general" replace />} />

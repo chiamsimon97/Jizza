@@ -8,6 +8,7 @@ import { useAuthorization } from '@/auth/useAuthorization'
 import { AccountMenu } from './AccountMenu'
 import { hasMembers } from '@/lib/account'
 import { useLinkedToOwnRecord } from '@/vita/useMyMedicines'
+import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
 import { menuFor, pathMatches, type NavHub } from './navigation'
 
 interface SidebarProps {
@@ -28,7 +29,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
   // Until the account is known, show nothing rather than the wrong account's menu. If it can't be
   // loaded at all, fall back to the personal menu; the server still checks every request.
   const myMedicines = useLinkedToOwnRecord(!!snapshot && !hasMembers(snapshot))
-  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines }) : { main: [], platform: null }
+  const { on: blueprints } = useBlueprintsEnabled()
+  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints }) : { main: [], platform: null }
   // What is waiting on the user shows on the Notifications item, red when any of it is urgent.
   const { data: inbox } = useQuery({
     queryKey: ['notifications', 'summary'],
