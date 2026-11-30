@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api'
 import { makeSnapshot, renderWithSnapshot } from '@/test/utils'
 import { BlueprintsGate } from './BlueprintsGate'
 import { orgHubs } from './nav'
-import { orgSnapshot } from './model/fixtures'
+import { accessView, orgSnapshot } from './model/fixtures'
 
 const notFound = () => new ApiError(404, { type: 'about:blank', title: 'Not Found', status: 404 })
 const labels = (nav: { getAllByRole: (role: string) => HTMLElement[] }) => nav.getAllByRole('link').map(l => l.textContent)
@@ -20,7 +20,9 @@ afterEach(() => vi.restoreAllMocks())
 describe('orgHubs', () => {
   it('lists only People, because Work and Blueprints have no screen yet', () => {
     expect(orgHubs().map(h => h.label)).toEqual(['People'])
-    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Org chart', '/people/chart'], ['Members', '/members']])
+    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([
+      ['Org chart', '/people/chart'], ['Positions and access', '/people/access'], ['Members', '/members'],
+    ])
   })
 })
 
@@ -33,16 +35,27 @@ describe('menuFor', () => {
   })
 
   it('adds People and moves Members under it while Blueprints is on', () => {
-    const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true })
+    const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
     expect(main.map(h => h.label)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Members'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
     expect(main[3].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
 
-  it('leaves out an org chart tab the role is not given', () => {
-    const snapshot = { ...orgSnapshot('USER'), permissions: ['members_view'] }
-    const people = menuFor(snapshot, { blueprints: true }).main.find(h => h.id === 'people')
-    expect(people?.tabs.map(t => t.label)).toEqual(['Members'])
+  it('draws the org tabs from access/me, not from the session permission list (E-3)', () => {
+    // The session lists org_tree_view because the role may hold it; the person may hold no position that gives it.
+    const snapshot = orgSnapshot('USER')
+    expect(snapshot.permissions).toContain('org_tree_view')
+    const people = (orgPermissions?: string[]) =>
+      menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'people')?.tabs.map(t => t.label)
+    expect(people()).toEqual(['Members'])
+    expect(people([])).toEqual(['Members'])
+    expect(people(['org_tree_view'])).toEqual(['Org chart', 'Positions and access', 'Members'])
+  })
+
+  it('still takes Members from the session, which is an account role power', () => {
+    const snapshot = { ...orgSnapshot('USER'), permissions: [] }
+    const people = menuFor(snapshot, { blueprints: true, orgPermissions: ['org_tree_view'] }).main.find(h => h.id === 'people')
+    expect(people?.tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access'])
   })
 
   it('offers Settings > Blueprints only to a role that may manage it, and only when the server has it', () => {
@@ -79,10 +92,27 @@ describe('Sidebar', () => {
 
   it('shows People, linked to the org chart, once Blueprints is on; Work and Blueprints stay hidden', async () => {
     vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     const nav = renderSidebar()
-    expect(await nav.findByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart')
+    await waitFor(() => expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart'))
     expect(labels(nav)).toEqual(['Notifications', 'Discover', 'People', 'Organization'])
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
+  })
+
+  it('leaves People to Members alone when access/me gives the person nothing in the organization', async () => {
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    const access = vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView({ role: 'USER', permissions: [] }))
+    const nav = renderSidebar()
+    await waitFor(() => expect(access).toHaveBeenCalled())
+    expect(await nav.findByRole('link', { name: 'People' })).toHaveAttribute('href', '/members')
+  })
+
+  it('does not ask access/me while Blueprints is off', async () => {
+    const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
+    const access = vi.spyOn(organizationApi, 'access')
+    renderSidebar()
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    expect(access).not.toHaveBeenCalled()
   })
 
   it('never asks the server from an Individual account', () => {
@@ -95,6 +125,7 @@ describe('Sidebar', () => {
 describe('the People tabs', () => {
   it('put Members under People while Blueprints is on', async () => {
     vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: true })
+    vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     renderWithSnapshot(
       <Routes>
         <Route element={<HubLayout hub="organization" />}>
@@ -102,7 +133,7 @@ describe('the People tabs', () => {
         </Route>
       </Routes>, orgSnapshot('OWNER'), '/members')
     const tabs = within(await screen.findByRole('navigation', { name: 'People' }))
-    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Members'])
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Positions and access', 'Members'])
     expect(tabs.getByRole('link', { name: 'Members' })).toHaveAttribute('aria-current', 'page')
   })
 

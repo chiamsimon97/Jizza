@@ -8,6 +8,7 @@ export const orgKeys = {
   workspace: (ws: string | undefined) => ['organization', ws ?? 'none'] as const,
   status: (ws: string | undefined) => ['organization', ws ?? 'none', 'status'] as const,
   access: (ws: string | undefined) => ['organization', ws ?? 'none', 'access'] as const,
+  person: (ws: string | undefined, userId: string) => ['organization', ws ?? 'none', 'access', userId] as const,
   tree: (ws: string | undefined) => ['organization', ws ?? 'none', 'tree'] as const,
   settings: (ws: string | undefined) => ['organization', ws ?? 'none', 'settings'] as const,
 }

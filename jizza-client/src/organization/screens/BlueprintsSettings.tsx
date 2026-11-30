@@ -33,6 +33,7 @@ export function BlueprintsSettings() {
     <div className="page">
       <PageHeader icon={Network} title="Blueprints" description={`The org chart and the work that moves along it, for ${orgName}.`} />
       {state === 'notOn' ? (
+        // access/me answers 404 until Blueprints is on; turning it on is the account role's ceiling (Owner, Admin).
         <NotTurnedOn orgName={orgName}
           canEnable={snapshot?.permissions.includes(PERMISSIONS.ORG_SETTINGS_MANAGE) ?? false}
           onEnable={() => enable.mutate()} enabling={enable.isPending}

@@ -1,10 +1,10 @@
-import { Briefcase, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { Briefcase, KeyRound, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
 import type { NavHub, NavTab } from '@/components/layout/navigation'
 
 /**
  * The menu entries Organization Blueprints adds to an Organization account (spec 7.1, review E-6):
- * Work, People and Blueprints. `built` is false for a screen a later pull request brings; an entry
+ * Work, People and Blueprints. Their tabs carry `org`, so the menu follows `access/me`. `built` is false for a screen a later pull request brings; an entry
  * whose tabs are all unbuilt is left out, so the menu never has a dead link.
  */
 interface OrgEntry { id: string; label: string; icon: LucideIcon; tabs: { built: boolean; tab: NavTab }[] }
@@ -16,7 +16,8 @@ export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
     { built: false, tab: { to: '/work', label: 'Blueprint panel', icon: Briefcase } },
   ]),
   people: entry('people', 'People', Network, [
-    { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW } },
+    { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
+    { built: true, tab: { to: '/people/access', label: 'Positions and access', icon: KeyRound, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
     // Members keeps its address and page; it moves under People while Blueprints is on.
     { built: true, tab: { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW } },
   ]),

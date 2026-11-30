@@ -22,6 +22,7 @@ export function BlueprintsGate() {
   if (state === 'notOn') {
     return (
       <div className="page">
+        {/* access/me answers 404 until Blueprints is on; turning it on is the account role's ceiling (Owner, Admin). */}
         <NotTurnedOn orgName={snapshot?.activeWorkspace.name ?? 'this organization'}
           canEnable={snapshot?.permissions.includes(PERMISSIONS.ORG_SETTINGS_MANAGE) ?? false}
           onEnable={() => enable.mutate()} enabling={enable.isPending}

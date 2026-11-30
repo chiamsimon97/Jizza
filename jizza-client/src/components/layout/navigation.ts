@@ -14,6 +14,11 @@ export interface NavTab {
   label: string
   icon: LucideIcon
   permission?: string
+  /**
+   * `permission` is an organization permission (Blueprints). It is checked against what the person is
+   * given in the organization (`access/me`), never the session's list, which holds ceilings.
+   */
+  org?: boolean
   /** Shown only to the platform's Super Admin. */
   superAdmin?: boolean
   /** Other paths that belong to this tab, such as an item's own page. */
@@ -138,7 +143,10 @@ const organizationSettings: SettingsGroup[] = [
   },
 ]
 
-/** Shown while the server has Blueprints, so an Owner or Admin can turn it on from here. */
+/**
+ * Shown while the server has Blueprints, so an Owner or Admin can turn it on from here. Not an `org` tab:
+ * before it is on there is no access/me to ask, and the account role's ceiling is the whole rule.
+ */
 const blueprintsSettings: NavTab = {
   to: '/settings/blueprints', label: 'Blueprints', icon: Network, permission: PERMISSIONS.ORG_SETTINGS_MANAGE,
 }
@@ -158,8 +166,12 @@ function forType<T>(snapshot: AuthorizationSnapshot | undefined, personal: T, or
   return type === 'ORGANIZATION' ? organization : type === 'FAMILY' ? family : personal
 }
 
-/** Whether the snapshot lets the user open this tab. */
-export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined): boolean {
+/**
+ * Whether the snapshot lets the user open this tab. A tab with `org` set asks `orgPermissions` (from
+ * `access/me`) instead, and stays hidden until those are known.
+ */
+export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined, orgPermissions?: readonly string[]): boolean {
+  if (tab.org) return !!tab.permission && !!orgPermissions?.includes(tab.permission)
   if (!snapshot) return !tab.permission && !tab.superAdmin
   if (tab.permission && !snapshot.permissions.includes(tab.permission)) return false
   if (tab.superAdmin && snapshot.platformRole !== 'SUPER_ADMIN') return false
@@ -167,8 +179,8 @@ export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined
 }
 
 /** The hub with only the tabs this user can open, or null when there are none. */
-export function visibleHub(h: NavHub, snapshot: AuthorizationSnapshot | undefined): NavHub | null {
-  const tabs = h.tabs.filter(t => canOpen(t, snapshot))
+export function visibleHub(h: NavHub, snapshot: AuthorizationSnapshot | undefined, orgPermissions?: readonly string[]): NavHub | null {
+  const tabs = h.tabs.filter(t => canOpen(t, snapshot, orgPermissions))
   return tabs.length ? { ...h, tabs } : null
 }
 
@@ -195,15 +207,17 @@ function withBlueprints(menu: NavHub[]): NavHub[] {
 /**
  * The left menu for the active account, with what the role can't open left out. `blueprints` is true
  * only while Blueprints is on for this Organization account; off, the menu is exactly what it was.
+ * `orgPermissions` is what `access/me` lists; the Blueprints tabs follow it, not the snapshot.
  */
 export function menuFor(
-  snapshot: AuthorizationSnapshot | undefined, opts: { myMedicines?: boolean; blueprints?: boolean } = {},
+  snapshot: AuthorizationSnapshot | undefined,
+  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[] } = {},
 ): { main: NavHub[]; platform: NavHub | null } {
   const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...personalMenu] : personalMenu
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
   const base = opts.blueprints && snapshot?.activeWorkspace.type === 'ORGANIZATION' ? withBlueprints(picked) : picked
   return {
-    main: base.map(h => visibleHub(h, snapshot)).filter((h): h is NavHub => h !== null),
+    main: base.map(h => visibleHub(h, snapshot, opts.orgPermissions)).filter((h): h is NavHub => h !== null),
     platform: visibleHub(HUBS.platform, snapshot),
   }
 }

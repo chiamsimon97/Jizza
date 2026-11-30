@@ -49,6 +49,8 @@ import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
+import { Positions } from '@/organization/screens/Positions'
+import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 
 export default function App() {
@@ -125,8 +127,11 @@ export default function App() {
           {/* Organization Blueprints: People. Not there while the switch is off or the account has not turned it on. */}
           <Route element={<BlueprintsGate />}>
             <Route element={<HubLayout hub="people" />}>
-              <Route element={<RequirePermission permission={PERMISSIONS.ORG_TREE_VIEW} />}>
+              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see the org chart" />}>
                 <Route path="/people/chart" element={<OrgChart />} />
+              </Route>
+              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
+                <Route path="/people/access" element={<Positions />} />
               </Route>
             </Route>
           </Route>

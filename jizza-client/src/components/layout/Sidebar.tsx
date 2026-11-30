@@ -9,6 +9,7 @@ import { AccountMenu } from './AccountMenu'
 import { hasMembers } from '@/lib/account'
 import { useLinkedToOwnRecord } from '@/vita/useMyMedicines'
 import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
+import { useOrgAccess } from '@/organization/useOrgAccess'
 import { menuFor, pathMatches, type NavHub } from './navigation'
 
 interface SidebarProps {
@@ -30,7 +31,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
   // loaded at all, fall back to the personal menu; the server still checks every request.
   const myMedicines = useLinkedToOwnRecord(!!snapshot && !hasMembers(snapshot))
   const { on: blueprints } = useBlueprintsEnabled()
-  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints }) : { main: [], platform: null }
+  const orgAccess = useOrgAccess(blueprints)
+  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, orgPermissions: orgAccess.data?.permissions }) : { main: [], platform: null }
   // What is waiting on the user shows on the Notifications item, red when any of it is urgent.
   const { data: inbox } = useQuery({
     queryKey: ['notifications', 'summary'],

@@ -3,7 +3,7 @@ import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { orgKeys } from './queryKeys'
 
-/** Every change to the chart. Each one refreshes the whole account's Blueprints data on success. */
+/** Every change to the chart, the levels and the positions. Each one refreshes the whole account's Blueprints data on success. */
 export function useOrgActions() {
   const qc = useQueryClient()
   const { data: snapshot } = useAuthorization()
@@ -34,6 +34,18 @@ export function useOrgActions() {
         organizationApi.inviteForSeat(v.id, { email: v.email, displayName: v.displayName, role: v.role }),
       onSuccess: done,
     }),
+    createLevel: useMutation({ mutationFn: (v: Parameters<typeof organizationApi.createLevel>[0]) => organizationApi.createLevel(v), onSuccess: done }),
+    updateLevel: useMutation({
+      mutationFn: (v: { id: string; patch: Parameters<typeof organizationApi.updateLevel>[1] }) => organizationApi.updateLevel(v.id, v.patch),
+      onSuccess: done,
+    }),
+    deleteLevel: useMutation({ mutationFn: (id: string) => organizationApi.deleteLevel(id), onSuccess: done }),
+    createPosition: useMutation({ mutationFn: (v: Parameters<typeof organizationApi.createPosition>[0]) => organizationApi.createPosition(v), onSuccess: done }),
+    updatePosition: useMutation({
+      mutationFn: (v: { id: string; patch: Parameters<typeof organizationApi.updatePosition>[1] }) => organizationApi.updatePosition(v.id, v.patch),
+      onSuccess: done,
+    }),
+    deletePosition: useMutation({ mutationFn: (id: string) => organizationApi.deletePosition(id), onSuccess: done }),
   }
 }
 

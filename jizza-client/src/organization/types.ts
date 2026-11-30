@@ -49,12 +49,19 @@ export interface OrgLevel {
   startingScope: GrantScope
 }
 
+/** One grant in a position's list, as the server stores it: a lower-case scope, or none for the position's own. */
+export interface OrgGrantEntry {
+  permission: string
+  scope?: string | null
+}
+
 export interface OrgPosition {
   id: string
   name: string
   levelId: string
   scope: GrantScope
   status: string
+  grants?: OrgGrantEntry[] | null
 }
 
 export interface OrgMember {
@@ -90,14 +97,50 @@ export interface OrgSeatRef {
   positionName: string | null
 }
 
-/** What `access/me` answers: the person's own grants, from which buttons and menus are drawn. */
+/** Where a grant came from: the Owner or an Admin hold some without a position. */
+export type GrantSource = 'OWNER' | 'ADMIN' | 'POSITION'
+
+export interface AccessGrant {
+  permission: string
+  label: string
+  scope: GrantScope
+  source: GrantSource
+  positionName: string | null
+  seatId: string | null
+  seatTitle: string | null
+  unitId: string | null
+  unitName: string | null
+}
+
+/** A grant a position makes that the account role does not allow, with the server's reason. */
+export interface AccessBlocked {
+  permission: string
+  label: string
+  scope: GrantScope
+  positionName: string | null
+  seatTitle: string | null
+  role: WorkspaceRole
+  reason: string
+}
+
+/** What `access/me` and `access/{userId}` answer: the grants, from which buttons and menus are drawn. */
 export interface OrgAccessView {
   userId: string
   email: string
   displayName: string | null
   role: WorkspaceRole
   permissions: string[]
+  grants: AccessGrant[]
+  blocked: AccessBlocked[]
   seats: OrgSeatRef[]
+}
+
+export interface LevelInput { name: string; rank?: number; startingScope: GrantScope }
+export interface PositionInput {
+  name: string
+  levelId: string
+  scope: GrantScope
+  grants: OrgGrantEntry[]
 }
 
 export interface UnitInput { parentId: string; kind: UnitKind; name: string }

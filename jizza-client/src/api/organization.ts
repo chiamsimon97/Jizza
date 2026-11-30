@@ -1,7 +1,7 @@
 import { api } from '@/lib/api'
 import type { WorkspaceRole } from '@/types'
 import type {
-  OrgAccessView, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, SeatInput, UnitInput, UnitPatch,
+  LevelInput, OrgAccessView, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
 
 /**
@@ -14,6 +14,8 @@ export const organizationApi = {
   settings: () => api.get<OrgSettings>('/api/organization/settings'),
   enable: () => api.post<OrgSettings>('/api/organization/settings/enable'),
   access: () => api.get<OrgAccessView>('/api/organization/access/me'),
+  /** Another member's access, for "Check a person". Needs the positions permission. */
+  accessOf: (userId: string) => api.get<OrgAccessView>(`/api/organization/access/${userId}`),
   tree: () => api.get<OrgTree>('/api/organization/tree'),
 
   createUnit: (body: UnitInput) => api.post<OrgUnit>('/api/organization/units', body),
@@ -30,4 +32,14 @@ export const organizationApi = {
   /** Needs a fresh password. Answers the same whether or not the address has an account. */
   inviteForSeat: (id: string, body: { email: string; displayName: string; role?: WorkspaceRole }) =>
     api.post<{ message: string }>(`/api/organization/seats/${id}/invite`, body),
+
+  createLevel: (body: LevelInput) => api.post<OrgLevel>('/api/organization/levels', body),
+  updateLevel: (id: string, body: Partial<LevelInput>) => api.put<OrgLevel>(`/api/organization/levels/${id}`, body),
+  /** Refused with the reason while positions use the level. */
+  deleteLevel: (id: string) => api.delete<void>(`/api/organization/levels/${id}`),
+
+  createPosition: (body: PositionInput) => api.post<OrgPosition>('/api/organization/positions', body),
+  updatePosition: (id: string, body: Partial<PositionInput>) => api.put<OrgPosition>(`/api/organization/positions/${id}`, body),
+  /** Refused with the reason while seats or blueprints use the position. */
+  deletePosition: (id: string) => api.delete<void>(`/api/organization/positions/${id}`),
 }

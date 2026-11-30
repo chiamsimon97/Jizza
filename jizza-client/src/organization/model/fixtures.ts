@@ -14,9 +14,15 @@ export const LEVELS: OrgLevel[] = [
 ]
 
 export const POSITIONS: OrgPosition[] = [
-  { id: 'p-ceo', name: 'CEO', levelId: 'l1', scope: 'ORG', status: 'active' },
-  { id: 'p-lead', name: 'Team Head', levelId: 'l3', scope: 'SUBTREE', status: 'active' },
-  { id: 'p-eng', name: 'Software Engineer', levelId: 'l5', scope: 'SEAT', status: 'active' },
+  {
+    id: 'p-ceo', name: 'CEO', levelId: 'l1', scope: 'ORG', status: 'active',
+    grants: [{ permission: 'org_tree_view' }, { permission: 'blueprint_view' }, { permission: 'job_view_scope' }, { permission: 'job_manage_scope' }],
+  },
+  {
+    id: 'p-lead', name: 'Team Head', levelId: 'l3', scope: 'SUBTREE', status: 'active',
+    grants: [{ permission: 'org_tree_view' }, { permission: 'job_view_scope' }, { permission: 'org_seats_manage', scope: 'org' }],
+  },
+  { id: 'p-eng', name: 'Software Engineer', levelId: 'l5', scope: 'SEAT', status: 'active', grants: [{ permission: 'org_tree_view' }] },
 ]
 
 export const seat = (id: string, unitId: string, title: string, extra: Partial<OrgSeat> = {}): OrgSeat => ({
@@ -63,6 +69,7 @@ export const OWNER_PERMISSIONS = ['org_tree_view', 'org_tree_manage', 'org_seats
 export function accessView(extra: Partial<OrgAccessView> = {}): OrgAccessView {
   return {
     userId: 'u-asha', email: 'asha@acme.test', displayName: 'Asha Rao', role: 'OWNER', permissions: OWNER_PERMISSIONS,
+    grants: [], blocked: [],
     seats: [{ id: 's-ceo', title: 'CEO', unitId: 'u-root', unitName: 'Acme Soft', positionName: 'CEO' }],
     ...extra,
   }

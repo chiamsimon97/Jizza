@@ -6,10 +6,11 @@ import {
   CHOOSABLE_KINDS, kindLabel, moveTargets, type Chart, type SeatEntry, type UnitNode,
 } from '@/organization/model/chart'
 import type { OrgMember, OrgPosition, UnitKind } from '@/organization/types'
-import { errorText, useOrgActions } from '@/organization/useOrgActions'
+import { useOrgActions } from '@/organization/useOrgActions'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { ROLE_LABELS } from '@/lib/permissions'
 import type { WorkspaceRole } from '@/types'
+import { Actions, Problem } from './DialogParts'
 import { SeatNotice } from './SeatNotice'
 
 /** What a chart dialog is open for. */
@@ -43,19 +44,6 @@ export function ChartDialogs({ dialog, ...common }: Common & { dialog: ChartDial
     case 'seatPerson': return <SeatPerson entry={dialog.entry} {...common} />
     case 'handOver': return <HandOver entry={dialog.entry} {...common} />
   }
-}
-
-function Actions({ onClose, label, pending, disabled }: { onClose: () => void; label: string; pending: boolean; disabled?: boolean }) {
-  return (
-    <div className="mt-5 flex justify-end gap-2">
-      <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-      <Button type="submit" size="sm" loading={pending} disabled={disabled}>{label}</Button>
-    </div>
-  )
-}
-
-function Problem({ error }: { error: unknown }) {
-  return error ? <p role="alert" className="mt-3 text-sm text-red-500">{errorText(error)}</p> : null
 }
 
 function AddUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
