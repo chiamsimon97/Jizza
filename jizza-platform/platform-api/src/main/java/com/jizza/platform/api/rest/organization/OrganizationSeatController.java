@@ -43,7 +43,7 @@ public class OrganizationSeatController {
     }
   }
 
-  public record AssignRequest(UUID userId, String displayName) {}
+  public record AssignRequest(UUID userId, String displayName, String note) {}
 
   public record HandOverRequest(UUID userId, String displayName, String note) {}
 
@@ -62,7 +62,7 @@ public class OrganizationSeatController {
 
   @PostMapping("/{id}/assign")
   public OrgRecords.Seat assign(@PathVariable UUID id, @RequestBody AssignRequest r) {
-    return seats.assign(CurrentWorkspace.access(), id, r.userId(), r.displayName());
+    return seats.assign(CurrentWorkspace.access(), id, r.userId(), r.displayName(), r.note());
   }
 
   @PostMapping("/{id}/hand-over")

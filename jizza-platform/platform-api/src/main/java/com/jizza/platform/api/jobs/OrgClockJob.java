@@ -1,6 +1,7 @@
 package com.jizza.platform.api.jobs;
 
 import com.jizza.platform.usecase.organization.OrgClockService;
+import com.jizza.platform.usecase.organization.OrgSeatChangeUseCase;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,8 +10,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Organization Blueprints' clock job (spec 5.6): every minute, while the switch is on, sends the reminders,
- * past-due and escalation notices whose time has come and the queue's unclaimed notice, once per attempt.
+ * Organization Blueprints' clock job (spec 5.6, 5.7): every minute, while the switch is on, sends the reminders,
+ * past-due and escalation notices whose time has come and the queue's unclaimed notice, once per attempt; and applies the start and the end of out-of-office dates.
  * It reads only stage runs whose next notice time has passed, and does nothing while the switch is off
  * (the bean does not exist then).
  */
@@ -21,9 +22,11 @@ public class OrgClockJob {
   private static final Logger log = LoggerFactory.getLogger(OrgClockJob.class);
 
   private final OrgClockService clocks;
+  private final OrgSeatChangeUseCase seatChanges;
 
-  public OrgClockJob(OrgClockService clocks) {
+  public OrgClockJob(OrgClockService clocks, OrgSeatChangeUseCase seatChanges) {
     this.clocks = clocks;
+    this.seatChanges = seatChanges;
   }
 
   @Scheduled(cron = "0 * * * * *")
@@ -32,6 +35,8 @@ public class OrgClockJob {
     try {
       int sent = clocks.tick();
       if (sent > 0) log.info("Organization clock job sent {} notices", sent);
+      int away = seatChanges.tickAway(clocks.now(), null);
+      if (away > 0) log.info("Organization clock job applied {} out-of-office changes", away);
     } catch (RuntimeException e) {
       log.warn("Organization clock job failed", e);
     }

@@ -60,14 +60,26 @@ public class OrgClockService {
   private final BlueprintStore blueprints;
   private final OrgAccess access;
   private final ObjectProvider<NotificationBus> notifications;
+  private final ObjectProvider<java.time.Clock> clock;
 
   public OrgClockService(OrgStore org, JobStore jobs, BlueprintStore blueprints, OrgAccess access,
-                         ObjectProvider<NotificationBus> notifications) {
+                         ObjectProvider<NotificationBus> notifications, ObjectProvider<java.time.Clock> clock) {
+    this.clock = clock;
     this.org = org;
     this.jobs = jobs;
     this.blueprints = blueprints;
     this.access = access;
     this.notifications = notifications;
+  }
+
+  /** The current time; a test may supply a {@link java.time.Clock} bean to move it. */
+  public Instant now() {
+    return clock.getIfAvailable(java.time.Clock::systemUTC).instant();
+  }
+
+  /** Today's date in the organization's time zone. */
+  public LocalDate today(UUID ws) {
+    return now().atZone(calendar(ws).zone()).toLocalDate();
   }
 
   // ── Calendar and points ───────────────────────────────────────────────────
@@ -190,7 +202,7 @@ public class OrgClockService {
 
   @Transactional
   public int tick() {
-    return tick(Instant.now());
+    return tick(now());
   }
 
   private int process(Run run, JobAndGraph jg, WorkCalendar cal, Points points, Instant now) {

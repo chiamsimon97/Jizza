@@ -97,7 +97,7 @@ public class JobUseCase {
                           String unitName, UUID seatId, UUID assigneeUserId, String assigneeName, String badge,
                           Instant enteredAt, Instant startedAt, Instant dueAt, Instant doneAt, boolean queued,
                           JsonNode returns, boolean returnsDraft, List<String> needs, List<Field> returnFields,
-                          List<String> sendBackTo, List<String> actions, JobLink child, int childRework) {}
+                          List<String> sendBackTo, List<String> actions, JobLink child, int childRework, String handoverNote) {}
 
   public record EventView(Instant at, String actorName, String kind, UUID stageRunId, JsonNode payload) {}
 
@@ -156,12 +156,13 @@ public class JobUseCase {
   private final ObjectProvider<NotificationBus> notifications;
   private final int postsPerHour;
   private final OrgClockService clocks;
+  private final OrgAssignerSnapshots snapshots;
   private final int actionsPerHour;
   private final Map<String, Deque<Instant>> recent = new ConcurrentHashMap<>();
 
   public JobUseCase(OrgGuard guard, OrgAccess access, OrgStore org, BlueprintStore blueprints, JobStore store,
                     JobEngine engine, Assigner assigner, WorkspaceDirectory directory,
-                    ObjectProvider<NotificationBus> notifications, OrgClockService clocks,
+                    ObjectProvider<NotificationBus> notifications, OrgClockService clocks, OrgAssignerSnapshots snapshots,
                     @Value("${jizza.org.limits.posts-per-hour:60}") int postsPerHour,
                     @Value("${jizza.org.limits.actions-per-hour:600}") int actionsPerHour) {
     this.guard = guard;
@@ -174,6 +175,7 @@ public class JobUseCase {
     this.directory = directory;
     this.notifications = notifications;
     this.clocks = clocks;
+    this.snapshots = snapshots;
     this.postsPerHour = postsPerHour;
     this.actionsPerHour = actionsPerHour;
   }
@@ -957,6 +959,10 @@ public class JobUseCase {
           .put("decision", "approved").put("comment", "No independent approver"));
       return Optional.of(engine.finished(l.input(), node.id()));
     }
+    if (a.badge() != null && a.badge().startsWith("vacant seat")) {
+      UUID intended = intendedSeat(l, spec);
+      if (intended != null) store.setIntendedSeat(ws, run.id(), intended);
+    }
     clocks.schedule(ws, l.job, run, node, l.record);
     if (spec.teamBlueprintId() != null && !gate) {
       if (a.userId() != null) store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
@@ -977,6 +983,17 @@ public class JobUseCase {
       }
     }
     return Optional.empty();
+  }
+
+  /** The seat whose work a stage is, when a vacancy sent it to a head: the seat target, or the target unit's head seat. */
+  private UUID intendedSeat(Loaded l, BlueprintCodec.StageSpec spec) {
+    var target = spec.target();
+    if (target == null) return null;
+    if (target.seatId() != null) return target.seatId();
+    UUID unit = target.unitId();
+    if (unit == null && target.field() != null) unit = FieldValues.uuid(l.job.startValues().path(target.field()).asText(null));
+    if (unit == null) return null;
+    return org.unit(l.ws(), unit).map(Unit::headSeatId).orElse(null);
   }
 
   private UUID firstUnit(BlueprintCodec.StageSpec spec, UUID fallback) {
@@ -1028,30 +1045,7 @@ public class JobUseCase {
   }
 
   private Assigner.Snapshot assignerSnapshot(Loaded l, String nodeId) {
-    UUID ws = l.ws();
-    Map<UUID, Assigner.Seat> seats = new LinkedHashMap<>();
-    for (Seat s : org.seats(ws)) {
-      seats.put(s.id(), new Assigner.Seat(s.id(), s.unitId(), s.positionId(), s.sort(), s.title(), s.reportsToSeatId(),
-          s.holderUserId(), s.holderName(), s.plannedHolderName()));
-    }
-    Map<UUID, Assigner.Unit> units = new LinkedHashMap<>();
-    for (Unit u : org.units(ws)) if (u.active()) units.put(u.id(), new Assigner.Unit(u.id(), u.parentId(), u.headSeatId(), u.name(), u.path()));
-    Map<UUID, String> names = new HashMap<>();
-    Map<UUID, Assigner.Away> away = new HashMap<>();
-    LocalDate today = LocalDate.now(zone(ws));
-    for (Profile p : org.profiles(ws)) {
-      names.put(p.userId(), p.displayName());
-      boolean out = p.awayFrom() != null && !today.isBefore(p.awayFrom()) && (p.awayTo() == null || !today.isAfter(p.awayTo()));
-      if (out) away.put(p.userId(), new Assigner.Away(p.standInUserId()));
-    }
-    UUID owner = null;
-    for (Membership m : directory.members(ws)) {
-      if (m.role() == WorkspaceRole.OWNER) owner = m.userId();
-      if (!m.active()) away.putIfAbsent(m.userId(), new Assigner.Away(null));
-      names.putIfAbsent(m.userId(), m.email());
-    }
-    UUID lastSeat = store.lastSeatFor(ws, l.bp.id(), nodeId).orElse(null);
-    return new Assigner.Snapshot(seats, units, away, store.openStageCounts(ws), store.lastAssignedBySeat(ws), lastSeat, owner, names);
+    return snapshots.build(l.ws(), l.bp.id(), nodeId, clocks.today(l.ws()));
   }
 
   private ZoneId zone(UUID ws) {
@@ -1444,14 +1438,20 @@ public class JobUseCase {
     List<Field> startForm = new ArrayList<>();
     for (Field f : l.startForm) if (visible.test(f.key())) startForm.add(f);
 
+    Set<UUID> active = new HashSet<>();
+    for (var m : directory.members(ws)) if (m.active()) active.add(m.userId());
+    Map<UUID, String> profileNames = new HashMap<>();
+    for (Profile p : org.profiles(ws)) profileNames.put(p.userId(), p.displayName());
+    Map<UUID, Seat> seatsById = new HashMap<>();
+    for (Seat s : org.seats(ws)) seatsById.put(s.id(), s);
     Map<UUID, Job> childByRun = new HashMap<>();
     for (Job c : store.children(ws, jobId)) if (c.parentStageRunId() != null) childByRun.put(c.parentStageRunId(), c);
     List<StageView> stages = new ArrayList<>();
     if (progress) {
-      for (Run r : eyes.runs) stages.add(stageView(l, r, ctx, full, visible, unitNames, job, childByRun));
+      for (Run r : eyes.runs) stages.add(stageView(l, r, ctx, full, visible, unitNames, job, childByRun, active, profileNames, seatsById));
     } else {
       for (Run r : eyes.runs) {
-        if (ctx.userId().equals(r.assigneeUserId()) && r.open()) stages.add(stageView(l, r, ctx, false, visible, unitNames, job, childByRun));
+        if (ctx.userId().equals(r.assigneeUserId()) && r.open()) stages.add(stageView(l, r, ctx, false, visible, unitNames, job, childByRun, active, profileNames, seatsById));
       }
     }
     List<HandBackField> handBack = new ArrayList<>();
@@ -1467,8 +1467,8 @@ public class JobUseCase {
     List<FileView> files = new ArrayList<>();
     List<ParticipantView> participants = new ArrayList<>();
     if (full) {
-      for (var ev : store.events(ws, jobId)) events.add(new EventView(ev.at(), ev.actorName(), ev.kind(), ev.stageRunId(), ev.payload()));
-      for (var c : store.comments(ws, jobId)) comments.add(new CommentView(c.id(), c.authorName(), c.body(), c.createdAt(), c.stageRunId()));
+      for (var ev : store.events(ws, jobId)) events.add(new EventView(ev.at(), named(active, ev.actorUserId(), ev.actorName()), ev.kind(), ev.stageRunId(), ev.payload()));
+      for (var c : store.comments(ws, jobId)) comments.add(new CommentView(c.id(), named(active, c.authorUserId(), c.authorName()), c.body(), c.createdAt(), c.stageRunId()));
       for (var a : store.attachments(ws, jobId)) files.add(new FileView(a.fileId(), a.filename(), a.contentType(), a.sizeBytes(), a.addedByName(), a.addedAt()));
       Map<UUID, String> names = new HashMap<>();
       for (Profile p : org.profiles(ws)) names.put(p.userId(), p.displayName());
@@ -1495,13 +1495,19 @@ public class JobUseCase {
       if (poster && l.tokens.awaitingPoster()) jobActions.add("resend");
       if (full) jobActions.add("comment");
     }
-    PersonRef posterRef = new PersonRef(job.postedByUserId(), job.postedByName(), job.postedFromSeatId());
+    PersonRef posterRef = new PersonRef(job.postedByUserId(), named(active, job.postedByUserId(), job.postedByName()), job.postedFromSeatId());
     return new JobView(eyes.level.name().toLowerCase(java.util.Locale.ROOT), job.id(), job.numberText(), job.title(), job.brief(),
         job.priority(), job.wantedBy(), job.status(), job.confidential(), new BlueprintRef(bp.id(), bp.name(), job.blueprintVersion()),
         posterRef, job.createdAt(), job.closedAt(), job.reworkCount(), job.closedReason(), full ? job.closedNote() : null,
         l.tokens.awaitingPoster(), startForm, startValues, full || progress ? record : Json.obj(), stages, handBack, events, comments,
         files, participants, children, parent, jobActions,
-        progress && job.open() ? clocks.likelyLate(ws, job, l.graph, eyes.runs, java.time.Instant.now()).orElse(null) : null);
+        progress && job.open() ? clocks.likelyLate(ws, job, l.graph, eyes.runs, clocks.now()).orElse(null) : null);
+  }
+
+  /** A person who has left the organization shows as "Rahul Singh (left)": the name it knew them by, kept on the history. */
+  private static String named(Set<UUID> active, UUID userId, String name) {
+    if (name == null || "Jizza".equals(name) || userId != null && active.contains(userId)) return name;
+    return userId == null && name.isBlank() ? name : name + " (left)";
   }
 
   private boolean managerOf(Eyes eyes, OrgSnapshot snapshot, OrgGuard.Ctx ctx) {
@@ -1511,7 +1517,8 @@ public class JobUseCase {
   }
 
   private StageView stageView(Loaded l, Run r, OrgGuard.Ctx ctx, boolean full, java.util.function.Predicate<String> visible,
-                              Map<UUID, String> unitNames, Job job, Map<UUID, Job> childByRun) {
+                              Map<UUID, String> unitNames, Job job, Map<UUID, Job> childByRun, Set<UUID> active, Map<UUID, String> names,
+                              Map<UUID, Seat> seatsById) {
     Job childJob = childByRun.get(r.id());
     boolean waitingOnChild = childJob != null && childJob.open();
     BlueprintGraph.Node node = l.graph.byId().get(r.nodeId());
@@ -1540,12 +1547,18 @@ public class JobUseCase {
     if (full && r.returns() != null) returns = filter(r.returns(), visible);
     List<Field> fields = spec == null || r.gate() ? List.of() : spec.returns().stream().filter(f -> visible.test(f.key())).toList();
     List<String> sendBack = spec == null ? List.of() : spec.sendBackTo();
-    String badge = r.actingForUserId() != null ? "acting for someone" : null;
+    String badge = null;
+    if (r.actingForUserId() != null) {
+      badge = "acting for " + names.getOrDefault(r.actingForUserId(), "the holder");
+    } else if (r.intendedSeatId() != null) {
+      Seat meant = seatsById.get(r.intendedSeatId());
+      badge = "vacant seat" + (meant == null || meant.plannedHolderName() == null ? "" : " for " + meant.plannedHolderName());
+    }
     return new StageView(r.id(), r.nodeId(), r.nodeLabel(), r.nodeKind(), r.attempt(), r.status(), r.unitId(), unitNames.get(r.unitId()),
-        r.seatId(), r.assigneeUserId(), r.assigneeName(), badge, r.enteredAt(), r.startedAt(), r.dueAt(), r.doneAt(), "queued".equals(r.status()),
+        r.seatId(), r.assigneeUserId(), named(active, r.assigneeUserId(), r.assigneeName()), badge, r.enteredAt(), r.startedAt(), r.dueAt(), r.doneAt(), "queued".equals(r.status()),
         returns, r.returnsDraft(), full && spec != null ? spec.needs() : List.of(), full || mine ? fields : List.of(), sendBack, actions,
         childJob == null || !full ? null : new JobLink(childJob.id(), childJob.numberText(), childJob.title(), childJob.status()),
-        childJob == null ? 0 : childJob.reworkCount());
+        childJob == null ? 0 : childJob.reworkCount(), full || mine ? r.handoverNote() : null);
   }
 
   private static String filledBy(List<Run> runs, String key) {

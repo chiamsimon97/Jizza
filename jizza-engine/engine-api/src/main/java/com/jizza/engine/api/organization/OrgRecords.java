@@ -66,6 +66,8 @@ public final class OrgRecords {
   public record Profile(UUID workspaceId, UUID userId, String displayName, String displayTitle,
                         LocalDate awayFrom, LocalDate awayTo, UUID standInUserId) {}
 
+  public record AwayFlags(boolean move, boolean moved) {}
+
   public record Change(UUID id, UUID workspaceId, Instant at, UUID actorUserId, String actorName,
                        String kind, String target, JsonNode before, JsonNode after) {}
 }

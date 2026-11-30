@@ -35,7 +35,7 @@ public class JdbcJobStore implements JobStore {
   private static final String RUN = """
       id, workspace_id, job_id, node_id, node_kind, node_label, attempt, unit_id, seat_id, assignee_user_id,
       assignee_name, acting_for_user_id, status, queue::text, entered_at, started_at, due_at, done_at, returns::text,
-      returns_draft, checklist::text, handover_note, child_job_id""";
+      returns_draft, checklist::text, handover_note, child_job_id, intended_seat_id""";
 
   private final JdbcTemplate jdbc;
   private final NamedParameterJdbcTemplate named;
@@ -253,6 +253,50 @@ public class JdbcJobStore implements JobStore {
     jdbc.update("update org_stage_run set due_at = ?, version = version + 1 where workspace_id = ? and id = ?",
         dueAt == null ? null : Timestamp.from(dueAt), ws, runId);
     return run(ws, runId).orElseThrow();
+  }
+
+  @Override
+  @Transactional
+  public Run move(UUID ws, UUID runId, UUID seatId, UUID assigneeUserId, String assigneeName, UUID actingForUserId,
+                  UUID intendedSeatId, String status, String handoverNote) {
+    jdbc.update("update org_stage_run set seat_id = ?, assignee_user_id = ?, assignee_name = ?, acting_for_user_id = ?, "
+        + "intended_seat_id = ?, status = ?, started_at = null, queue = case when ? = 'queued' then queue else queue end, "
+        + "handover_note = coalesce(?, handover_note), version = version + 1 where workspace_id = ? and id = ?",
+        seatId, assigneeUserId, assigneeName, actingForUserId, intendedSeatId, status, status, handoverNote, ws, runId);
+    return run(ws, runId).orElseThrow();
+  }
+
+  @Override
+  @Transactional
+  public void clearActingFor(UUID ws, UUID runId) {
+    jdbc.update("update org_stage_run set acting_for_user_id = null, version = version + 1 where workspace_id = ? and id = ?", ws, runId);
+  }
+
+  @Override
+  @Transactional
+  public void setIntendedSeat(UUID ws, UUID runId, UUID seatId) {
+    jdbc.update("update org_stage_run set intended_seat_id = ? where workspace_id = ? and id = ?", seatId, ws, runId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> openRunsOf(UUID ws, UUID userId) {
+    return jdbc.query("select " + RUN + " from org_stage_run where workspace_id = ? and assignee_user_id = ? "
+        + "and status in ('waiting', 'active') order by entered_at, id", JdbcJobStore::run, ws, userId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> openRunsActingFor(UUID ws, UUID userId) {
+    return jdbc.query("select " + RUN + " from org_stage_run where workspace_id = ? and acting_for_user_id = ? "
+        + "and status in ('waiting', 'active') order by entered_at, id", JdbcJobStore::run, ws, userId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Run> openRunsOfSeat(UUID ws, UUID seatId) {
+    return jdbc.query("select " + RUN + " from org_stage_run where workspace_id = ? and (seat_id = ? or intended_seat_id = ?) "
+        + "and status in ('waiting', 'active') order by entered_at, id", JdbcJobStore::run, ws, seatId, seatId);
   }
 
   @Override
@@ -532,11 +576,11 @@ public class JdbcJobStore implements JobStore {
         rs.getString(5), rs.getString(6), rs.getInt(7), rs.getObject(8, UUID.class), rs.getObject(9, UUID.class),
         rs.getObject(10, UUID.class), rs.getString(11), rs.getObject(12, UUID.class), rs.getString(13),
         Json.read(rs.getString(14)), at(rs, 15), at(rs, 16), at(rs, 17), at(rs, 18), Json.read(rs.getString(19)),
-        rs.getBoolean(20), Json.read(rs.getString(21)), rs.getString(22), rs.getObject(23, UUID.class));
+        rs.getBoolean(20), Json.read(rs.getString(21)), rs.getString(22), rs.getObject(23, UUID.class), rs.getObject(24, UUID.class));
   }
 
   private static Station station(ResultSet rs, UUID ws) throws SQLException {
-    return new Station(run(rs, 0), rs.getString(24), rs.getString(25), rs.getString(26), rs.getBoolean(27),
-        rs.getObject(28, UUID.class), ws);
+    return new Station(run(rs, 0), rs.getString(25), rs.getString(26), rs.getString(27), rs.getBoolean(28),
+        rs.getObject(29, UUID.class), ws);
   }
 }

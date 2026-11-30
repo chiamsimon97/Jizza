@@ -402,6 +402,27 @@ public class JdbcOrgStore implements OrgStore {
         + "where workspace_id = ? and user_id = ?", from, to, standInUserId, ws, userId);
   }
 
+  @Override
+  @Transactional
+  public void saveAwayMove(UUID ws, UUID userId, boolean move, boolean moved) {
+    jdbc.update("update org_member_profile set away_move = ?, away_moved = ? where workspace_id = ? and user_id = ?", move, moved, ws, userId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<OrgRecords.AwayFlags> awayFlags(UUID ws, UUID userId) {
+    return jdbc.query("select away_move, away_moved from org_member_profile where workspace_id = ? and user_id = ?",
+        (rs, i) -> new OrgRecords.AwayFlags(rs.getBoolean(1), rs.getBoolean(2)), ws, userId).stream().findFirst();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<OrgRecords.Profile> awayProfiles(UUID ws) {
+    String sql = "select workspace_id, user_id, display_name, display_title, away_from, away_to, stand_in_user_id "
+        + "from org_member_profile where away_from is not null";
+    return ws == null ? jdbc.query(sql, JdbcOrgStore::profile) : jdbc.query(sql + " and workspace_id = ?", JdbcOrgStore::profile, ws);
+  }
+
   // ── Seat invitations ──────────────────────────────────────────────────────
 
   @Override

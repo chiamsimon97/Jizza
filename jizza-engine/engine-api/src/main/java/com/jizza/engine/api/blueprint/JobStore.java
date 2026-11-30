@@ -27,7 +27,7 @@ public interface JobStore {
   record Run(UUID id, UUID workspaceId, UUID jobId, String nodeId, String nodeKind, String nodeLabel, int attempt,
              UUID unitId, UUID seatId, UUID assigneeUserId, String assigneeName, UUID actingForUserId, String status,
              JsonNode queue, Instant enteredAt, Instant startedAt, Instant dueAt, Instant doneAt, JsonNode returns,
-             boolean returnsDraft, JsonNode checklist, String handoverNote, UUID childJobId) {
+             boolean returnsDraft, JsonNode checklist, String handoverNote, UUID childJobId, UUID intendedSeatId) {
     public boolean open() { return "waiting".equals(status) || "active".equals(status) || "queued".equals(status); }
 
     public boolean gate() { return "gate".equals(nodeKind); }
@@ -106,6 +106,25 @@ public interface JobStore {
   Run finish(UUID workspaceId, UUID runId, String status, JsonNode returns);
 
   Run setDue(UUID workspaceId, UUID runId, Instant dueAt);
+
+  /** Moves an open stage to a person: seat, acting-for, the seat it was meant for, and the hand-over note. Clears a started stage. */
+  Run move(UUID workspaceId, UUID runId, UUID seatId, UUID assigneeUserId, String assigneeName, UUID actingForUserId,
+           UUID intendedSeatId, String status, String handoverNote);
+
+  /** Clears who acts for whom on a stage that stays where it is. */
+  void clearActingFor(UUID workspaceId, UUID runId);
+
+  /** Sets the seat a stage was meant for, when a vacancy sent it elsewhere. */
+  void setIntendedSeat(UUID workspaceId, UUID runId, UUID seatId);
+
+  /** Open stage runs assigned to a person. */
+  List<Run> openRunsOf(UUID workspaceId, UUID userId);
+
+  /** Open stage runs a person holds for someone else. */
+  List<Run> openRunsActingFor(UUID workspaceId, UUID userId);
+
+  /** Open stage runs of a seat: held through it, or meant for it while it was vacant. */
+  List<Run> openRunsOfSeat(UUID workspaceId, UUID seatId);
 
   /** Sets the due time and the next notice time of a stage run; notices already sent are kept. */
   void setClock(UUID workspaceId, UUID runId, Instant dueAt, Instant nextNoticeAt);

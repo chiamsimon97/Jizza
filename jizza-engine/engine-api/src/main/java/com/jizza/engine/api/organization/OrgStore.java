@@ -127,6 +127,14 @@ public interface OrgStore {
 
   void saveAway(UUID workspaceId, UUID userId, LocalDate from, LocalDate to, UUID standInUserId);
 
+  /** Whether a leave asked to move unstarted stages when it begins, and whether that has been done. */
+  void saveAwayMove(UUID workspaceId, UUID userId, boolean move, boolean moved);
+
+  Optional<OrgRecords.AwayFlags> awayFlags(UUID workspaceId, UUID userId);
+
+  /** Profiles with out-of-office dates, in one account or (null) in every account. */
+  List<OrgRecords.Profile> awayProfiles(UUID workspaceIdOrNull);
+
   // ── Seat invitations ──────────────────────────────────────────────────────
 
   void linkInvitation(UUID invitationId, UUID seatId);

@@ -46,10 +46,12 @@ public class OrgSeatUseCase {
   private final WorkspaceDirectory directory;
   private final ObjectProvider<NotificationBus> notifications;
   private final BlueprintUseCase blueprints;
+  private final OrgSeatChangeUseCase changes;
 
   public OrgSeatUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory,
-                        ObjectProvider<NotificationBus> notifications, BlueprintUseCase blueprints) {
+                        ObjectProvider<NotificationBus> notifications, BlueprintUseCase blueprints, OrgSeatChangeUseCase changes) {
     this.blueprints = blueprints;
+    this.changes = changes;
     this.guard = guard;
     this.store = store;
     this.directory = directory;
@@ -99,7 +101,7 @@ public class OrgSeatUseCase {
 
   /** Seats a person in a vacant seat. The display name is what the organization will call them. */
   @Transactional
-  public Seat assign(Access access, UUID seatId, UUID userId, String displayName) {
+  public Seat assign(Access access, UUID seatId, UUID userId, String displayName, String note) {
     var ctx = guard.enabled(access);
     UUID ws = ctx.workspaceId();
     store.lock(ws);
@@ -111,6 +113,7 @@ public class OrgSeatUseCase {
     Seat after = seatPerson(ws, seat, member, displayName);
     guard.changed(ctx, "seat_filled", seat.title(), seat, after);
     tell(userId, ctx.member().workspaceName());
+    changes.seatFilled(ws, after, null, userId, after.holderName(), note, ctx.userId(), ctx.actorName());
     return after;
   }
 
@@ -129,6 +132,7 @@ public class OrgSeatUseCase {
         Json.obj().put("to", after.holderName()).put("toUserId", String.valueOf(newUserId))
             .put("note", note.trim()));
     tell(newUserId, ctx.member().workspaceName());
+    changes.seatFilled(ws, after, seat.holderUserId(), newUserId, after.holderName(), note, ctx.userId(), ctx.actorName());
     return after;
   }
 
@@ -141,6 +145,7 @@ public class OrgSeatUseCase {
     if (seat.vacant()) return seat;
     Seat after = store.setHolder(ws, seatId, null, null);
     guard.changed(ctx, "seat_emptied", seat.title(), seat, after);
+    changes.seatsVacated(ws, seat.holderUserId(), seat.holderName(), false);
     return after;
   }
 
@@ -179,6 +184,7 @@ public class OrgSeatUseCase {
     Seat after = seatPerson(workspaceId, seat.get(), member.get(), name);
     store.log(workspaceId, userId, name, "seat_filled", seat.get().title(), Json.toNode(seat.get()),
         Json.toNode(after));
+    changes.seatFilled(workspaceId, after, null, userId, name, null, userId, name);
     tell(userId, member.get().workspaceName());
   }
 
@@ -189,10 +195,12 @@ public class OrgSeatUseCase {
     if (event.kind() != MembershipChanged.Kind.REMOVED && event.kind() != MembershipChanged.Kind.LEFT) return;
     UUID ws = event.workspaceId();
     List<Seat> seats = store.seatsHeldBy(ws, event.userId());
+    String name = store.profile(ws, event.userId()).map(p -> p.displayName()).orElse(seats.isEmpty() ? null : seats.get(0).holderName());
     for (Seat seat : seats) {
       Seat after = store.setHolder(ws, seat.id(), null, null);
       store.log(ws, null, "Jizza", "seat_emptied", seat.title(), Json.toNode(seat), Json.toNode(after));
     }
+    changes.seatsVacated(ws, event.userId(), name, true);
     store.deleteProfile(ws, event.userId());
   }
 
