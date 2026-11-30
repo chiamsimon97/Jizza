@@ -81,12 +81,53 @@ export interface OrgTree {
   members: OrgMember[]
 }
 
+/** The account's working calendar: days are numbers from 1 (Monday) to 7 (Sunday); start and end are "09:30". */
+export interface OrgCalendar { tz: string; days: number[]; start: string; end: string }
+
+/** When a stage's clock speaks, as a share of the time from entering it to its due time. */
+export interface OrgEscalation { queueUnclaimedPct: number; reminderPct: number; pastDuePct: number; upPct: number }
+
 export interface OrgSettings {
   workspaceId: string
   enabledAt: string | null
   jobPrefix: string
   agentsMayRead: boolean
   agentsMayRemember: boolean
+  calendar?: OrgCalendar
+  escalation?: OrgEscalation
+}
+
+export interface OrgHoliday { id: string; workspaceId: string; day: string; name: string }
+
+/** Out-of-office dates and a stand-in, as the server answers for one person. */
+export interface AwayView {
+  userId: string
+  name: string | null
+  awayFrom: string | null
+  awayTo: string | null
+  standInUserId: string | null
+  standInName: string | null
+  moveUnstarted: boolean
+}
+
+export interface AwayInput {
+  awayFrom: string | null
+  awayTo: string | null
+  standInUserId: string | null
+  moveUnstarted: boolean
+}
+
+export interface AwayPreviewInput { userId?: string; awayFrom: string | null; awayTo: string | null; standInUserId: string | null }
+
+/** What a leave would do, before it is saved. */
+export interface AwayPreview {
+  person: string
+  standIn: string | null
+  newStagesGoTo: { seatId: string; seat: string; unit: string; goesTo: string }[]
+  couldMove: number
+  startedStay: number
+  gatesReturning: { jobId: string; number: string; stage: string; movesTo: string }[]
+  warnings: string[]
 }
 
 export interface OrgSeatRef {

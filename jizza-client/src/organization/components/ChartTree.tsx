@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { kindLabel, levelLabel, type SeatEntry, type UnitNode } from '@/organization/model/chart'
 import type { ChartActions } from './actions'
-import { HeadBadge, PersonLine, SeatAvatar, SeatStatus } from './SeatParts'
+import { AwayBadge, HeadBadge, PersonLine, SeatAvatar, SeatStatus } from './SeatParts'
 
 /** The head of a unit, as a short line: "Asha Rao (CEO)", "Seat vacant (Team Head)" or "none". */
 export function headLine(node: UnitNode): string {
@@ -14,6 +14,9 @@ export function headLine(node: UnitNode): string {
 function SeatRow({ entry, node, actions }: { entry: SeatEntry; node: UnitNode; actions: ChartActions }) {
   const { seat } = entry
   const isHead = node.unit.headSeatId === seat.id
+  const holder = entry.state === 'filled' ? seat.holderUserId : null
+  const mine = !!holder && holder === actions.meUserId
+  const awayOk = !!holder && !!actions.setAway && !!actions.today && (mine || actions.canSeats)
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
       <SeatAvatar label={entry.holderLabel} vacant={entry.state !== 'filled'} />
@@ -31,9 +34,14 @@ function SeatRow({ entry, node, actions }: { entry: SeatEntry; node: UnitNode; a
         )}
         {entry.level && <span title={`Level ${entry.level.rank}`}><Badge>{levelLabel(entry.level)}</Badge></span>}
         {isHead && <HeadBadge />}
+        {holder && awayOk && <AwayBadge userId={holder} today={actions.today!} enabled />}
       </div>
-      {(actions.canSeats || actions.canTree) && (
+      {(actions.canSeats || actions.canTree || awayOk) && (
         <div className="ml-auto flex flex-wrap gap-1.5">
+          {awayOk && (
+            <Button size="sm" variant="ghost" aria-label={mine ? `Set my out of office for ${seat.title}` : `Set out of office for ${entry.holderLabel ?? seat.title}`}
+              onClick={() => actions.setAway!(entry)}>Out of office</Button>
+          )}
           {actions.canSeats && entry.state !== 'filled' && (
             <Button size="sm" variant="secondary" aria-label={`Seat a person in ${seat.title}`} onClick={() => actions.seatPerson(entry)}>
               Seat a person

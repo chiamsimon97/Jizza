@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ArrowLeft, Briefcase, RotateCcw } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Briefcase, Route, RotateCcw } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { LoadError } from '@/components/ui/EmptyState'
@@ -9,12 +9,14 @@ import { ApiError } from '@/lib/api'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ActivitySection } from '@/organization/components/job/Activity'
 import { ManageSection, ResendSection } from '@/organization/components/job/Manage'
-import { BriefSection, ConfidentialNote, RouteSection, WhatComesBack } from '@/organization/components/job/JobSections'
+import { BriefSection, ChildProgress, ConfidentialNote, RouteSection, WhatComesBack } from '@/organization/components/job/JobSections'
 import { Callout, ClockChip, ConfidentialChip, LevelChip, PriorityChip, StatusChip } from '@/organization/components/job/parts'
 import { StageActions } from '@/organization/components/job/StageActions'
 import { NoPermission } from '@/organization/components/StatePanels'
 import type { JobView } from '@/organization/jobTypes'
+import { clockModel, isOpenStage, lateText, worstClock, workingDays } from '@/organization/model/clock'
 import { closedText, dateText, levelHelp, sectionsFor, whenText, whyYouCanSee } from '@/organization/model/job'
+import { useOrgClock } from '@/organization/useOrgClock'
 import { orgKeys } from '@/organization/queryKeys'
 import { useJobMutations } from '@/organization/useJobMutations'
 import { useOrgAccess } from '@/organization/useOrgAccess'
@@ -65,13 +67,16 @@ function JobBody({ view }: { view: JobView }) {
   const isOwner = snapshot?.role === 'OWNER'
   const isPoster = view.poster.userId === me
   const canManage = access.can(PERMISSIONS.JOB_MANAGE_SCOPE)
+  const clock = useOrgClock()
   const mine = view.stages.filter(s => s.actions.length > 0)
   const seat = view.poster.seatId ? names.seat(view.poster.seatId) : undefined
   const closed = closedText(view)
   const open = view.status === 'open'
   const waitingOnPoster = open && view.awaitingPoster
   const canResend = waitingOnPoster && view.jobActions.includes('resend')
-  const openStages = view.stages.filter(s => s.status === 'waiting' || s.status === 'active' || s.status === 'queued')
+  const openStages = view.stages.filter(s => isOpenStage(s.status))
+  const soonest = [...openStages].filter(s => s.dueAt).sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!))[0]
+  const late = open ? lateText(view.estimate?.lateByWorkingDays) : null
   const units = org.units.filter(u => u.status === 'active').map(u => ({ id: u.id, name: u.name }))
 
   return (
@@ -90,7 +95,10 @@ function JobBody({ view }: { view: JobView }) {
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Sent back {view.reworkCount} time{view.reworkCount === 1 ? '' : 's'}
             </span>
           )}
-          {open && <ClockChip dueAt={openStages.map(s => s.dueAt).filter((d): d is string => !!d).sort()[0] ?? null} showEmpty />}
+          {open && (
+            <ClockChip dueAt={soonest?.dueAt ?? null} clock={clock} showEmpty
+              model={worstClock(openStages.map(s => clockModel({ enteredAt: s.enteredAt, dueAt: s.dueAt, status: s.status, now: clock.now, escalation: clock.escalation }))) ?? undefined} />
+          )}
         </div>
         <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">{view.title}</h1>
         <p className="flex flex-wrap items-center gap-x-1 text-sm text-gray-600 dark:text-gray-400">
@@ -114,9 +122,26 @@ function JobBody({ view }: { view: JobView }) {
       )}
       {canResend && <ResendSection view={view} m={m} />}
 
-      {open && mine.map(s => (
-        <StageActions key={s.id} stage={s} view={view} busy={actions.busy} run={actions.run} units={units} />
-      ))}
+      {late && (
+        <Callout tone="warn" icon={AlertTriangle} role="note">
+          <span className="font-medium">{late}.</span>{view.wantedBy ? ` It is wanted by ${dateText(view.wantedBy)}.` : ''} This only warns; it changes nothing about who gets the work.
+        </Callout>
+      )}
+      {open && view.estimate && !late && (
+        <Callout icon={Route} role="note">
+          About {workingDays(view.estimate.workingDays)} left along the longest path{view.estimate.path.length > 0 ? `: ${view.estimate.path.join(', ')}` : ''}.
+        </Callout>
+      )}
+
+      {open && mine.map(s => s.child
+        ? (
+          <section key={s.id} aria-label={`Your stage: ${s.label}`} className="rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
+            <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {s.label}</h2>
+            <p className="text-sm text-gray-700 dark:text-gray-300">This stage is being done by a child job. Follow it there; you have nothing to do here until it comes back.</p>
+            <ChildProgress stage={s} linkTo={id => `/work/jobs/${id}`} />
+          </section>
+        )
+        : <StageActions key={s.id} stage={s} view={view} busy={actions.busy} run={actions.run} units={units} clock={clock} />)}
       {open && sections.route && openStages.length > 0 && openStages.every(s => s.queued) && (
         <Callout role="note">Every open stage is waiting in a team queue. Someone with the right position needs to claim it.</Callout>
       )}

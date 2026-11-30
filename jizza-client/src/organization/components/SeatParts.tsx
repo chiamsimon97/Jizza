@@ -1,4 +1,9 @@
-import { CircleDashed, Crown, Mail, MailCheck, MailWarning, UserRound } from 'lucide-react'
+import { CircleDashed, Crown, Mail, MailCheck, MailWarning, Plane, UserRound } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { organizationApi } from '@/api/organization'
+import { useAuthorization } from '@/auth/useAuthorization'
+import { awayLine } from '@/organization/model/away'
+import { orgKeys } from '@/organization/queryKeys'
 import { Badge } from '@/components/ui/Badge'
 import { initials, seatStateLine, type SeatState } from '@/organization/model/chart'
 import type { OrgSeat } from '@/organization/types'
@@ -54,6 +59,25 @@ export function HeadBadge() {
   return (
     <Badge variant="default" className="gap-1">
       <Crown className="h-3 w-3" aria-hidden="true" />Head seat
+    </Badge>
+  )
+}
+
+/**
+ * "Out of office until 12 Dec, Ravi stands in" on a seat whose holder is away or about to be. A person's own away
+ * state is always readable; another's is asked for only when the viewer may manage seats, and a refusal says nothing.
+ */
+export function AwayBadge({ userId, today, enabled }: { userId: string; today: string; enabled: boolean }) {
+  const { data: snapshot } = useAuthorization()
+  const ws = snapshot?.activeWorkspace.id
+  const away = useQuery({
+    queryKey: orgKeys.away(ws, userId), queryFn: () => organizationApi.memberAway(userId), enabled, retry: false, staleTime: 60_000,
+  })
+  const line = awayLine(away.data, today)
+  if (!line) return null
+  return (
+    <Badge variant="warning" className="gap-1">
+      <Plane className="h-3 w-3" aria-hidden="true" />{line}
     </Badge>
   )
 }

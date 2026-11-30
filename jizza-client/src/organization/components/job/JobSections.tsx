@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Clock, GitBranch, Link2, Lock, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Clock, GitBranch, Link2, Lock, MessageSquareText, RotateCcw } from 'lucide-react'
 import type { HandBackField, JobField, JobView, StageView } from '@/organization/jobTypes'
-import { holderText, routeItems, stageNote, takenText, type RouteStep } from '@/organization/model/job'
+import { childProgress, handoverNoteOf, holderText, routeItems, stageNote, takenText, type RouteStep } from '@/organization/model/job'
+import { isOpenStage } from '@/organization/model/clock'
 import { display } from '@/organization/model/returns'
 import { ReadOnlyValue } from './FieldInput'
-import { Callout, ClockChip, SectionCard, StatusChip } from './parts'
+import { useOrgClock } from '@/organization/useOrgClock'
+import { Callout, ClockChip, SectionCard, StageBadge, StatusChip } from './parts'
 
 /** Title, brief, start form and poster: what every level of view shows. */
 export function BriefSection({ view }: { view: JobView }) {
@@ -38,7 +40,45 @@ function Returns({ stage, full }: { stage: StageView; full: boolean }) {
   )
 }
 
-function StepCard({ step, view, full, me }: { step: RouteStep; view: JobView; full: boolean; me: string }) {
+/** A parent stage's child job: where it is, and how often it came back, with a link to it. */
+export function ChildProgress({ stage, linkTo }: { stage: StageView; linkTo?: (jobId: string) => string }) {
+  const child = stage.child
+  const progress = childProgress(stage)
+  if (!child || !progress) return null
+  return (
+    <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-800/60" aria-label={`Child job of ${stage.label}`}>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-800 dark:text-gray-200">
+        <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Child job</span>
+        {linkTo
+          ? <Link to={linkTo(child.id)} className="font-mono text-brand-600 hover:underline dark:text-brand-400">{child.number}</Link>
+          : <span className="font-mono">{child.number}</span>}
+        <span className="text-gray-600 dark:text-gray-400">{child.title}</span>
+      </p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-gray-700 dark:text-gray-300">
+        <span className="inline-flex items-center gap-1">
+          {child.status === 'done' ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Clock className="h-3.5 w-3.5" aria-hidden="true" />}{progress.status}
+        </span>
+        {progress.rework && <span className="inline-flex items-center gap-1"><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />{progress.rework}</span>}
+      </p>
+    </div>
+  )
+}
+
+/** The note left when a seat was handed over, on a stage that moved with it. */
+export function HandoverNote({ stage }: { stage: StageView }) {
+  const note = handoverNoteOf(stage)
+  if (!note) return null
+  return (
+    <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-700 dark:text-gray-300">
+      <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span><span className="font-medium">Hand-over note:</span> {note}</span>
+    </p>
+  )
+}
+
+function StepCard({ step, view, full, me, linkTo }: { step: RouteStep; view: JobView; full: boolean; me: string; linkTo: (jobId: string) => string }) {
+  const clock = useOrgClock()
   const s = step.current
   const earlier = step.attempts.slice(0, -1)
   const note = stageNote(s, view.events)
@@ -51,13 +91,16 @@ function StepCard({ step, view, full, me }: { step: RouteStep; view: JobView; fu
         {step.kind === 'gate' && <span className="text-xs text-gray-600 dark:text-gray-400">Gate</span>}
         <StatusChip status={s.status} />
         {step.attempts.length > 1 && <span className="font-mono text-xs text-gray-600 dark:text-gray-400">Attempt {s.attempt}</span>}
-        <ClockChip dueAt={s.dueAt} />
+        <StageBadge badge={s.badge} />
+        <ClockChip dueAt={s.dueAt} enteredAt={s.enteredAt} status={s.status} clock={clock} showEmpty={isOpenStage(s.status)} />
       </div>
       <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
         {holderText(s)}{mine && ' (you)'}
         {s.unitName && s.assigneeName && <span className="text-gray-500 dark:text-gray-400"> · {s.unitName}</span>}
       </p>
       {note && <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">{note}</p>}
+      <HandoverNote stage={s} />
+      <ChildProgress stage={s} linkTo={linkTo} />
       {taken && <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">Took {taken}.</p>}
       <Returns stage={s} full={full} />
       {earlier.length > 0 && (
@@ -83,7 +126,7 @@ export function RouteSection({ view, me, linkTo }: { view: JobView; me: string; 
       {items.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No stage has opened yet.</p> : (
         <ol className="space-y-2">
           {items.map(item => item.kind === 'step'
-            ? <StepCard key={item.step.nodeId} step={item.step} view={view} full={full} me={me} />
+            ? <StepCard key={item.step.nodeId} step={item.step} view={view} full={full} me={me} linkTo={linkTo} />
             : (
               <li key={item.steps.map(s => s.nodeId).join('+')} aria-label={`Side by side: ${item.steps.map(s => s.label).join(' and ')}`}
                 className="rounded-xl border border-dashed border-gray-300 p-2 dark:border-gray-600">
@@ -91,7 +134,7 @@ export function RouteSection({ view, me, linkTo }: { view: JobView; me: string; 
                   <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />Side by side
                 </p>
                 <ol className="grid gap-2 md:grid-cols-2">
-                  {item.steps.map(s => <StepCard key={s.nodeId} step={s} view={view} full={full} me={me} />)}
+                  {item.steps.map(s => <StepCard key={s.nodeId} step={s} view={view} full={full} me={me} linkTo={linkTo} />)}
                 </ol>
               </li>
             ))}

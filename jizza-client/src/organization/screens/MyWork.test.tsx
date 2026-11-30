@@ -209,6 +209,16 @@ describe('My work: doing the work without leaving the Individual account', () =>
     await waitFor(() => expect(switchTo).toHaveBeenCalledWith('ws-acme'))
   })
 
+  it('offers out of office on an organization account, which opens the org chart there for the leave preview', async () => {
+    mocks(myWork([acme(), family]))
+    const switchTo = vi.spyOn(meApi, 'switchWorkspace').mockReturnValue(new Promise(() => {}))
+    open()
+    const heading = await screen.findByRole('region', { name: /Acme Soft: 2 open/ })
+    fireEvent.click(within(heading).getByRole('button', { name: 'Set my out of office in Acme Soft' }))
+    await waitFor(() => expect(switchTo).toHaveBeenCalledWith('ws-acme'))
+    expect(screen.queryByRole('button', { name: /Set my out of office in Joshi family/ })).toBeNull()
+  })
+
   it('tells two accounts with the same name apart', async () => {
     mocks(myWork([
       acme({ workspaceId: 'aaaa-1' }),

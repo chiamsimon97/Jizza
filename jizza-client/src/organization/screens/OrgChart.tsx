@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronsDownUp, ChevronsUpDown, Lock, Network, Plus, UserX } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Lock, Network, Plane, Plus, UserX } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { Button } from '@/components/ui/Button'
@@ -10,7 +10,9 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { PERMISSIONS } from '@/lib/permissions'
 import { buildChart, flatten, type SeatEntry, type UnitNode } from '@/organization/model/chart'
+import { dayIn } from '@/organization/model/away'
 import { orgKeys } from '@/organization/queryKeys'
+import { useOrgClock } from '@/organization/useOrgClock'
 import { errorText, useOrgActions } from '@/organization/useOrgActions'
 import { useOrgAccess } from '@/organization/useOrgAccess'
 import type { ChartActions } from '@/organization/components/actions'
@@ -39,6 +41,18 @@ export function OrgChart() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const { updateUnit } = useOrgActions()
   const access = useOrgAccess()
+  const clock = useOrgClock()
+  const today = dayIn(clock.now, clock.orgZone)
+  const me = snapshot?.userId
+  const myName = access.data?.displayName ?? access.data?.email ?? 'You'
+  const hasSeat = (access.data?.seats.length ?? 0) > 0
+  const wantsAway = params.get('away') === 'me'
+  // My work sends a person here to set their leave, where the preview can be shown.
+  useEffect(() => {
+    if (!wantsAway || !access.data || !me) return
+    if (access.data.seats.length > 0) setDialog({ kind: 'away', person: { userId: me, name: myName }, self: true })
+    setParams(prev => { const n = new URLSearchParams(prev); n.delete('away'); return n }, { replace: true })
+  }, [wantsAway, access.data, me, myName, setParams])
 
   const tree = useQuery({ queryKey: orgKeys.tree(ws), queryFn: organizationApi.tree, retry: false })
   const chart = useMemo(() => (tree.data ? buildChart(tree.data) : null), [tree.data])
@@ -77,6 +91,12 @@ export function OrgChart() {
     addSeat: node => setDialog({ kind: 'addSeat', node }),
     seatPerson: (entry: SeatEntry) => setDialog({ kind: 'seatPerson', entry }),
     handOver: (entry: SeatEntry) => setDialog({ kind: 'handOver', entry }),
+    meUserId: me,
+    today,
+    setAway: (entry: SeatEntry) => {
+      const userId = entry.seat.holderUserId
+      if (userId) setDialog({ kind: 'away', person: { userId, name: entry.holderLabel ?? 'this person' }, self: userId === me })
+    },
     makeHead: (node: UnitNode, entry: SeatEntry) => {
       setNotice(''); setFailure('')
       updateUnit.mutate({ id: node.unit.id, patch: { headSeatId: entry.seat.id } }, {
@@ -92,8 +112,15 @@ export function OrgChart() {
     <div className="page">
       <PageHeader icon={Network} title="Org chart"
         description={`Units, seats and the people in them at ${orgName}.`}
-        actions={canTree && root && (
-          <Button size="sm" onClick={() => actions.addUnit(root)}><Plus className="h-4 w-4" />Add unit</Button>
+        actions={(
+          <>
+            {hasSeat && me && (
+              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'away', person: { userId: me, name: myName }, self: true })}>
+                <Plane className="h-4 w-4" />My out of office
+              </Button>
+            )}
+            {canTree && root && <Button size="sm" onClick={() => actions.addUnit(root)}><Plus className="h-4 w-4" />Add unit</Button>}
+          </>
         )} />
       <ViewingAs access={access.data} />
 

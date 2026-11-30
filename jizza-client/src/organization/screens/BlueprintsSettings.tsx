@@ -9,6 +9,7 @@ import { LoadError } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { PERMISSIONS } from '@/lib/permissions'
+import { CalendarCard } from '@/organization/components/HolidaysCard'
 import { NotTurnedOn } from '@/organization/components/StatePanels'
 import { orgKeys } from '@/organization/queryKeys'
 import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
@@ -39,19 +40,22 @@ export function BlueprintsSettings() {
           onEnable={() => enable.mutate()} enabling={enable.isPending}
           error={enable.error ? errorText(enable.error) : undefined} />
       ) : (
-        <Card padding="lg" className="max-w-xl">
-          <div className="flex items-center gap-2">
-            <h2 className="font-semibold text-gray-900 dark:text-gray-100">Blueprints is on</h2>
-            <Badge variant="success">On</Badge>
-          </div>
-          {settings.isError && <div className="mt-3"><LoadError what="the settings" onRetry={() => void settings.refetch()} /></div>}
-          {settings.data && (
-            <dl className="mt-3 space-y-1 text-sm text-gray-600 dark:text-gray-300">
-              {settings.data.enabledAt && <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Turned on</dt><dd>{new Date(settings.data.enabledAt).toLocaleDateString()}</dd></div>}
-              <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Job number prefix</dt><dd className="font-mono">{settings.data.jobPrefix}</dd></div>
-            </dl>
-          )}
-        </Card>
+        <div className="space-y-4">
+          <Card padding="lg" className="max-w-xl">
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold text-gray-900 dark:text-gray-100">Blueprints is on</h2>
+              <Badge variant="success">On</Badge>
+            </div>
+            {settings.isError && <div className="mt-3"><LoadError what="the settings" onRetry={() => void settings.refetch()} /></div>}
+            {settings.data && (
+              <dl className="mt-3 space-y-1 text-sm text-gray-600 dark:text-gray-300">
+                {settings.data.enabledAt && <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Turned on</dt><dd>{new Date(settings.data.enabledAt).toLocaleDateString()}</dd></div>}
+                <div className="flex gap-2"><dt className="text-gray-500 dark:text-gray-400">Job number prefix</dt><dd className="font-mono">{settings.data.jobPrefix}</dd></div>
+              </dl>
+            )}
+          </Card>
+          <CalendarCard settings={settings.data} />
+        </div>
       )}
     </div>
   )

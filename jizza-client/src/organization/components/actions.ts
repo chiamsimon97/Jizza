@@ -14,4 +14,10 @@ export interface ChartActions {
   makeHead: (node: UnitNode, entry: SeatEntry) => void
   seatPerson: (entry: SeatEntry) => void
   handOver: (entry: SeatEntry) => void
+  /** Opens out-of-office for the holder of a seat: their own, or anyone's for someone with the seats permission. */
+  setAway?: (entry: SeatEntry) => void
+  /** The viewer, to tell their own seats. */
+  meUserId?: string
+  /** Today in the organization's zone ("2026-12-01"), to say whether a leave has begun. */
+  today?: string
 }

@@ -115,10 +115,34 @@ export function stageNote(s: StageView, events: JobEvent[]): string | null {
   const badge = (enteredEvent(events, s)?.payload?.badge as string | null | undefined) ?? s.badge
   if (!badge) return null
   if (badge === 'account Owner') return 'Nobody else could take this stage, so it went to the account Owner.'
-  if (badge === 'vacant seat') return 'The seat is vacant. It is held for now by the head of the unit.'
+  if (badge.startsWith('vacant seat')) {
+    const planned = badge.slice('vacant seat'.length).replace(/^\s*for\s+/, '').trim()
+    return `The seat is vacant${planned ? `, planned for ${planned}` : ''}. It is held for now by the head of the unit.`
+  }
   if (badge.startsWith('acting for')) return `Acting for ${badge.slice('acting for'.length).trim() || 'someone'}.`
   if (badge.startsWith('head of')) return `Held by the ${badge}, because the seat is vacant.`
   return badge.charAt(0).toUpperCase() + badge.slice(1) + '.'
+}
+
+/** The kind of badge a stage carries, to pick its icon: a stand-in, or a vacant seat. */
+export function badgeKind(badge: string | null | undefined): 'acting' | 'vacant' | 'other' | null {
+  if (!badge) return null
+  if (badge.startsWith('acting for')) return 'acting'
+  if (badge.startsWith('vacant seat')) return 'vacant'
+  return 'other'
+}
+
+/** What a stage that came with a seat says of it: the note the person who handed the seat over left. */
+export const handoverNoteOf = (s: Pick<StageView, 'handoverNote'>): string | null => s.handoverNote?.trim() || null
+
+/** A stage with a child job: the child's progress in words, "sent back N times" from how often it came back. */
+export function childProgress(s: Pick<StageView, 'child' | 'childRework'>): { status: string; rework: string | null } | null {
+  if (!s.child) return null
+  const n = s.childRework ?? 0
+  return {
+    status: s.child.status === 'open' ? 'In progress' : s.child.status === 'done' ? 'Done' : 'Cancelled',
+    rework: n > 0 ? `Sent back ${n} time${n === 1 ? '' : 's'}` : null,
+  }
 }
 
 /** The reason a stage was sent back to, when this attempt began that way. */
@@ -196,11 +220,6 @@ export function whenText(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
-/** The clock of a stage in words. Clocks are not built yet: the due time is null, and then nothing is said. */
-export function clockText(dueAt: string | null | undefined): string | null {
-  return dueAt ? `Due ${whenText(dueAt)}` : null
 }
 
 export function closedText(v: JobView): string | null {

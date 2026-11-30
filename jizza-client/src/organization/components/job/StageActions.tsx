@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, HandHelping, LogOut, Play, RotateCcw, Undo2, UserCheck } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, HandHelping, LogOut, MessageSquareText, Play, RotateCcw, Undo2, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { fieldClass } from '@/components/ui/SlideOver'
 import type { JobView, StageApi, StageView } from '@/organization/jobTypes'
-import { sendBackTargets, sentBackNote, stageNote } from '@/organization/model/job'
-import { Callout, ClockChip, StatusChip } from './parts'
+import { handoverNoteOf, sendBackTargets, sentBackNote, stageNote } from '@/organization/model/job'
+import type { ClockContext } from '@/organization/useOrgClock'
+import { Callout, ClockChip, StageBadge, StatusChip } from './parts'
 import { ReturnsForm } from './ReturnsForm'
 import type { UnitOption } from './FieldInput'
 
@@ -76,7 +77,7 @@ function AskHelp({ busy, onAsk, idPrefix }: { busy: boolean; onAsk: (message: st
  * same in the organization's job page and in the side panel of My work. A gate is approved, or sent back with a
  * typed reason; any other stage is started, filled in, handed back, sent back, or helped along.
  */
-export function StageActions({ stage, view, busy, run, units, compact }: {
+export function StageActions({ stage, view, busy, run, units, compact, clock }: {
   stage: StageView
   view: JobView
   busy: boolean
@@ -84,12 +85,15 @@ export function StageActions({ stage, view, busy, run, units, compact }: {
   units?: UnitOption[]
   /** Drops the heading, for a panel that already names the stage. */
   compact?: boolean
+  /** The account's notice points and zone, where they are known. */
+  clock?: Partial<ClockContext>
 }) {
   const can = (a: string) => (stage.actions as string[]).includes(a)
   const gate = stage.kind === 'gate'
   const targets = sendBackTargets(stage, view.stages)
   const back = sentBackNote(view.events, stage)
   const note = stageNote(stage, view.events)
+  const handover = handoverNoteOf(stage)
   const prefix = `stage-${stage.id}`
   const any = stage.actions.length > 0
 
@@ -101,7 +105,8 @@ export function StageActions({ stage, view, busy, run, units, compact }: {
           <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {stage.label}</h2>
           <StatusChip status={stage.status} />
           {stage.attempt > 1 && <span className="text-xs text-gray-600 dark:text-gray-400">Attempt {stage.attempt}</span>}
-          <ClockChip dueAt={stage.dueAt} />
+          <StageBadge badge={stage.badge} />
+          <ClockChip dueAt={stage.dueAt} enteredAt={stage.enteredAt} status={stage.status} clock={clock} showEmpty />
         </div>
       )}
       {back && (
@@ -110,6 +115,7 @@ export function StageActions({ stage, view, busy, run, units, compact }: {
         </Callout>
       )}
       {note && <Callout icon={UserCheck} role="note">{note}</Callout>}
+      {handover && <Callout icon={MessageSquareText} role="note"><span className="font-medium">Hand-over note:</span> {handover}</Callout>}
 
       {can('claim') && (
         <div className="space-y-2">

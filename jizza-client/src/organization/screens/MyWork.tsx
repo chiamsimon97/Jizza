@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Building2, Check, CheckCircle2, ExternalLink, Play, UserCheck, Users } from 'lucide-react'
+import { Building2, Check, CheckCircle2, ExternalLink, Play, Plane, UserCheck, Users } from 'lucide-react'
 import { meApi } from '@/api/me'
 import { myStageApi, orgWorkApi } from '@/api/orgWork'
 import { applySnapshot } from '@/auth/useSwitchAccount'
@@ -10,8 +10,8 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState, LoadError } from '@/components/ui/EmptyState'
 import { SlideOver } from '@/components/ui/SlideOver'
 import { Spinner } from '@/components/ui/Spinner'
-import { BriefSection } from '@/organization/components/job/JobSections'
-import { Callout, ClockChip, ConfidentialChip, PriorityChip, StatusChip } from '@/organization/components/job/parts'
+import { BriefSection, ChildProgress } from '@/organization/components/job/JobSections'
+import { Callout, ClockChip, ConfidentialChip, PriorityChip, StageBadge, StatusChip } from '@/organization/components/job/parts'
 import { StageActions } from '@/organization/components/job/StageActions'
 import type { JobView, WorkItem } from '@/organization/jobTypes'
 import { groupWork, seatLine, type AccountGroup, type WorkCard } from '@/organization/model/work'
@@ -22,6 +22,15 @@ import { useStageActions } from '@/organization/useStageActions'
 
 /** The account chip: its initial, its name, and the person's seat there, so two accounts with one name can be told apart. */
 function AccountHeading({ group }: { group: AccountGroup }) {
+  const { data: snapshot } = useAuthorization()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const isOrg = snapshot?.workspaces.find(w => w.id === group.workspaceId)?.type === 'ORGANIZATION'
+  // The leave preview is the organization's to give, so the dialog opens in that account's org chart.
+  const away = useMutation({
+    mutationFn: () => meApi.switchWorkspace(group.workspaceId),
+    onSuccess: next => { applySnapshot(qc, next); navigate('/people/chart?away=me') },
+  })
   return (
     <div className="flex items-center gap-3">
       <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-100 font-semibold text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">{group.initial}</span>
@@ -29,6 +38,11 @@ function AccountHeading({ group }: { group: AccountGroup }) {
         <h2 className="truncate font-semibold text-gray-900 dark:text-gray-100">{group.label}</h2>
         <p className="truncate text-xs text-gray-600 dark:text-gray-400">{seatLine(group)}</p>
       </div>
+      {isOrg && group.seatTitle && (
+        <Button size="sm" variant="ghost" className="ml-auto shrink-0" loading={away.isPending} aria-label={`Set my out of office in ${group.label}`} onClick={() => away.mutate()}>
+          <Plane className="h-4 w-4" />Out of office
+        </Button>
+      )}
     </div>
   )
 }
@@ -61,7 +75,8 @@ function Card({ card, group, onOpen }: { card: WorkCard; group: AccountGroup; on
         {card.gate && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Gate</span>}
         <StatusChip status={card.status} />
         {(card.priority === 'high' || card.priority === 'urgent') && <PriorityChip priority={card.priority} />}
-        <ClockChip dueAt={card.dueAt} />
+        <StageBadge badge={card.badge} />
+        <ClockChip dueAt={card.dueAt} enteredAt={card.enteredAt} status={card.status} showEmpty />
       </div>
       <p className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">{card.jobTitle}</p>
       <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -141,7 +156,9 @@ function JobPanel({ item, group, onClose }: { item: WorkItem; group: AccountGrou
               {view!.status === 'open' && mine.map(s => (
                 <div key={s.id}>
                   <h3 className="mb-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">Your stage: {s.label}</h3>
-                  <StageActions stage={s} view={view!} busy={actions.busy} run={actions.run} compact />
+                  {s.child
+                    ? <ChildProgress stage={s} />
+                    : <StageActions stage={s} view={view!} busy={actions.busy} run={actions.run} compact />}
                 </div>
               ))}
               <BriefSection view={view!} />

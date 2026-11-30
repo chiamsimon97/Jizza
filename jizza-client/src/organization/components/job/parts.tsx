@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import {
-  AlertTriangle, Ban, CheckCircle2, CircleDashed, Clock, Eye, Flag, Hourglass, Lock, PlayCircle, RotateCcw, SkipForward, Users,
+  AlarmClock, AlertTriangle, Ban, CheckCircle2, CircleDashed, Clock, Eye, Flag, Hourglass, Lock, PlayCircle, RotateCcw, SkipForward, TimerOff, UserCheck, Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { Priority, ViewLevel } from '@/organization/jobTypes'
-import { clockText, levelLabel, priorityLabel, stageStatus, type StatusIcon } from '@/organization/model/job'
+import { clockModel, type ClockModel, type ClockState } from '@/organization/model/clock'
+import { badgeKind, levelLabel, priorityLabel, stageStatus, type StatusIcon } from '@/organization/model/job'
+import { zonedText } from '@/organization/model/zone'
+import type { ClockContext } from '@/organization/useOrgClock'
 
 const ICONS: Record<StatusIcon, LucideIcon> = {
   waiting: Hourglass, active: PlayCircle, done: CheckCircle2, back: RotateCcw, skipped: SkipForward, queue: Users, cancelled: Ban,
@@ -59,13 +62,59 @@ export function LevelChip({ level }: { level: ViewLevel }) {
   return <span className={`${chip} bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300`}><Eye className="h-3.5 w-3.5" aria-hidden="true" />{levelLabel(level)}</span>
 }
 
-/** A stage's clock. Clocks are not built yet, so a stage with no due time says nothing at all unless asked to. */
-export function ClockChip({ dueAt, showEmpty }: { dueAt: string | null | undefined; showEmpty?: boolean }) {
-  const text = clockText(dueAt)
-  if (!text && !showEmpty) return null
+const CLOCK_ICON: Record<ClockState, LucideIcon> = {
+  on_track: Clock, due_soon: AlarmClock, past_due: AlertTriangle, none: TimerOff, finished: Clock,
+}
+
+const CLOCK_TONE: Record<ClockState, string> = {
+  on_track: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+  due_soon: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  past_due: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+  none: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  finished: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+}
+
+/**
+ * A stage's clock, in an icon and words: "On track", "Due soon" (after the reminder point), "Past due", with the
+ * due time in the viewer's zone and the organization's beside it when they differ. A stage with no due time says
+ * "No clock" when asked to; a stage that is over says only when it was due.
+ */
+export function ClockChip({ dueAt, enteredAt, status, clock, showEmpty, model }: {
+  dueAt: string | null | undefined
+  enteredAt?: string
+  status?: string | null
+  clock?: Partial<ClockContext>
+  showEmpty?: boolean
+  /** A clock already worked out (the job header takes the worst of its open stages). */
+  model?: ClockModel
+}) {
+  const m = model ?? clockModel({ enteredAt: enteredAt ?? dueAt ?? '', dueAt, status, now: clock?.now, escalation: clock?.escalation })
+  if (m.state === 'none' && !showEmpty) return null
+  const Icon = CLOCK_ICON[m.state]
+  const when = dueAt ? zonedText(dueAt, { orgZone: clock?.orgZone }) : null
+  const full = when ? `Due ${when.local}${when.org ? `. In the organization: ${when.org}` : ''}` : undefined
   return (
-    <span className={`${chip} bg-gray-100 font-mono text-gray-700 dark:bg-gray-800 dark:text-gray-300`}>
-      <Clock className="h-3.5 w-3.5" aria-hidden="true" />{text ?? 'No clock'}
+    <span title={full} className={`${chip} ${CLOCK_TONE[m.state]}`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {m.state === 'finished' ? <>Was due {when?.local}</> : m.state === 'none' ? m.label : (
+        <>
+          <span>{m.label}</span>
+          <span className="font-mono font-normal">· {m.state === 'past_due' ? 'was due' : 'due'} {when?.local}{when?.org ? ` · ${when.org} org time` : ''}</span>
+        </>
+      )}
+    </span>
+  )
+}
+
+/** "Acting for Asha" or "Vacant seat": who really holds the stage, in an icon and words. Nothing for a stage with no badge. */
+export function StageBadge({ badge }: { badge: string | null | undefined }) {
+  const kind = badgeKind(badge)
+  if (!kind || !badge) return null
+  const Icon = kind === 'acting' ? UserCheck : CircleDashed
+  const label = badge.charAt(0).toUpperCase() + badge.slice(1)
+  return (
+    <span className={`${chip} bg-accent-50 text-accent-800 dark:bg-accent-900/30 dark:text-accent-200`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />{label}
     </span>
   )
 }

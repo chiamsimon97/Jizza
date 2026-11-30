@@ -19,7 +19,7 @@ export interface JobField {
 }
 
 /** What a stage action buttons are called by the server. */
-export type StageAction = 'start' | 'hand_back' | 'save_draft' | 'send_back' | 'ask_help' | 'release' | 'claim' | 'decide'
+export type StageAction = 'start' | 'hand_back' | 'save_draft' | 'send_back' | 'ask_help' | 'release' | 'claim' | 'decide' | 'open_child'
 
 export interface StageView {
   id: string
@@ -33,7 +33,7 @@ export interface StageView {
   seatId: string | null
   assigneeUserId: string | null
   assigneeName: string | null
-  /** "acting for someone" when a stand-in holds the stage. */
+  /** "acting for <Name>", or "vacant seat" with the planned holder's name when there is one. */
   badge: string | null
   enteredAt: string
   startedAt: string | null
@@ -48,6 +48,12 @@ export interface StageView {
   /** Step ids this stage may send back to; `start` is the poster's form. */
   sendBackTo: string[]
   actions: StageAction[]
+  /** The child job a team blueprint opened for this stage. */
+  child?: JobLink | null
+  /** How many times the child job was sent back. */
+  childRework?: number
+  /** The note left when the seat was handed over, on a stage that moved with it. */
+  handoverNote?: string | null
 }
 
 export interface JobEvent {
@@ -105,6 +111,15 @@ export interface JobView {
   parent: JobLink | null
   /** `cancel`, `resend` and `comment`, for this person. */
   jobActions: string[]
+  /** Whether the job is likely to finish late, from the clocks left on its longest path; null when no stage has a clock. */
+  estimate?: JobEstimate | null
+}
+
+export interface JobEstimate {
+  workingDays: number
+  likelyDoneAt: string | null
+  lateByWorkingDays: number | null
+  path: string[]
 }
 
 export interface JobSummary {

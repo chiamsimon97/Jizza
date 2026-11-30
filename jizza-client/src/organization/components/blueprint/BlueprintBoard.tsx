@@ -45,6 +45,8 @@ interface Props {
   /** What the check found, by step, for the red dot on a card. */
   problems?: Map<string, CheckProblem[]>
   readOnly?: boolean
+  /** A dry run's pretend job: each step's place along the route, and the step it is at now. */
+  trail?: { order: Map<string, number>; current: string | null } | null
 }
 
 /**
@@ -53,7 +55,7 @@ interface Props {
  * to another step to re-wire it (let go on empty space to take it off); hover a wire to delete it, re-wire it
  * or put a step on it. Send-back paths are dashed. The layout and the wire shapes come from wiresModel.
  */
-export function BlueprintBoard({ graph, history, names, selected, onSelect, problems, readOnly = false }: Props) {
+export function BlueprintBoard({ graph, history, names, selected, onSelect, problems, readOnly = false, trail = null }: Props) {
   const content = useRef<HTMLDivElement>(null)
   const [hoverWire, setHoverWire] = useState<string | null>(null)
   const wireTimer = useRef<number>()
@@ -493,6 +495,8 @@ export function BlueprintBoard({ graph, history, names, selected, onSelect, prob
                   moving={!!moving?.has(n.id)}
                   readOnly={readOnly}
                   problems={problems?.get(n.id)}
+                  place={trail?.order.get(n.id)}
+                  here={trail?.current === n.id}
                   onClick={() => {
                     if (justMoved.current) { justMoved.current = false; return }
                     if (pending) { connectTo(n.id); return }
@@ -579,9 +583,9 @@ export function BlueprintBoard({ graph, history, names, selected, onSelect, prob
   )
 }
 
-function StepCard({ node, box, names, isSel, target, canTarget, busyFrom, waiting, moving, readOnly, problems, onClick, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onContextMenu }: {
+function StepCard({ node, box, names, isSel, target, canTarget, busyFrom, waiting, moving, readOnly, problems, place, here, onClick, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onContextMenu }: {
   node: BpNode; box: Box; names: OrgNames; isSel: boolean; target: boolean; canTarget: boolean; busyFrom?: string; waiting: boolean
-  moving: boolean; readOnly: boolean; problems?: CheckProblem[]
+  moving: boolean; readOnly: boolean; problems?: CheckProblem[]; place?: number; here?: boolean
   onClick: () => void
   onPointerDown: (e: React.PointerEvent) => void; onPointerMove: (e: React.PointerEvent) => void
   onPointerUp: (e: React.PointerEvent) => void; onPointerCancel: () => void
@@ -597,7 +601,8 @@ function StepCard({ node, box, names, isSel, target, canTarget, busyFrom, waitin
       onContextMenu={onContextMenu}
       title={problems?.map(p => p.message).join('\n')}
       className={`absolute flex items-center gap-3 rounded-2xl border bg-white px-3.5 text-left transition-[box-shadow,opacity,transform,border-color] duration-150 dark:bg-gray-900 ${
-        target ? 'z-10 scale-[1.045] border-brand-500 shadow-2xl ring-[6px] ring-brand-500/20'
+        here ? 'z-10 scale-[1.03] border-brand-500 shadow-xl ring-[6px] ring-brand-500/30'
+        : target ? 'z-10 scale-[1.045] border-brand-500 shadow-2xl ring-[6px] ring-brand-500/20'
         : isSel ? 'border-brand-500 ring-4 ring-brand-500/15 shadow-md'
         : errors ? 'border-red-300 shadow-sm dark:border-red-500/50'
         : 'border-gray-200 shadow-sm hover:shadow-md dark:border-gray-700'}`}
@@ -615,6 +620,12 @@ function StepCard({ node, box, names, isSel, target, canTarget, busyFrom, waitin
           {gone ? 'Choose a unit' : stepSummary(node, names)}
         </span>
       </span>
+      {place !== undefined && (
+        <span aria-label={here ? `Dry run: the pretend job is here, step ${place}` : `Dry run: step ${place}`}
+          className={`absolute -left-2 -top-2 grid h-6 min-w-[1.5rem] place-items-center rounded-full border px-1 font-mono text-[11px] font-bold ${here ? 'border-brand-600 bg-brand-600 text-white' : 'border-brand-300 bg-white text-brand-700 dark:border-brand-700 dark:bg-gray-900 dark:text-brand-300'}`}>
+          {place}
+        </span>
+      )}
       {errors > 0 && (
         <span className="absolute right-3 top-2 flex items-center gap-1 font-mono text-[11px] text-red-600 dark:text-red-400">
           <span className="h-2 w-2 rounded-full bg-red-500" />{errors}<span className="sr-only"> {errors === 1 ? 'thing' : 'things'} to fix</span>

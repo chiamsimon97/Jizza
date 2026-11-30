@@ -1,13 +1,14 @@
 import { api } from '@/lib/api'
 import type { WorkspaceRole } from '@/types'
 import type {
-  BlueprintDetail, BlueprintSummary, BlueprintVersion, CreateBlueprintInput, DraftInput, SaveResult, UsedBy,
+  BlueprintDetail, BlueprintSummary, BlueprintVersion, CreateBlueprintInput, DraftInput, DryRunInput, DryRunResult, HealthWarning, PublishResult,
+  RouteEstimate, SaveResult, UsedBy,
 } from '@/organization/blueprintTypes'
 import type {
   JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
 } from '@/organization/jobTypes'
 import type {
-  LevelInput, OrgAccessView, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
+  AwayInput, AwayPreview, AwayPreviewInput, AwayView, LevelInput, OrgAccessView, OrgHoliday, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
 
 /**
@@ -56,12 +57,29 @@ export const organizationApi = {
   /** Saves the draft and answers with the live check: warnings and errors, never a refusal. */
   saveBlueprintDraft: (id: string, body: DraftInput) => api.put<SaveResult>(`/api/organization/blueprints/${id}`, body),
   discardBlueprintDraft: (id: string) => api.delete<void>(`/api/organization/blueprints/${id}/draft`),
-  /** Refused with 422 and every problem while the draft has an error. */
-  publishBlueprint: (id: string) => api.post<BlueprintDetail>(`/api/organization/blueprints/${id}/publish`),
+  /** Refused with 422 and every problem while the draft has an error. Answers with the health-check warnings too; they never block. */
+  publishBlueprint: (id: string) => api.post<PublishResult>(`/api/organization/blueprints/${id}/publish`),
+  /** A pretend job along the route: who would get each stage and why. Writes nothing and sends nothing. */
+  dryRun: (id: string, body: DryRunInput) => api.post<DryRunResult>(`/api/organization/blueprints/${id}/dry-run`, body),
+  blueprintHealth: (id: string) => api.get<HealthWarning[]>(`/api/organization/blueprints/${id}/health`),
+  blueprintEstimate: (id: string, priority?: string) =>
+    api.get<RouteEstimate>(`/api/organization/blueprints/${id}/estimate${priority ? `?priority=${priority}` : ''}`),
   /** Refused with 409 and the names of the blueprints that still use this one. */
   archiveBlueprint: (id: string) => api.post<void>(`/api/organization/blueprints/${id}/archive`),
   blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
   blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
+
+  holidays: () => api.get<OrgHoliday[]>('/api/organization/settings/holidays'),
+  addHoliday: (body: { day: string; name: string }) => api.post<OrgHoliday>('/api/organization/settings/holidays', body),
+  removeHoliday: (id: string) => api.delete<void>(`/api/organization/settings/holidays/${id}`),
+
+  /** What a leave would do, before it is saved. For someone else, needs the seats permission. */
+  awayPreview: (body: AwayPreviewInput) => api.post<AwayPreview>('/api/organization/away-preview', body),
+  /** Another member's out-of-office; for the person's own, `myAway`. */
+  memberAway: (userId: string) => api.get<AwayView>(`/api/organization/members/${userId}/away`),
+  setMemberAway: (userId: string, body: AwayInput) => api.put<AwayView>(`/api/organization/members/${userId}/away`, body),
+  myAway: (workspaceId: string) => api.get<AwayView>(`/api/me/org-profile/${workspaceId}`),
+  setMyAway: (workspaceId: string, body: AwayInput) => api.put<AwayView>(`/api/me/org-profile/${workspaceId}`, body),
 
   jobs: (f: JobFilter) => {
     const q = new URLSearchParams({ status: f.status, limit: String(f.limit ?? 50), offset: String(f.offset ?? 0) })

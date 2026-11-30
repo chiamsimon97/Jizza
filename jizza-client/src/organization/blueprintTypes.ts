@@ -128,3 +128,57 @@ export interface DraftInput {
   handBack?: BlueprintField[]
   defaults?: Record<string, unknown>
 }
+
+// ── Dry run and the health check (Organization Blueprints, phase 3) ─────────
+
+export type DryRunPriority = 'low' | 'normal' | 'high' | 'urgent'
+
+export interface DryRunStep {
+  nodeId: string
+  name: string
+  kind: 'stage' | 'gate' | 'notify' | string
+  attempt: number
+  assignee: string | null
+  assigneeKind: 'person' | 'queue' | 'none' | string
+  unit: string | null
+  badge: string | null
+  why: string | null
+  needsMet: string[]
+  needsMissing: string[]
+  workingHours: number | null
+  teamBlueprint: string | null
+  childSteps: DryRunStep[] | null
+  returns: string[]
+  note: string | null
+}
+
+export interface DryRunCoverage { key: string; label: string; required: boolean; covered: boolean; by: string | null }
+
+/** A pretend job along a route. Nothing was written and nothing was sent to get it. */
+export interface DryRunResult {
+  blueprint: string
+  version: string
+  steps: DryRunStep[]
+  coverage: DryRunCoverage[]
+  estimateWorkingDays: number | null
+  estimatePath: string[]
+  notes: string[]
+  complete: boolean
+}
+
+export interface DryRunInput {
+  version?: 'draft' | 'published'
+  priority?: DryRunPriority
+  startValues?: Record<string, unknown>
+  returns?: Record<string, unknown>
+}
+
+export type HealthCode =
+  | 'vacant_seat' | 'single_seat' | 'gate_reaches_poster' | 'team_longer_than_stage' | 'nobody_may_start'
+
+/** A thing that may go wrong when jobs run. It never blocks publishing. */
+export interface HealthWarning { code: HealthCode | string; stage: string | null; message: string }
+
+export interface RouteEstimate { workingDays: number; hours: number; path: string[]; priority: string }
+
+export type PublishResult = BlueprintDetail & { health?: HealthWarning[] }

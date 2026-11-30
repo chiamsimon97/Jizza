@@ -12,11 +12,13 @@ import { useHistory } from '@/components/workflow/history'
 import { ApiError } from '@/lib/api'
 import { PERMISSIONS } from '@/lib/permissions'
 import type {
-  BlueprintDetail, BlueprintField, BpGraph, CheckReport, DraftInput,
+  BlueprintDetail, BlueprintField, BpGraph, CheckReport, DraftInput, DryRunResult, HealthWarning, PublishResult,
 } from '@/organization/blueprintTypes'
 import { BlueprintBoard } from '@/organization/components/blueprint/BlueprintBoard'
 import { CheckStrip } from '@/organization/components/blueprint/CheckStrip'
 import { DetailsCard, PREFIX_OK, type BlueprintDetails } from '@/organization/components/blueprint/DetailsCard'
+import { DryRunSection } from '@/organization/components/blueprint/DryRunSection'
+import { HealthWarnings } from '@/organization/components/blueprint/HealthWarnings'
 import { RouteList } from '@/organization/components/blueprint/RouteList'
 import { StepPanel } from '@/organization/components/blueprint/StepPanel'
 import { MustHandBackCard, UsedByCard, contractFor, useTeamUses } from '@/organization/components/blueprint/TeamPanels'
@@ -24,6 +26,7 @@ import { VersionsCard } from '@/organization/components/blueprint/VersionsList'
 import { askAnAdmin } from '@/organization/components/StatePanels'
 import { decodeGraph, pruneVisibility } from '@/organization/model/blueprint'
 import { byStep, errorsOf, problemsOf, refusedProblems } from '@/organization/model/checks'
+import { trailOf } from '@/organization/model/dryrun'
 import { orgKeys } from '@/organization/queryKeys'
 import { useBlueprintActions } from '@/organization/useBlueprintActions'
 import { useDraftSaver } from '@/organization/useDraftSaver'
@@ -78,6 +81,7 @@ export function Designer() {
   const detail = useQuery({ queryKey: orgKeys.blueprint(ws, id), queryFn: () => organizationApi.blueprint(id), retry: false })
   const [generation, setGeneration] = useState(0)
   const [notice, setNotice] = useState('')
+  const [publishedHealth, setPublishedHealth] = useState<HealthWarning[] | undefined>()
 
   if (detail.isError) {
     if (detail.error instanceof ApiError && detail.error.status === 404) {
@@ -95,17 +99,23 @@ export function Designer() {
     return <div className="page flex justify-center py-16" role="status"><Spinner /><span className="sr-only">Loading the blueprint</span></div>
   }
   return (
-    <DesignerBody key={`${id}:${generation}`} detail={detail.data} notice={notice}
+    <DesignerBody key={`${id}:${generation}`} detail={detail.data} notice={notice} initialHealth={publishedHealth}
       onReplace={(fresh, message) => {
-        if (fresh) qc.setQueryData(orgKeys.blueprint(ws, id), fresh)
+        // Publishing answers with the health warnings too; they are shown, never treated as an error.
+        const { health, ...rest } = (fresh ?? {}) as Partial<PublishResult>
+        setPublishedHealth(fresh ? health ?? [] : undefined)
+        if (fresh) {
+          qc.setQueryData(orgKeys.blueprint(ws, id), rest)
+          qc.setQueryData(orgKeys.health(ws, id), health ?? [])
+        }
         setNotice(message ?? '')
         setGeneration(g => g + 1)
       }} />
   )
 }
 
-function DesignerBody({ detail, notice, onReplace }: {
-  detail: BlueprintDetail; notice: string; onReplace: (fresh?: BlueprintDetail, message?: string) => void
+function DesignerBody({ detail, notice, initialHealth, onReplace }: {
+  detail: BlueprintDetail; notice: string; initialHealth?: HealthWarning[]; onReplace: (fresh?: PublishResult, message?: string) => void
 }) {
   const { summary } = detail
   const id = summary.id
@@ -130,6 +140,11 @@ function DesignerBody({ detail, notice, onReplace }: {
   const [problem, setProblem] = useState('')
   const [archiving, setArchiving] = useState(false)
   const [discarding, setDiscarding] = useState(false)
+  const [afterPublish, setAfterPublish] = useState(initialHealth !== undefined)
+  const [trail, setTrail] = useState<{ order: Map<string, number>; current: string | null } | null>(null)
+  const onCurrent = useCallback((r: DryRunResult | null, i: number | null) => {
+    setTrail(r ? { order: trailOf(r.steps), current: i === null ? null : r.steps[i]?.nodeId ?? null } : null)
+  }, [])
 
   const company = summary.kind !== 'team'
   const canEdit = summary.canEdit && summary.status !== 'archived' && access.can(company ? PERMISSIONS.BLUEPRINT_COMPANY_DESIGN : PERMISSIONS.BLUEPRINT_DESIGN)
@@ -157,6 +172,8 @@ function DesignerBody({ detail, notice, onReplace }: {
       qc.setQueryData<BlueprintDetail>(orgKeys.blueprint(ws, id), old => old ? { ...old, summary: { ...old.summary, hasDraft: true }, draft: r.draft } : old)
       void qc.invalidateQueries({ queryKey: orgKeys.blueprintLists(ws) })
       void qc.invalidateQueries({ queryKey: orgKeys.versions(ws, id) })
+      setAfterPublish(false)
+      void qc.invalidateQueries({ queryKey: orgKeys.health(ws, id) })
     },
   })
 
@@ -167,6 +184,10 @@ function DesignerBody({ detail, notice, onReplace }: {
 
   const teamList = useQuery({
     queryKey: orgKeys.blueprintList(ws, false), queryFn: () => organizationApi.blueprints(false), retry: false, enabled: canEdit,
+  })
+  const health = useQuery({
+    queryKey: orgKeys.health(ws, id), queryFn: () => organizationApi.blueprintHealth(id), retry: false,
+    enabled: !!source, initialData: initialHealth, staleTime: initialHealth ? 60_000 : 0,
   })
   const team = summary.kind === 'team'
   const teamUses = useTeamUses(id, team)
@@ -254,6 +275,14 @@ function DesignerBody({ detail, notice, onReplace }: {
       save={canEdit && wide ? saver.state : undefined} saveError={saver.error ? errorText(saver.error) : undefined}
       refused={errors.length > 0} onGoTo={wide ? setSelected : undefined} />
   )
+  const healthCard = (
+    <HealthWarnings warnings={health.data} loading={health.isPending} error={health.isError} fromPublish={afterPublish}
+      onRetry={() => void health.refetch()} />
+  )
+  const dryRun = (
+    <DryRunSection blueprintId={id} version={value} onCurrent={onCurrent}
+      beforeRun={canEdit ? saver.flush : undefined} />
+  )
 
   if (!source) {
     return (
@@ -270,6 +299,8 @@ function DesignerBody({ detail, notice, onReplace }: {
         {head}
         <RouteList graph={graph} names={names} />
         {strip}
+        {healthCard}
+        {dryRun}
         {team && <MustHandBackCard lines={must} hasUses={teamUses.uses.length > 0} />}
         {team && <UsedByCard uses={teamUses.uses} loading={teamUses.loading} error={teamUses.error} onRetry={teamUses.retry} />}
         <VersionsCard id={id} current={summary.currentVersion} />
@@ -281,9 +312,10 @@ function DesignerBody({ detail, notice, onReplace }: {
     <div className="page space-y-4">
       {head}
       {strip}
+      {healthCard}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <BlueprintBoard graph={graph} history={history} names={names} selected={selected} onSelect={setSelected}
-          problems={stepProblems} readOnly={readOnly} />
+          problems={stepProblems} readOnly={readOnly} trail={trail} />
         {node
           ? <StepPanel key={node.id} node={node} graph={graph} startForm={startForm} handBack={handBack} org={org}
               teamBlueprints={teamList.data ?? []} problems={stepProblems.get(node.id)} readOnly={readOnly}
@@ -294,6 +326,7 @@ function DesignerBody({ detail, notice, onReplace }: {
             </aside>
           )}
       </div>
+      {dryRun}
       {team && (
         <div className="grid gap-4 lg:grid-cols-2">
           <UsedByCard uses={teamUses.uses} loading={teamUses.loading} error={teamUses.error} onRetry={teamUses.retry} />

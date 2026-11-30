@@ -61,7 +61,7 @@ describe('Job page, Full view', () => {
     expect(within(back).getByRole('row', { name: /priority.*Filled.*P1.*Priya Nair/ })).toBeInTheDocument()
     expect(within(back).getByRole('row', { name: /known limits.*Optional, empty/ })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument()
-    expect(screen.getByText('No clock')).toBeInTheDocument()
+    expect(screen.getAllByText('No clock').length).toBeGreaterThan(0)
   })
 
   it('keeps Hand back off until every required return is filled, then hands back typed values', async () => {
