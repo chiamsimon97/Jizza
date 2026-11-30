@@ -2,6 +2,8 @@ package com.jizza.platform.usecase.organization;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.authz.Access;
+import com.jizza.engine.api.authz.PermissionCatalog;
+import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.error.ConflictException;
 import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.error.ValidationException;
@@ -10,24 +12,30 @@ import com.jizza.engine.api.organization.OrgRecords.Level;
 import com.jizza.engine.api.organization.OrgRecords.Position;
 import com.jizza.engine.api.organization.OrgStore;
 import com.jizza.engine.api.util.Json;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Levels (the organization's ladder) and positions (reusable titles), spec 2.4. Positions carry no
- * grants yet: Phase 1 gives them theirs, so a grant sent today is refused rather than ignored.
+ * Levels (the organization's ladder) and positions (reusable titles with grants), spec 2.4 and 2.5.
+ * A grant names one of the fourteen Blueprints permissions and, optionally, a scope of its own; it
+ * can only ever give what the holder's account role allows, which is checked when it is used, not here.
  */
 @Service
 public class OrgPositionUseCase {
 
   private final OrgGuard guard;
   private final OrgStore store;
+  private final PermissionCatalog catalog;
 
-  public OrgPositionUseCase(OrgGuard guard, OrgStore store) {
+  public OrgPositionUseCase(OrgGuard guard, OrgStore store, PermissionCatalog catalog) {
     this.guard = guard;
     this.store = store;
+    this.catalog = catalog;
   }
 
   @Transactional(readOnly = true)
@@ -88,7 +96,7 @@ public class OrgPositionUseCase {
     checkNameFree(ws, clean, null);
     Level level = store.level(ws, levelId).orElseThrow(() -> new ValidationException("Choose a level."));
     Position position = store.insertPosition(ws, clean, level.id(),
-        scope == null ? level.startingScope() : scope, noGrants(grants), null);
+        scope == null ? level.startingScope() : scope, checkGrants(grants), null);
     guard.changed(ctx, "position_created", clean, null, position);
     return position;
   }
@@ -106,7 +114,7 @@ public class OrgPositionUseCase {
     UUID level = levelId == null ? before.levelId()
         : store.level(ws, levelId).orElseThrow(() -> new ValidationException("Choose a level.")).id();
     Position after = store.updatePosition(ws, id, clean, level, scope == null ? before.scope() : scope,
-        grants == null ? before.grants() : noGrants(grants));
+        grants == null ? before.grants() : checkGrants(grants));
     guard.changed(ctx, "position_changed", clean, before, after);
     return after;
   }
@@ -146,10 +154,45 @@ public class OrgPositionUseCase {
     return s;
   }
 
-  private static JsonNode noGrants(JsonNode grants) {
-    if (grants != null && !grants.isNull() && !(grants.isArray() && grants.isEmpty())) {
-      throw new ValidationException("Positions get their permissions in a later release.");
+  /**
+   * The grants as stored: a list of {permission, scope?} with lower-case scopes. Each permission is
+   * one of the Blueprints permissions, none repeats at one scope, and each comes with the
+   * permissions it depends on, as the catalogue says (a manager of jobs also sees them).
+   */
+  private JsonNode checkGrants(JsonNode grants) {
+    var out = Json.mapper().createArrayNode();
+    if (grants == null || grants.isNull()) return out;
+    if (!grants.isArray()) throw new ValidationException("Grants are a list of permissions.");
+    Set<String> held = new LinkedHashSet<>();
+    Set<String> seen = new HashSet<>();
+    for (JsonNode g : grants) {
+      String permission = g.path("permission").asText("");
+      if (!Permissions.ORG.contains(permission)) {
+        throw new ValidationException("'" + permission + "' is not a permission a position can grant.");
+      }
+      String scope = g.path("scope").isMissingNode() || g.path("scope").isNull() ? null : g.path("scope").asText("");
+      GrantScope parsed = null;
+      if (scope != null) {
+        try {
+          parsed = GrantScope.of(scope);
+        } catch (IllegalArgumentException e) {
+          throw new ValidationException("A scope is one of org, subtree, unit or seat.");
+        }
+      }
+      if (!seen.add(permission + "@" + parsed)) {
+        throw new ValidationException("'" + permission + "' is granted twice at the same scope.");
+      }
+      held.add(permission);
+      var node = out.addObject().put("permission", permission);
+      if (parsed != null) node.put("scope", parsed.db());
     }
-    return Json.mapper().createArrayNode();
+    for (String permission : held) {
+      for (String dependency : catalog.find(permission).map(d -> d.dependencies()).orElse(List.of())) {
+        if (!held.contains(dependency)) {
+          throw new ValidationException("'" + permission + "' needs '" + dependency + "' as well.");
+        }
+      }
+    }
+    return out;
   }
 }

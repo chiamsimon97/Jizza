@@ -23,6 +23,22 @@ final class AcmeApi {
       {"Team Head", 3}, {"Senior Software Engineer", 4}, {"Software Engineer", 5}, {"QA Lead", 3},
       {"QA Engineer", 5}, {"HR Head", 2}, {"System Admin", 3}};
 
+  private static final java.util.List<String> EIGHT = java.util.List.of("org_tree_view", "blueprint_view",
+      "blueprint_design", "blueprint_publish", "job_post", "job_view_scope", "job_manage_scope", "org_insights_view");
+  private static final java.util.List<String> FOUR = java.util.List.of("org_tree_view", "blueprint_view", "job_post",
+      "job_view_scope");
+
+  /** The grants of Appendix A.2 for the positions Acme uses; a grant may be written "permission@scope". */
+  private static final Map<String, java.util.List<String>> GRANTS = Map.ofEntries(
+      Map.entry("CEO", EIGHT), Map.entry("Delivery Manager", EIGHT), Map.entry("PM Head", EIGHT),
+      Map.entry("Engineering Head", EIGHT), Map.entry("BA Lead", EIGHT), Map.entry("UI Lead", EIGHT),
+      Map.entry("Team Head", EIGHT), Map.entry("QA Lead", EIGHT),
+      Map.entry("HR Head", java.util.List.of("org_tree_view", "blueprint_view", "job_post", "org_seats_manage@org")),
+      Map.entry("System Admin", java.util.List.of("org_tree_view", "blueprint_view", "job_post")),
+      Map.entry("Senior Software Engineer", FOUR), Map.entry("Product Manager", FOUR),
+      Map.entry("Business Analyst", FOUR), Map.entry("UI Designer", FOUR),
+      Map.entry("Software Engineer", FOUR), Map.entry("QA Engineer", FOUR));
+
   /** Unit, kind, parent. */
   private static final String[][] UNITS = {
       {"Delivery", "DEPARTMENT", "Acme Soft"}, {"Product management", "DEPARTMENT", "Acme Soft"},
@@ -91,8 +107,13 @@ final class AcmeApi {
       units.put(u[0], created.json().path("id").asText());
     }
     for (Object[] p : POSITIONS) {
+      var grants = new java.util.ArrayList<Map<String, String>>();
+      for (String g : GRANTS.get((String) p[0])) {
+        String[] parts = g.split("@");
+        grants.add(parts.length > 1 ? Map.of("permission", parts[0], "scope", parts[1]) : Map.of("permission", parts[0]));
+      }
       var created = anita.post("/api/organization/positions",
-          Map.of("name", p[0], "levelId", levels.get(String.valueOf(p[1]))));
+          Map.of("name", p[0], "levelId", levels.get(String.valueOf(p[1])), "grants", grants));
       assertThat(created.status()).as(created.body()).isEqualTo(201);
       positions.put((String) p[0], created.json().path("id").asText());
     }
@@ -140,5 +161,28 @@ final class AcmeApi {
       assertThat(seated.ok()).as(seated.body()).isTrue();
     }
     return client;
+  }
+
+  /**
+   * A Super Admin signed in with two-step verification, as the bootstrapper would make one from
+   * configuration: the role is set in the database, which the caller undoes afterwards.
+   */
+  ApiClient superAdmin(org.springframework.jdbc.core.JdbcTemplate jdbc, com.jizza.engine.security.mfa.TotpService totp,
+                       String email) {
+    ApiClient client = signUp(email, Map.of());
+    jdbc.update("update users set platform_role = 'super_admin' where email = ?", email);
+    stepUp(client);
+    var setup = client.post("/api/auth/mfa/setup", null);
+    assertThat(setup.ok()).as(setup.body()).isTrue();
+    var confirmed = client.post("/api/auth/mfa/confirm",
+        Map.of("code", totp.code(setup.json().path("secret").asText(), java.time.Instant.now().getEpochSecond())));
+    assertThat(confirmed.ok()).as(confirmed.body()).isTrue();
+    String recovery = confirmed.json().path("codes").get(0).asText();
+    ApiClient signedIn = new ApiClient(port);
+    signedIn.prime();
+    String token = signedIn.post("/api/auth/login", Map.of("email", email, "password", PASSWORD))
+        .json().path("mfaToken").asText();
+    assertThat(signedIn.post("/api/auth/mfa/verify", Map.of("mfaToken", token, "code", recovery)).ok()).isTrue();
+    return signedIn;
   }
 }

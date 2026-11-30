@@ -165,4 +165,22 @@ class OrgFoundationDbTest extends PostgresIntegrationTest {
     assertThat(count("select count(*) from workspace_invitations where id = ?1 and seat_id is null", invitation))
         .isEqualTo(1);
   }
+
+  @Test
+  void aPositionsGrantsAreAListOfObjectsEachNamingAPermission() {
+    UUID owner = user();
+    UUID ws = organization(owner);
+    UUID l = level(ws, 1);
+    java.util.function.Function<String, UUID> make = grants -> (UUID) em.createNativeQuery(
+        "insert into org_position (workspace_id, name, level_id, scope, grants) "
+            + "values (:w, :n, :l, 'unit', cast(:g as jsonb)) returning id")
+        .setParameter("w", ws).setParameter("n", "P" + UUID.randomUUID()).setParameter("l", l)
+        .setParameter("g", grants).getSingleResult();
+    assertThat(make.apply("[]")).isNotNull();
+    assertThat(make.apply("[{\"permission\": \"job_post\"}, {\"permission\": \"org_tree_view\", \"scope\": \"org\"}]"))
+        .isNotNull();
+    assertThat(refused(() -> make.apply("{}"))).contains("org_position_grants_shape");
+    assertThat(refused(() -> make.apply("[\"job_post\"]"))).contains("org_position_grants_shape");
+    assertThat(refused(() -> make.apply("[{\"scope\": \"org\"}]"))).contains("org_position_grants_shape");
+  }
 }

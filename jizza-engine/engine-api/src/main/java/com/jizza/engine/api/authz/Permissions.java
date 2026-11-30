@@ -48,6 +48,27 @@ public final class Permissions {
   public static final String ORG_TREE_MANAGE = "org_tree_manage";
   public static final String ORG_SEATS_MANAGE = "org_seats_manage";
   public static final String ORG_SETTINGS_MANAGE = "org_settings_manage";
+  public static final String ORG_POSITIONS_MANAGE = "org_positions_manage";
+  public static final String ORG_TEMPLATES_INSTALL = "org_templates_install";
+  public static final String BLUEPRINT_VIEW = "blueprint_view";
+  public static final String BLUEPRINT_DESIGN = "blueprint_design";
+  public static final String BLUEPRINT_PUBLISH = "blueprint_publish";
+  public static final String BLUEPRINT_COMPANY_DESIGN = "blueprint_company_design";
+  public static final String JOB_POST = "job_post";
+  public static final String JOB_VIEW_SCOPE = "job_view_scope";
+  public static final String JOB_MANAGE_SCOPE = "job_manage_scope";
+  public static final String ORG_INSIGHTS_VIEW = "org_insights_view";
+
+  /** The fourteen Blueprints permissions: ceilings the account role sets and positions grant within. */
+  public static final java.util.List<String> ORG = java.util.List.of(
+      ORG_TREE_VIEW, ORG_TREE_MANAGE, ORG_SEATS_MANAGE, ORG_POSITIONS_MANAGE, ORG_SETTINGS_MANAGE,
+      ORG_TEMPLATES_INSTALL, BLUEPRINT_VIEW, BLUEPRINT_DESIGN, BLUEPRINT_PUBLISH,
+      BLUEPRINT_COMPANY_DESIGN, JOB_POST, JOB_VIEW_SCOPE, JOB_MANAGE_SCOPE, ORG_INSIGHTS_VIEW);
+
+  /** What an Admin holds at scope org without a position (spec 2.5): structure, never jobs. */
+  public static final java.util.List<String> ORG_ADMIN_STRUCTURE = java.util.List.of(
+      ORG_TREE_VIEW, ORG_TREE_MANAGE, ORG_SEATS_MANAGE, ORG_POSITIONS_MANAGE, ORG_TEMPLATES_INSTALL,
+      ORG_SETTINGS_MANAGE, BLUEPRINT_COMPANY_DESIGN);
 
   public static final java.util.List<String> ALL = java.util.List.of(
       CONNECTOR_VIEW, CONNECTOR_CREATE, CONNECTOR_MODIFY, CONNECTOR_DELETE, CONNECTOR_USE,
@@ -57,5 +78,7 @@ public final class Permissions {
       GUARDRAILS_VIEW, GUARDRAILS_LOCK,
       LISTING_MANAGE,
       DEVICE_VIEW, DEVICE_PAIR, DEVICE_USE, DEVICE_MANAGE,
-      ORG_TREE_VIEW, ORG_TREE_MANAGE, ORG_SEATS_MANAGE, ORG_SETTINGS_MANAGE);
+      ORG_TREE_VIEW, ORG_TREE_MANAGE, ORG_SEATS_MANAGE, ORG_SETTINGS_MANAGE,
+      ORG_POSITIONS_MANAGE, ORG_TEMPLATES_INSTALL, BLUEPRINT_VIEW, BLUEPRINT_DESIGN, BLUEPRINT_PUBLISH,
+      BLUEPRINT_COMPANY_DESIGN, JOB_POST, JOB_VIEW_SCOPE, JOB_MANAGE_SCOPE, ORG_INSIGHTS_VIEW);
 }

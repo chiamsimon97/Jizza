@@ -175,9 +175,11 @@ class OrgFoundationE2eTest extends E2eSupport {
     assertThat(extra.status()).isEqualTo(201);
     assertThat(extra.json().path("grants")).isEmpty();
     assertThat(a.delete("/api/organization/positions/" + extra.json().path("id").asText()).ok()).isTrue();
-    // Grants arrive with Phase 1.
+    // A grant must name a Blueprints permission and bring the permissions it depends on.
     assertThat(a.post("/api/organization/positions", Map.of("name", "Grants", "levelId", acme.levels.get("5"),
-        "grants", java.util.List.of(Map.of("permission", "org_tree_view")))).status()).isEqualTo(400);
+        "grants", java.util.List.of(Map.of("permission", "connector_view")))).status()).isEqualTo(400);
+    assertThat(a.post("/api/organization/positions", Map.of("name", "Grants", "levelId", acme.levels.get("5"),
+        "grants", java.util.List.of(Map.of("permission", "job_manage_scope")))).status()).isEqualTo(400);
     // Bad settings are a 400 and change nothing.
     assertThat(a.put("/api/organization/settings", Map.of("jobPrefix", "bad prefix")).status()).isEqualTo(400);
     assertThat(a.put("/api/organization/settings", Map.of("calendar",

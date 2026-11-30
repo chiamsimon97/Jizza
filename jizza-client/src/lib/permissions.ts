@@ -30,6 +30,16 @@ export const PERMISSIONS = {
   ORG_TREE_MANAGE: 'org_tree_manage',
   ORG_SEATS_MANAGE: 'org_seats_manage',
   ORG_SETTINGS_MANAGE: 'org_settings_manage',
+  ORG_POSITIONS_MANAGE: 'org_positions_manage',
+  ORG_TEMPLATES_INSTALL: 'org_templates_install',
+  BLUEPRINT_VIEW: 'blueprint_view',
+  BLUEPRINT_DESIGN: 'blueprint_design',
+  BLUEPRINT_PUBLISH: 'blueprint_publish',
+  BLUEPRINT_COMPANY_DESIGN: 'blueprint_company_design',
+  JOB_POST: 'job_post',
+  JOB_VIEW_SCOPE: 'job_view_scope',
+  JOB_MANAGE_SCOPE: 'job_manage_scope',
+  ORG_INSIGHTS_VIEW: 'org_insights_view',
 } as const
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
@@ -63,6 +73,16 @@ export const PERMISSION_MODULE: Record<PermissionName, string> = {
   org_tree_manage: 'org',
   org_seats_manage: 'org',
   org_settings_manage: 'org',
+  org_positions_manage: 'org',
+  org_templates_install: 'org',
+  blueprint_view: 'org',
+  blueprint_design: 'org',
+  blueprint_publish: 'org',
+  blueprint_company_design: 'org',
+  job_post: 'org',
+  job_view_scope: 'org',
+  job_manage_scope: 'org',
+  org_insights_view: 'org',
 }
 
 export const ROLE_LABELS = {

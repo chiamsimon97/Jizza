@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The organization's levels and positions (spec 2.4). Positions carry no grants until Phase 1. */
+/** The organization's levels and positions with their grants (spec 2.4, 2.5). */
 @RestController
 @RequestMapping("/api/organization")
 @ConditionalOnProperty(name = "jizza.org-blueprints.enabled", havingValue = "true")
@@ -45,20 +45,20 @@ public class OrganizationPositionController {
   }
 
   @PostMapping("/levels")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   @ResponseStatus(HttpStatus.CREATED)
   public OrgRecords.Level createLevel(@RequestBody LevelRequest r) {
     return positions.createLevel(CurrentWorkspace.access(), r.rank(), r.name(), r.startingScope());
   }
 
   @PutMapping("/levels/{id}")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   public OrgRecords.Level updateLevel(@PathVariable UUID id, @RequestBody LevelRequest r) {
     return positions.updateLevel(CurrentWorkspace.access(), id, r.rank(), r.name(), r.startingScope());
   }
 
   @DeleteMapping("/levels/{id}")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   public void deleteLevel(@PathVariable UUID id) {
     positions.deleteLevel(CurrentWorkspace.access(), id);
   }
@@ -70,20 +70,20 @@ public class OrganizationPositionController {
   }
 
   @PostMapping("/positions")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   @ResponseStatus(HttpStatus.CREATED)
   public OrgRecords.Position createPosition(@RequestBody PositionRequest r) {
     return positions.createPosition(CurrentWorkspace.access(), r.name(), r.levelId(), r.scope(), r.grants());
   }
 
   @PutMapping("/positions/{id}")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   public OrgRecords.Position updatePosition(@PathVariable UUID id, @RequestBody PositionRequest r) {
     return positions.updatePosition(CurrentWorkspace.access(), id, r.name(), r.levelId(), r.scope(), r.grants());
   }
 
   @DeleteMapping("/positions/{id}")
-  @RequiresPermission(Permissions.ORG_TREE_MANAGE)
+  @RequiresPermission(Permissions.ORG_POSITIONS_MANAGE)
   public void deletePosition(@PathVariable UUID id) {
     positions.deletePosition(CurrentWorkspace.access(), id);
   }

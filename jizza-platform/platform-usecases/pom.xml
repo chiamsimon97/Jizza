@@ -14,5 +14,7 @@
     <dependency><groupId>com.jizza</groupId><artifactId>engine-api</artifactId></dependency>
     <dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency>
     <dependency><groupId>org.springframework</groupId><artifactId>spring-tx</artifactId></dependency>
+    <!-- Tests only: Fixture D reads the real permissions.json for each role's ceiling. -->
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-security</artifactId><scope>test</scope></dependency>
   </dependencies>
 </project>
