@@ -247,6 +247,151 @@
     "dependencies": ["device_view"],
     "permittedAccountTypes": ["personal", "organization"],
     "permittedRoles": ["owner", "admin"]
-  }
+  },
   // ========== DEVICE PERMISSIONS END ==========
+
+  // ========== ORGANIZATION BLUEPRINTS PERMISSIONS BEGIN ==========
+  // Ceilings, not grants: a position can give a subset of these and never more than the account
+  // role allows. Organization accounts only until the Family pack arrives (Phase 4).
+  {
+    "name": "org_tree_view",
+    "label": "See the org chart",
+    "description": "See the organization's units, seats and the people in them.",
+    "category": "read",
+    "module": "org",
+    "dependencies": [],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "org_tree_manage",
+    "label": "Change the org chart",
+    "description": "Add, move, rename and archive units, set head seats, and edit levels and positions.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_seats_manage",
+    "label": "Manage seats",
+    "description": "Create seats, seat people, invite someone for a seat and hand seats over.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_settings_manage",
+    "label": "Manage Blueprints settings",
+    "description": "Turn Blueprints on for the account; set its calendar, notice points, agent switches and job prefix.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_positions_manage",
+    "label": "Manage positions and access",
+    "description": "Edit positions, levels and their grants, and check what a person can do.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "org_templates_install",
+    "label": "Install template packs",
+    "description": "Install a template pack into the organization.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "blueprint_view",
+    "label": "See blueprints",
+    "description": "See the blueprints in the scope of your position.",
+    "category": "read",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "blueprint_design",
+    "label": "Design blueprints",
+    "description": "Draft blueprints owned by a unit in the scope of your position.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["blueprint_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "blueprint_publish",
+    "label": "Publish blueprints",
+    "description": "Publish a blueprint owned by a unit in the scope of your position.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["blueprint_design"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "blueprint_company_design",
+    "label": "Design company blueprints",
+    "description": "Draft and publish blueprints that belong to the whole organization.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["blueprint_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin"]
+  },
+  {
+    "name": "job_post",
+    "label": "Post jobs",
+    "description": "Post a job on a blueprint that allows you to start it.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["blueprint_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "job_view_scope",
+    "label": "See jobs in scope",
+    "description": "See jobs that have a stage in the units your position covers.",
+    "category": "read",
+    "module": "org",
+    "dependencies": ["org_tree_view"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "job_manage_scope",
+    "label": "Manage jobs in scope",
+    "description": "Reassign, cancel and change due dates of jobs in the units your position covers.",
+    "category": "read_and_write",
+    "module": "org",
+    "dependencies": ["job_view_scope"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  },
+  {
+    "name": "org_insights_view",
+    "label": "See where work waits",
+    "description": "See time in stage for the units your position covers.",
+    "category": "read",
+    "module": "org",
+    "dependencies": ["job_view_scope"],
+    "permittedAccountTypes": ["organization"],
+    "permittedRoles": ["owner", "admin", "developer", "user"]
+  }
+  // ========== ORGANIZATION BLUEPRINTS PERMISSIONS END ==========
 ]

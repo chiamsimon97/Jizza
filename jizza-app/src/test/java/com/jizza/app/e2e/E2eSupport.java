@@ -85,6 +85,7 @@ public abstract class E2eSupport {
     // @DynamicPropertySource (this method runs after a subclass's, so it cannot be overridden).
     registry.add("jizza.finance.enabled", () -> "${e2e.finance-enabled:true}");
     registry.add("jizza.health.enabled", () -> "${e2e.health-enabled:true}");
+    registry.add("jizza.org-blueprints.enabled", () -> "${e2e.org-blueprints-enabled:true}");
     registry.add("jizza.security.session.cookie-secure", () -> "false");
     // Every suite registers its own throwaway users and signs in with a password alone. The auth
     // suite switches two-step enforcement on where that is what it is testing.

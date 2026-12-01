@@ -1,10 +1,11 @@
 import {
   MessageSquare, Bell, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Compass, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill,
+  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
+import { MEMBERS_PATH, orgHubs, PEOPLE_HUB, WORK_HUB } from '@/organization/nav'
 import type { AuthorizationSnapshot } from '@/types'
 
 /** One page inside a menu entry, shown as a tab at the top of the page. */
@@ -13,6 +14,12 @@ export interface NavTab {
   label: string
   icon: LucideIcon
   permission?: string
+  /**
+   * `permission` is an organization permission (Blueprints). It is checked against what the person is
+   * given in the organization (`access/me`), never the session's list, which holds ceilings. With no
+   * `permission` the tab shows once `access/me` has answered.
+   */
+  org?: boolean
   /** Shown only to the platform's Super Admin. */
   superAdmin?: boolean
   /** Other paths that belong to this tab, such as an item's own page. */
@@ -58,6 +65,8 @@ export const HUBS = {
     { to: '/organization/listing', label: 'Public listing', icon: Globe, permission: PERMISSIONS.LISTING_MANAGE },
     { to: '/organization/agent-templates', label: 'Agent templates', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
   ]),
+  work: WORK_HUB,
+  people: PEOPLE_HUB,
   platform: hub('platform', 'Platform', Crown, [
     { to: '/admin/listings', label: 'Listing reviews', icon: ClipboardCheck, superAdmin: true },
     { to: '/admin/accounts', label: 'Registered accounts', icon: UserCog, superAdmin: true },
@@ -136,6 +145,14 @@ const organizationSettings: SettingsGroup[] = [
   },
 ]
 
+/**
+ * Shown while the server has Blueprints, so an Owner or Admin can turn it on from here. Not an `org` tab:
+ * before it is on there is no access/me to ask, and the account role's ceiling is the whole rule.
+ */
+const blueprintsSettings: NavTab = {
+  to: '/settings/blueprints', label: 'Blueprints', icon: Network, permission: PERMISSIONS.ORG_SETTINGS_MANAGE,
+}
+
 const familySettings: SettingsGroup[] = [
   {
     title: 'Account',
@@ -151,8 +168,13 @@ function forType<T>(snapshot: AuthorizationSnapshot | undefined, personal: T, or
   return type === 'ORGANIZATION' ? organization : type === 'FAMILY' ? family : personal
 }
 
-/** Whether the snapshot lets the user open this tab. */
-export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined): boolean {
+/**
+ * Whether the snapshot lets the user open this tab. A tab with `org` set asks `orgPermissions` (from
+ * `access/me`) instead, and stays hidden until those are known.
+ */
+export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined, orgPermissions?: readonly string[]): boolean {
+  // An org tab with no permission is open to anyone `access/me` has answered for.
+  if (tab.org) return tab.permission ? !!orgPermissions?.includes(tab.permission) : !!orgPermissions
   if (!snapshot) return !tab.permission && !tab.superAdmin
   if (tab.permission && !snapshot.permissions.includes(tab.permission)) return false
   if (tab.superAdmin && snapshot.platformRole !== 'SUPER_ADMIN') return false
@@ -160,8 +182,8 @@ export function canOpen(tab: NavTab, snapshot: AuthorizationSnapshot | undefined
 }
 
 /** The hub with only the tabs this user can open, or null when there are none. */
-export function visibleHub(h: NavHub, snapshot: AuthorizationSnapshot | undefined): NavHub | null {
-  const tabs = h.tabs.filter(t => canOpen(t, snapshot))
+export function visibleHub(h: NavHub, snapshot: AuthorizationSnapshot | undefined, orgPermissions?: readonly string[]): NavHub | null {
+  const tabs = h.tabs.filter(t => canOpen(t, snapshot, orgPermissions))
   return tabs.length ? { ...h, tabs } : null
 }
 
@@ -170,19 +192,45 @@ export function pathMatches(tab: NavTab, pathname: string): boolean {
   return [tab.to, ...(tab.also ?? [])].some(p => pathname === p || pathname.startsWith(`${p}/`))
 }
 
-/** The left menu for the active account, with what the role can't open left out. */
-export function menuFor(snapshot: AuthorizationSnapshot | undefined, opts: { myMedicines?: boolean } = {}): { main: NavHub[]; platform: NavHub | null } {
+/**
+ * An Organization account's menu once Blueprints is on: Work, People and Blueprints join it, and
+ * Members moves under People so the Organization entry keeps the public listing and agent templates.
+ */
+function withBlueprints(menu: NavHub[]): NavHub[] {
+  const out: NavHub[] = []
+  for (const h of menu) {
+    if (h.id === 'organization') {
+      out.push(...orgHubs())
+      out.push({ ...h, tabs: h.tabs.filter(t => t.to !== MEMBERS_PATH) })
+    } else out.push(h)
+  }
+  return out
+}
+
+/**
+ * The left menu for the active account, with what the role can't open left out. `blueprints` is true
+ * only while Blueprints is on for this Organization account; off, the menu is exactly what it was.
+ * `orgPermissions` is what `access/me` lists; the Blueprints tabs follow it, not the snapshot.
+ */
+export function menuFor(
+  snapshot: AuthorizationSnapshot | undefined,
+  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[] } = {},
+): { main: NavHub[]; platform: NavHub | null } {
   const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...personalMenu] : personalMenu
-  const base = forType(snapshot, personal, organizationMenu, familyMenu)
+  const picked = forType(snapshot, personal, organizationMenu, familyMenu)
+  const base = opts.blueprints && snapshot?.activeWorkspace.type === 'ORGANIZATION' ? withBlueprints(picked) : picked
   return {
-    main: base.map(h => visibleHub(h, snapshot)).filter((h): h is NavHub => h !== null),
+    main: base.map(h => visibleHub(h, snapshot, opts.orgPermissions)).filter((h): h is NavHub => h !== null),
     platform: visibleHub(HUBS.platform, snapshot),
   }
 }
 
-/** The Settings page's list for the active account. */
-export function settingsFor(snapshot: AuthorizationSnapshot | undefined): SettingsGroup[] {
-  const base = forType(snapshot, personalSettings, organizationSettings, familySettings)
+/** The Settings page's list for the active account. `blueprints` adds the Blueprints page when the server has it. */
+export function settingsFor(snapshot: AuthorizationSnapshot | undefined, opts: { blueprints?: boolean } = {}): SettingsGroup[] {
+  const picked = forType(snapshot, personalSettings, organizationSettings, familySettings)
+  const base = opts.blueprints && snapshot?.activeWorkspace.type === 'ORGANIZATION'
+    ? picked.map(g => g.title === 'Organization' ? { ...g, items: [...g.items, blueprintsSettings] } : g)
+    : picked
   return base
     .map(g => ({ ...g, items: g.items.filter(i => canOpen(i, snapshot)) }))
     .filter(g => g.items.length > 0)

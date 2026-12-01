@@ -18,8 +18,11 @@ public class FileEntity {
   @GeneratedValue(strategy = GenerationType.UUID)
   private UUID id;
 
-  @Column(nullable = false)
+  /** Null once the uploader deleted their account, for a file that belongs to an organization. */
   private UUID userId;
+
+  /** The organization a job file belongs to; null for a person's own file. */
+  private UUID workspaceId;
 
   @Column(nullable = false, columnDefinition = "text")
   private String storageRef;
@@ -44,6 +47,9 @@ public class FileEntity {
 
   public UUID getId() { return id; }
   public void setId(UUID id) { this.id = id; }
+
+  public UUID getWorkspaceId() { return workspaceId; }
+  public void setWorkspaceId(UUID workspaceId) { this.workspaceId = workspaceId; }
 
   public UUID getUserId() { return userId; }
   public void setUserId(UUID userId) { this.userId = userId; }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>com.jizza</groupId><artifactId>jizza-engine</artifactId><version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath></parent>
+  <artifactId>engine-blueprint</artifactId>
+  <name>Jizza :: blueprint (organization routes, runtime and checks)</name>
+  <description>
+    The deterministic side of Organization Blueprints: the validator and contract checker, and the job
+    runtime. It is owned by an organization, not a user, and never calls a model: routing, assignment
+    and clocks are pure, tested functions. It depends on engine-api and the expression sandbox only,
+    and never on the platform.
+  </description>
+  <dependencies>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-api</artifactId></dependency>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-sandbox</artifactId></dependency>
+    <dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency>
+  </dependencies>
+</project>

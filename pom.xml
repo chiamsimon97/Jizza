@@ -101,6 +101,12 @@
         <groupId>com.jizza</groupId><artifactId>engine-scheduler</artifactId><version>${project.version}</version>
       </dependency>
       <dependency>
+        <groupId>com.jizza</groupId><artifactId>engine-sandbox</artifactId><version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.jizza</groupId><artifactId>engine-blueprint</artifactId><version>${project.version}</version>
+      </dependency>
+      <dependency>
         <groupId>com.jizza</groupId><artifactId>engine-workflow</artifactId><version>${project.version}</version>
       </dependency>
       <dependency>

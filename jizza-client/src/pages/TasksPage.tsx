@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Bot, GitBranch, GraduationCap, ListTodo, Plus, Sparkles } from 'lucide-react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Bot, Building2, GitBranch, GraduationCap, ListTodo, Plus, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TaskForm } from '@/components/forms/TaskForm'
 import { useFormStore } from '@/jizza/formStore'
@@ -15,6 +15,9 @@ import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
 import { EmptyState, LoadError } from '@/components/ui/EmptyState'
 import { TASK_STATUS, describeSchedule, linkOf, type TaskLink } from '@/components/workflow/taskModel'
+import { MyWork } from '@/organization/screens/MyWork'
+import { badgeText } from '@/organization/model/work'
+import { useMyWork } from '@/organization/useMyWork'
 import type { TaskDto } from '@/types'
 
 const LINK_STYLE: Record<TaskLink['kind'], { icon: typeof Bot; tone: string; badge?: string }> = {
@@ -24,11 +27,60 @@ const LINK_STYLE: Record<TaskLink['kind'], { icon: typeof Bot; tone: string; bad
   agent: { icon: Bot, tone: 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-300' },
 }
 
+type TasksTab = 'my-work' | 'agent'
+
 /**
- * Tasks: work an agent does on a schedule. A repeating one can be learned as a procedure, and each
- * card says which: the agent decides each time, it is learning, or it follows an approved procedure.
+ * Tasks is a hub. "My work" (the open stages of Organization Blueprints, across the person's shared accounts) is
+ * a tab that appears only when the person belongs to an account with Blueprints on, and opens first while stages
+ * are waiting; "Agent tasks" is everything Tasks was before. Each tab has its own address.
  */
 export function TasksPage() {
+  const { tab } = useParams()
+  const [params] = useSearchParams()
+  const work = useMyWork()
+  const hasWork = work.enabled
+  // A link from the Procedures page names a task and belongs on the agent tab.
+  const active: TasksTab = tab === 'agent' || params.has('focus') ? 'agent'
+    : tab === 'my-work' ? (hasWork || work.statusLoading ? 'my-work' : 'agent')
+      : hasWork && work.open > 0 ? 'my-work' : 'agent'
+  const tabClass = (on: boolean) => `-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+    on ? 'border-brand-500 text-brand-700 dark:text-brand-300'
+      : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-100'}`
+  return (
+    <div className={hasWork ? '[&>.page]:pt-4' : undefined}>
+      {hasWork && (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
+          <nav aria-label="Tasks" className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
+            <Link to="/tasks/my-work" aria-current={active === 'my-work' ? 'page' : undefined} className={tabClass(active === 'my-work')}>
+              <Building2 className="h-4 w-4" />My work
+              {work.open > 0 && (
+                <span aria-label={`${work.open} open stages`} className="grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white">{badgeText(work.open)}</span>
+              )}
+            </Link>
+            <Link to="/tasks/agent" aria-current={active === 'agent' ? 'page' : undefined} className={tabClass(active === 'agent')}>
+              <ListTodo className="h-4 w-4" />Agent tasks
+            </Link>
+          </nav>
+        </div>
+      )}
+      {active === 'my-work'
+        ? (
+          <div className="page">
+            <PageHeader icon={Building2} title="My work"
+              description={work.open > 0 ? `${work.open} open stage${work.open === 1 ? '' : 's'} waiting for you.` : 'Stages from the shared accounts you belong to.'} />
+            <MyWork />
+          </div>
+        )
+        : <AgentTasks />}
+    </div>
+  )
+}
+
+/**
+ * Agent tasks: work an agent does on a schedule. A repeating one can be learned as a procedure, and each
+ * card says which: the agent decides each time, it is learning, or it follows an approved procedure.
+ */
+function AgentTasks() {
   const openForm = useFormStore(s => s.open)
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['tasks'], queryFn: () => tasksApi.list() })

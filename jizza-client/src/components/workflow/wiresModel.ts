@@ -7,7 +7,7 @@
 import { isLockedEdge } from './groupModel'
 import {
   addAfter, exitsOf, insertOnEdge, mainExitsOf, reaches, removeNode, setNext, updateNode,
-  type CanvasEdge, type CanvasGraph, type ExitKey, type PaletteEntry, type NodeType,
+  type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type PaletteEntry, type NodeType,
 } from './canvasModel'
 
 export const CARD_W = 248
@@ -18,6 +18,18 @@ const PAD = 56
 
 export interface Box { x: number; y: number }
 export type Point = [number, number]
+
+/**
+ * The least a graph must offer to be laid out and wired here: steps with a config to keep where they
+ * were put, and wires named by the exit they leave. The workflow builder's graph is one; the
+ * blueprint designer's is another, with its own start step and its own exits.
+ */
+export interface BoardNode { id: string; config: Record<string, unknown> }
+export interface BoardGraph<N extends BoardNode = BoardNode> { nodes: N[]; edges: CanvasEdge[] }
+/** What differs between boards: which step is the start, and the exits each step has, in order. */
+export interface BoardRules<N extends BoardNode> { isStart(n: N): boolean; exits(n: N): ExitKey[] }
+
+const workflowRules: BoardRules<CanvasNode> = { isStart: n => n.type === 'TRIGGER', exits: exitsOf }
 
 export interface WiresLayout {
   at: Map<string, Box>
@@ -36,11 +48,12 @@ export function placedAt(config: Record<string, unknown>): Box | null {
 }
 
 /** Puts a step where it was dragged, on the 8px grid and clear of the board's top-left edge. */
-export function placeStep(graph: CanvasGraph, id: string, at: Box): CanvasGraph {
+export function placeStep<G extends BoardGraph>(graph: G, id: string, at: Box): G {
   const node = graph.nodes.find(n => n.id === id)
   if (!node) return graph
   const snap = (v: number) => Math.max(8, Math.round(v / 8) * 8)
-  return updateNode(graph, id, { config: { ...node.config, wiresAt: { x: snap(at.x), y: snap(at.y) } } })
+  const config = { ...node.config, wiresAt: { x: snap(at.x), y: snap(at.y) } }
+  return { ...graph, nodes: graph.nodes.map(n => (n.id === id ? { ...n, config } : n)) }
 }
 
 /**
@@ -49,7 +62,9 @@ export function placeStep(graph: CanvasGraph, id: string, at: Box): CanvasGraph 
  * is drawn now. A step the edit added goes where the automatic layout would put it, or, if that
  * spot is taken, the nearest free spot beside or below it.
  */
-export function keepPlaces(before: CanvasGraph, after: CanvasGraph, at: Map<string, Box>): CanvasGraph {
+export function keepPlaces<N extends BoardNode, G extends BoardGraph<N>>(
+  before: G, after: G, at: Map<string, Box>, rules: BoardRules<N> = workflowRules as unknown as BoardRules<N>,
+): G {
   const had = new Set(before.nodes.map(n => n.id))
   const pinned = new Map<string, Box>()
   let nodes = after.nodes.map(n => {
@@ -60,7 +75,7 @@ export function keepPlaces(before: CanvasGraph, after: CanvasGraph, at: Map<stri
   })
   const added = nodes.filter(n => !had.has(n.id) && !pinned.has(n.id))
   if (added.length) {
-    const auto = wiresLayout({ ...after, nodes }).at
+    const auto = wiresLayout({ ...after, nodes }, rules).at
     const taken = (b: Box) => [...pinned.values()].some(o => Math.abs(o.x - b.x) < CARD_W + 16 && Math.abs(o.y - b.y) < CARD_H + 24)
     for (const n of added) {
       const base = auto.get(n.id)
@@ -80,10 +95,10 @@ export function keepPlaces(before: CanvasGraph, after: CanvasGraph, at: Map<stri
 }
 
 /** Whether any step was moved by hand, so lining everything up again would change something. */
-export const isArranged = (graph: CanvasGraph) => graph.nodes.some(n => placedAt(n.config) !== null)
+export const isArranged = (graph: BoardGraph) => graph.nodes.some(n => placedAt(n.config) !== null)
 
 /** Forgets every hand-placed position: each step goes back to its place in the automatic layout. */
-export function autoAlign(graph: CanvasGraph): CanvasGraph {
+export function autoAlign<G extends BoardGraph>(graph: G): G {
   if (!isArranged(graph)) return graph
   return {
     ...graph,
@@ -115,12 +130,14 @@ export function keepWiresSettings(saved: CanvasGraph, current: CanvasGraph, id: 
  * to are laid out the same way to the right of the main flow. A step moved by hand stays where it
  * was put.
  */
-export function wiresLayout(graph: CanvasGraph): WiresLayout {
+export function wiresLayout<N extends BoardNode>(
+  graph: BoardGraph<N>, rules: BoardRules<N> = workflowRules as unknown as BoardRules<N>,
+): WiresLayout {
   const ids = graph.nodes.map(n => n.id)
   const byId = new Map(graph.nodes.map(n => [n.id, n]))
   const edges = graph.edges.filter(e => byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
   const hasIn = new Set(edges.map(e => e.to))
-  const start = graph.nodes.find(n => n.type === 'TRIGGER')
+  const start = graph.nodes.find(rules.isStart)
   const roots = [...(start ? [start.id] : []), ...ids.filter(id => id !== start?.id && !hasIn.has(id))]
 
   const depth = new Map<string, number>(roots.map(r => [r, 0]))
@@ -136,7 +153,7 @@ export function wiresLayout(graph: CanvasGraph): WiresLayout {
   for (const id of ids) if (!depth.has(id)) { depth.set(id, 0); roots.push(id) }
 
   // A spanning tree: each step hangs off one step a row above it, in that step's exit order.
-  const rank = (e: CanvasEdge) => Math.max(0, exitsOf(byId.get(e.from)!).indexOf(e.branch))
+  const rank = (e: CanvasEdge) => Math.max(0, rules.exits(byId.get(e.from)!).indexOf(e.branch))
   const children = new Map<string, string[]>()
   const placed = new Set(roots)
   for (const e of [...edges].sort((a, b) => rank(a) - rank(b))) {
@@ -311,9 +328,10 @@ export function rewireTargets(graph: CanvasGraph, from: string, branch: ExitKey,
  * Re-wires an exit to another step: the wire it had (or the wire {@code old} being moved off
  * another exit) is replaced. With no step, the wire is taken off.
  */
-export function rewire(graph: CanvasGraph, from: string, branch: ExitKey, to: string | null, old?: CanvasEdge | null): CanvasGraph {
-  const without = old ? { ...graph, edges: graph.edges.filter(e => !(e.from === old.from && e.branch === old.branch)) } : graph
-  return setNext(without, from, branch, to)
+export function rewire<G extends BoardGraph>(graph: G, from: string, branch: ExitKey, to: string | null, old?: CanvasEdge | null): G {
+  const without = old ? graph.edges.filter(e => !(e.from === old.from && e.branch === old.branch)) : graph.edges
+  const edges = without.filter(e => !(e.from === from && e.branch === branch))
+  return { ...graph, edges: to ? [...edges, { from, to, branch }] : edges }
 }
 
 /** A wire's label, kept in the settings of the step it leaves, by exit. */

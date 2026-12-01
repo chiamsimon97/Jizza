@@ -23,8 +23,11 @@ import com.jizza.engine.persistence.repository.ScheduledTaskRepository;
 import com.jizza.engine.persistence.repository.UserRepository;
 import com.jizza.engine.persistence.repository.WorkflowRepository;
 import com.jizza.engine.infra.config.PlatformProperties;
+import com.jizza.engine.api.error.JizzaException;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -67,6 +70,7 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
   private final com.jizza.engine.api.finance.FinanceRecords financeRecords;
   private final com.jizza.engine.api.vita.VitaRecords vitaRecords;
   private final com.jizza.engine.api.vita.VitaStore vita;
+  private final com.jizza.engine.api.organization.OrgStore org;
 
   public DefaultDataLifecycleService(UserRepository users, AgentRepository agents,
                               KnowledgeEntryRepository knowledge,
@@ -82,7 +86,9 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
                               com.jizza.engine.api.finance.FinanceStore finance,
                               com.jizza.engine.api.finance.FinanceRecords financeRecords,
                               com.jizza.engine.api.vita.VitaRecords vitaRecords,
-                              com.jizza.engine.api.vita.VitaStore vita) {
+                              com.jizza.engine.api.vita.VitaStore vita,
+                              com.jizza.engine.api.organization.OrgStore org) {
+    this.org = org;
     this.financeRecords = financeRecords;
     this.vitaRecords = vitaRecords;
     this.vita = vita;
@@ -349,9 +355,19 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
   @Override
   @Transactional
   public void hardDelete(UUID userId) {
+    // The account row cascades from its creator, so deleting an owner would delete everyone's shared
+    // account with them. Ownership transfer does not exist yet; until it does this is refused.
+    List<String> shared = org.sharedAccountsWithOthers(userId);
+    if (!shared.isEmpty()) {
+      throw new JizzaException(HttpStatus.CONFLICT, "owns-shared-account", "You own a shared account",
+          "You own " + String.join(", ", shared) + ", which has other members, so everything can't be "
+              + "forgotten yet. Remove the other members first; handing an account to someone else is not offered yet.");
+    }
     audit.record(userId, ActorType.USER, userId, "data.hard_delete_requested", null, null);
 
     for (FileEntity file : files.findByUserId(userId)) {
+      // A file attached to a job belongs to the organization and stays when its uploader goes.
+      if (file.getWorkspaceId() != null) continue;
       try {
         storage.delete(file.getStorageRef());
       } catch (RuntimeException e) {
