@@ -11,6 +11,8 @@ import { ActivitySection } from '@/organization/components/job/Activity'
 import { ManageSection, ResendSection } from '@/organization/components/job/Manage'
 import { BriefSection, ChildProgress, ConfidentialNote, RouteSection, WhatComesBack } from '@/organization/components/job/JobSections'
 import { Callout, ClockChip, ConfidentialChip, LevelChip, PriorityChip, StatusChip } from '@/organization/components/job/parts'
+import { AdhocToBlueprint } from '@/organization/components/job/AdhocToBlueprint'
+import { ReportSection } from '@/organization/components/job/ReportSection'
 import { StageActions } from '@/organization/components/job/StageActions'
 import { NoPermission } from '@/organization/components/StatePanels'
 import type { JobView } from '@/organization/jobTypes'
@@ -153,7 +155,9 @@ function JobBody({ view }: { view: JobView }) {
           Linked job you can see: <Link to={`/work/jobs/${view.parent.id}`} className="font-mono text-brand-600 hover:underline dark:text-brand-400">{view.parent.number}</Link> · {view.parent.title}
         </Callout>
       )}
-      {sections.whatComesBack && <WhatComesBack view={view} />}
+      {sections.whatComesBack && (view.report ? <ReportSection view={view} /> : <WhatComesBack view={view} />)}
+      {view.status === 'done' && view.blueprint.kind === 'adhoc' && view.level === 'full'
+        && access.can(PERMISSIONS.BLUEPRINT_DESIGN) && <AdhocToBlueprint view={view} units={units} />}
       <ManageSection view={view} m={m} isPoster={isPoster} canManage={canManage} seats={org.seats} members={tree.data?.members ?? []} />
       {sections.activity
         ? <ActivitySection view={view} m={m} />

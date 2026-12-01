@@ -135,4 +135,16 @@ class WorkingClockTest {
         "normal", ist("2026-12-07T09:30"), null, office(), POINTS).orElseThrow();
     assertThat(own.reminderAt()).isEqualTo(ist("2026-12-07T15:54")).isNotEqualTo(s.reminderAt());
   }
+
+  /** Bug or incident (Appendix A.3): "urgent: 1 hour all hours; default 4 hours" on one clock. */
+  @Test
+  void onePriorityMayCountAllHoursWhileTheOthersCountWorkingTime() throws Exception {
+    var triage = clock("{\"kind\":\"working\",\"hours\":4,\"byPriority\":{\"urgent\":{\"hours\":1,\"allHours\":true}}}");
+    var urgent = WorkingClock.schedule(triage, "urgent", ist("2026-12-05T11:00"), null, office(), POINTS).orElseThrow();
+    assertThat(urgent.due()).as("Saturday 11:00 plus one clock hour").isEqualTo(ist("2026-12-05T12:00"));
+    var normal = WorkingClock.schedule(triage, "normal", ist("2026-12-05T11:00"), null, office(), POINTS).orElseThrow();
+    assertThat(normal.due()).as("four working hours from Monday 09:30").isEqualTo(ist("2026-12-07T13:30"));
+    assertThat(triage.kindFor("urgent")).isEqualTo(WorkingClock.Kind.ALL_HOURS);
+    assertThat(triage.kindFor("high")).isEqualTo(WorkingClock.Kind.WORKING);
+  }
 }

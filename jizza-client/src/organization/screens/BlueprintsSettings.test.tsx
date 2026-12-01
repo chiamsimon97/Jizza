@@ -31,7 +31,7 @@ describe('BlueprintsSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn Blueprints on' }))
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Blueprints is on')).toBeInTheDocument()
-    expect(await screen.findByText('JOB')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('JOB')).toBeInTheDocument()
   })
 
   it('shows the reason when turning it on fails', async () => {

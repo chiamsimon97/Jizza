@@ -327,3 +327,32 @@ describe('Job page, states', () => {
     expect(screen.getByText(/Ask an Admin of Acme\./)).toBeInTheDocument()
   })
 })
+
+describe('Job page, ad-hoc work', () => {
+  it('passes an ad-hoc stage on to a unit with a note', async () => {
+    const stage = withActions(myStage({ status: 'waiting' }), 'pass_on')
+    open(withMyStage({ blueprint: { id: 'bp-adhoc', name: 'Ad-hoc', version: 1, kind: 'adhoc' } }, stage))
+    const post = vi.spyOn(api, 'post').mockResolvedValue(withMyStage())
+    fireEvent.click(await screen.findByRole('button', { name: 'Pass it on' }))
+    const unit = await screen.findByLabelText('Pass it on to')
+    const first = (unit as HTMLSelectElement).options[1]
+    fireEvent.change(unit, { target: { value: first.value } })
+    fireEvent.change(screen.getByLabelText(/Note for them/), { target: { value: 'Needs a developer' } })
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your stage: BA' })).getAllByRole('button', { name: 'Pass it on' })[1])
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/pass-on`, { unitId: first.value, note: 'Needs a developer' }))
+  })
+
+  it('offers a draft blueprint from a finished ad-hoc job to someone who may design', async () => {
+    const view = jobView({ status: 'done', blueprint: { id: 'bp-adhoc', name: 'Ad-hoc', version: 1, kind: 'adhoc' } })
+    open(view, ['org_tree_view', 'blueprint_design'])
+    const make = vi.spyOn(organizationApi, 'jobToBlueprint').mockResolvedValue({ summary: { id: 'bp-new' } } as never)
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a draft blueprint' }))
+    await waitFor(() => expect(make).toHaveBeenCalledWith('job-1', { name: expect.stringContaining('JOB-1042') }))
+  })
+
+  it('does not offer it without the design permission, or for another blueprint', async () => {
+    open(jobView({ status: 'done', blueprint: { id: 'bp-adhoc', name: 'Ad-hoc', version: 1, kind: 'adhoc' } }))
+    await screen.findByText('UPI autopay in checkout')
+    expect(screen.queryByRole('button', { name: 'Make a draft blueprint' })).toBeNull()
+  })
+})

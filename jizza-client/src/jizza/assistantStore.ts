@@ -4,7 +4,7 @@ import { chatApi } from '@/api/chat'
 import { conversationsApi } from '@/api/conversations'
 import { ApiError } from '@/lib/api'
 import { useThemeStore, THEMES, type Theme } from '@/store/themeStore'
-import type { AnsweredBy, TeamMember, AgentProposal, ChatSocketEvent, Contribution, JizzaForm, JobDto, JobEvent, JobStatus, MessageDto, ReplyFeedback, ReplyVersion, StartRunCard, WebSource, ThreadCard, UiAction, UserSteps, WorkflowPlan, KaiForm } from '@/types'
+import type { AnsweredBy, TeamMember, AgentProposal, ChatSocketEvent, Contribution, JizzaForm, JobDto, JobEvent, JobStatus, MessageDto, ReplyFeedback, ReplyVersion, StartRunCard, WebSource, ThreadCard, UiAction, UserSteps, WorkflowPlan, KaiForm, OrgPostDraft } from '@/types'
 import type { VitaForm } from '@/types/vita'
 import { FORM_PAGE, PAGES, canOpenPage } from './pages'
 import { getCachedSnapshot } from '@/auth/useAuthorization'
@@ -51,6 +51,8 @@ export interface AssistantMessage {
   /** Portfolio forms Kai filled in, to check and save in the chat. */
   kaiForms?: KaiForm[]
   vitaForms?: VitaForm[]
+  /** Job cards for an organization's blueprint, to check and post in the chat. */
+  orgPosts?: OrgPostDraft[]
   /** Runs this reply started or is about, followed live under it with their cards. */
   runs?: { runId: string; name: string }[]
   /** Specialists who worked on this reply, shown by their logos. */
@@ -228,6 +230,7 @@ function describe(action: UiAction): string {
     case 'show_steps': return action.payload.title
     case 'finance_form': return 'Kai put a form in the chat'
     case 'vita_form': return 'Vita put a form in the chat'
+    case 'org_job_draft': return `Drafted a job for ${action.payload.organization}`
   }
 }
 
@@ -243,6 +246,8 @@ interface Executed {
   startRun?: StartRunCard
   kaiForms?: KaiForm[]
   vitaForms?: VitaForm[]
+  /** Job cards for an organization's blueprint, to check and post in the chat. */
+  orgPosts?: OrgPostDraft[]
   runs?: { runId: string; name: string }[]
 }
 
@@ -256,6 +261,7 @@ export function execute(actions: UiAction[], run = true): Executed {
   const userSteps: UserSteps[] = []
   const kaiForms: KaiForm[] = []
   const vitaForms: VitaForm[] = []
+  const orgPosts: OrgPostDraft[] = []
   let startRun: StartRunCard | undefined
   const runs: { runId: string; name: string }[] = []
   for (const action of actions) {
@@ -327,6 +333,10 @@ export function execute(actions: UiAction[], run = true): Executed {
         if (!action.payload?.id || !action.payload.form || !action.payload.personId) continue
         vitaForms.push(action.payload)
         continue
+      case 'org_job_draft':
+        if (!action.payload?.id || !action.payload.blueprintId || !action.payload.organizationId) continue
+        orgPosts.push(action.payload)
+        continue
       case 'start_run':
         if (!action.payload?.planId || !action.payload.workflowId || !Array.isArray(action.payload.fields)) continue
         startRun = action.payload
@@ -345,6 +355,7 @@ export function execute(actions: UiAction[], run = true): Executed {
   return {
     steps, question, plan, proposal, thread, handback, ...(userSteps.length ? { userSteps } : {}),
     ...(startRun ? { startRun } : {}), ...(runs.length ? { runs } : {}), ...(kaiForms.length ? { kaiForms } : {}), ...(vitaForms.length ? { vitaForms } : {}),
+    ...(orgPosts.length ? { orgPosts } : {}),
   }
 }
 
@@ -487,11 +498,11 @@ export const useAssistantStore = create<AssistantState>()(
             break
           case 'job.completed': {
             const actions = (e.payload.actions ?? []) as UiAction[]
-            const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms } = execute(actions)
+            const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts } = execute(actions)
             const id = nextId++
             set(s => ({
               messages: s.messages.map(m => (m.role === 'assistant' && m.jobId === e.jobId
-                ? { ...m, id, text: e.payload.text, streaming: false, steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, lead: e.payload.lead ?? m.lead, helpers: helpersOf(e.payload.contributors), ...(e.payload.sources?.length ? { sources: e.payload.sources as WebSource[] } : {}), ...(e.payload.model?.ref ? { model: e.payload.model as AnsweredBy } : {}), ...(e.payload.team?.length ? { team: e.payload.team as TeamMember[] } : {}) }
+                ? { ...m, id, text: e.payload.text, streaming: false, steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts, lead: e.payload.lead ?? m.lead, helpers: helpersOf(e.payload.contributors), ...(e.payload.sources?.length ? { sources: e.payload.sources as WebSource[] } : {}), ...(e.payload.model?.ref ? { model: e.payload.model as AnsweredBy } : {}), ...(e.payload.team?.length ? { team: e.payload.team as TeamMember[] } : {}) }
                 : m)),
               lastReplyId: id,
               // A new thread belongs in the list straight away.
@@ -808,7 +819,7 @@ function messageFromDto(m: MessageDto): AssistantMessage {
     return { id: nextId++, role: 'event', text: m.content, jobId: m.jobId, notificationId: m.metadata?.notificationId, createdAt: m.createdAt }
   }
   const actions = m.metadata?.actions ?? []
-  const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms } = execute(actions, false)
+  const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts } = execute(actions, false)
   return {
     id: nextId++,
     role: m.role === 'user' ? 'user' : 'assistant',
@@ -830,6 +841,7 @@ function messageFromDto(m: MessageDto): AssistantMessage {
     runs,
     kaiForms,
     vitaForms,
+    orgPosts,
     lead: m.metadata?.lead,
     helpers: m.metadata?.contributors?.length ? helpersOf(m.metadata.contributors) : undefined,
     ...(m.metadata?.versions?.length ? { versions: m.metadata.versions } : {}),

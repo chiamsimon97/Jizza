@@ -52,7 +52,9 @@ import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
 import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
+import { WhoseMemory } from '@/organization/screens/WhoseMemory'
 import { Blueprints } from '@/organization/screens/Blueprints'
+import { Templates } from '@/organization/screens/Templates'
 import { Designer } from '@/organization/screens/Designer'
 import { Jobs } from '@/organization/screens/Jobs'
 import { JobPage } from '@/organization/screens/JobPage'
@@ -88,6 +90,7 @@ export default function App() {
             <Route element={<HubLayout hub="agents" />}>
               <Route path="/agents" element={<AgentsPage />} />
               <Route path="/memory" element={<CosmosView />} />
+              <Route path="/memory/accounts" element={<WhoseMemory />} />
               <Route path="/memory/:agentId" element={<CosmosView />} />
             </Route>
             <Route path="/agents/new" element={<NewAgentPage />} />
@@ -156,6 +159,9 @@ export default function App() {
               <Route path="/blueprints" element={<Blueprints />} />
               <Route path="/blueprints/:id" element={<Designer />} />
             </Route>
+            <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
+              <Route path="/blueprints/templates" element={<Templates />} />
+            </Route>
           </Route>
           <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
             <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
@@ -182,6 +188,7 @@ export default function App() {
             </Route>
             <Route element={<RequirePermission permission={PERMISSIONS.ORG_SETTINGS_MANAGE} />}>
               <Route path="/settings/blueprints" element={<BlueprintsSettings />} />
+              <Route path="/settings/whose-memory" element={<WhoseMemory />} />
             </Route>
           </Route>
           <Route path="/settings" element={<Navigate to="/settings/general" replace />} />

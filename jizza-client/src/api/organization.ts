@@ -5,8 +5,12 @@ import type {
   RouteEstimate, SaveResult, UsedBy,
 } from '@/organization/blueprintTypes'
 import type {
+  BlueprintRepeat, ImportResult, InstallMode, InstallReport, InviteProgress, RepeatInput, SettingsInput, TemplateListing,
+} from '@/organization/templateTypes'
+import type {
   JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
 } from '@/organization/jobTypes'
+import type { UnitNote, UnitNotePage } from '@/organization/types'
 import type {
   AwayInput, AwayPreview, AwayPreviewInput, AwayView, LevelInput, OrgAccessView, OrgHoliday, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
@@ -69,6 +73,21 @@ export const organizationApi = {
   blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
   blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
 
+  updateSettings: (body: SettingsInput) => api.put<OrgSettings>('/api/organization/settings', body),
+
+  templates: () => api.get<TemplateListing>('/api/organization/templates'),
+  installTemplate: (key: string, mode: InstallMode) => api.post<InstallReport>(`/api/organization/templates/${key}/install`, { mode }),
+  /** Reads a file of people. With `apply` false it only says what would change; it never sends an invitation either way. */
+  importPeople: (csv: string, apply: boolean) => api.post<ImportResult>('/api/organization/import', { csv, apply }),
+  /** Asks every planned person to join, in the background and within the hourly limit. Needs a fresh password. */
+  invitePlanned: () => api.post<InviteProgress>('/api/organization/import/invite-planned'),
+  invitePlannedProgress: () => api.get<InviteProgress>('/api/organization/import/invite-planned'),
+
+  repeats: (blueprintId: string) => api.get<BlueprintRepeat[]>(`/api/organization/blueprints/${blueprintId}/repeats`),
+  createRepeat: (blueprintId: string, body: RepeatInput) => api.post<BlueprintRepeat>(`/api/organization/blueprints/${blueprintId}/repeats`, body),
+  updateRepeat: (blueprintId: string, id: string, body: RepeatInput) => api.put<BlueprintRepeat>(`/api/organization/blueprints/${blueprintId}/repeats/${id}`, body),
+  deleteRepeat: (blueprintId: string, id: string) => api.delete<void>(`/api/organization/blueprints/${blueprintId}/repeats/${id}`),
+
   holidays: () => api.get<OrgHoliday[]>('/api/organization/settings/holidays'),
   addHoliday: (body: { day: string; name: string }) => api.post<OrgHoliday>('/api/organization/settings/holidays', body),
   removeHoliday: (id: string) => api.delete<void>(`/api/organization/settings/holidays/${id}`),
@@ -103,6 +122,12 @@ export const organizationApi = {
     api.post<JobView>(`/api/organization/jobs/${id}/files`, { fileId, stageRunId: stageRunId ?? null }),
   addParticipant: (id: string, userId: string) => api.post<JobView>(`/api/organization/jobs/${id}/participants`, { userId }),
   removeParticipant: (id: string, userId: string) => api.delete<JobView>(`/api/organization/jobs/${id}/participants/${userId}`),
+  /** A finished ad-hoc job, copied into a draft blueprint (one stage for each pass). Nothing is published. */
+  jobToBlueprint: (id: string, body: { name?: string; ownerUnitId?: string }) =>
+    api.post<BlueprintDetail>(`/api/organization/jobs/${id}/to-blueprint`, { kind: 'team', ...body }),
+  unitNotes: (unitId: string) => api.get<UnitNotePage>(`/api/organization/units/${unitId}/notes`),
+  addUnitNote: (unitId: string, body: string) => api.post<UnitNote>(`/api/organization/units/${unitId}/notes`, { body }),
+  deleteUnitNote: (unitId: string, noteId: string) => api.delete<void>(`/api/organization/units/${unitId}/notes/${noteId}`),
   unitQueue: (unitId: string) => api.get<QueueItem[]>(`/api/organization/units/${unitId}/queue`),
 }
 
@@ -110,6 +135,7 @@ export const organizationApi = {
 export function orgStageApi(jobId: string): StageApi {
   const at = (runId: string, action: string) => `/api/organization/jobs/${jobId}/stages/${runId}/${action}`
   return {
+    passOn: (runId, to, note) => api.post<JobView>(at(runId, 'pass-on'), { ...to, note }),
     start: runId => api.post<JobView>(at(runId, 'start')),
     claim: runId => api.post<JobView>(at(runId, 'claim')),
     release: runId => api.post<JobView>(at(runId, 'release')),

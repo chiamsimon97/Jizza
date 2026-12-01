@@ -70,9 +70,15 @@ public class AgentStepNodeExecutor implements NodeExecutor {
         : ModelTier.STANDARD;
 
     // Tool calls the agent makes during this step are judged by this workflow's guardrails.
+    // A run a job started handles the organization's content: memory is held back accordingly.
+    JsonNode trigger = execution.context().input().path("_trigger");
+    UUID orgWorkspace = "org_job_reaches_me".equals(trigger.path("kind").asText())
+        ? uuidOrNull(trigger.path("organizationId").asText(null)) : null;
     try (GuardrailScope.Handle ignored = execution.workflowId() == null ? () -> { }
         : GuardrailScope.open(execution.workflowId(), execution.workflowVersion(),
-            execution.node().id())) {
+            execution.node().id());
+         com.jizza.engine.api.memory.OrgContentScope.Handle orgScope = orgWorkspace == null ? () -> { }
+        : com.jizza.engine.api.memory.OrgContentScope.open(orgWorkspace)) {
       // A manager hands parts of the step to its reports; the trail says who did what.
       TeamTrail.Recorded<AgentResult> recorded = TeamTrail.record(() -> baseAgent.run(
           new AgentRequest(execution.userId(), agentId, instruction, execution.context().input(),
@@ -98,6 +104,14 @@ public class AgentStepNodeExecutor implements NodeExecutor {
       return Outcome.permanentFailure(e.getMessage());
     } catch (RuntimeException e) {
       return Outcome.retryable(String.valueOf(e.getMessage()));
+    }
+  }
+
+  private static UUID uuidOrNull(String s) {
+    try {
+      return s == null ? null : UUID.fromString(s);
+    } catch (IllegalArgumentException e) {
+      return null;
     }
   }
 }

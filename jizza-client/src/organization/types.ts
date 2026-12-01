@@ -10,6 +10,24 @@ export interface OrgStatus {
   organization: boolean
 }
 
+/** A short note on a unit that Jizza's agents may read before they route work to it. */
+export interface UnitNote {
+  id: string
+  unitId: string
+  body: string
+  authorName: string | null
+  createdAt: string
+  canDelete: boolean
+}
+
+export interface UnitNotePage {
+  unitId: string
+  unitName: string
+  /** The person may add and remove notes here: the unit's head, or whoever manages its jobs. */
+  canWrite: boolean
+  notes: UnitNote[]
+}
+
 export interface OrgUnit {
   id: string
   workspaceId: string

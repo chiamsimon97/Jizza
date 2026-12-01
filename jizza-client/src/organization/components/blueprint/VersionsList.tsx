@@ -17,11 +17,12 @@ export function versionState(v: BlueprintVersion, current: number | null): 'Draf
 
 /**
  * The versions of a blueprint, newest first. A job keeps the version it started on; a job posted after
- * a version is published runs on that one. The server does not yet say how many jobs run on each version, so this
- * list does not either.
+ * a version is published runs on that one. The server counts the open jobs on each published version, and tells
+ * only people who may change the blueprint; for anyone else the column is left out.
  */
 export function VersionsList({ versions, current }: { versions: BlueprintVersion[]; current: number | null }) {
   const rows = [...versions].sort((a, b) => b.version - a.version)
+  const showRunning = rows.some(v => v.runningJobs != null)
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -31,6 +32,7 @@ export function VersionsList({ versions, current }: { versions: BlueprintVersion
             <th scope="col" className="py-1 pr-3 font-medium">Version</th>
             <th scope="col" className="py-1 pr-3 font-medium">State</th>
             <th scope="col" className="py-1 pr-3 font-medium">Published</th>
+            {showRunning && <th scope="col" className="py-1 pr-3 font-medium">Running jobs on it</th>}
             <th scope="col" className="py-1 font-medium">Warnings when published</th>
           </tr>
         </thead>
@@ -50,6 +52,7 @@ export function VersionsList({ versions, current }: { versions: BlueprintVersion
                 <td className="py-1.5 pr-3 text-gray-600 dark:text-gray-400">
                   {v.publishedAt ? `${when(v.publishedAt)}${v.publishedByName ? `, by ${v.publishedByName}` : ''}` : 'Not yet'}
                 </td>
+                {showRunning && <td className="py-1.5 pr-3 font-mono">{v.publishedAt ? (v.runningJobs ?? 0) : '–'}</td>}
                 <td className="py-1.5 font-mono">{v.publishedAt ? warnings : '–'}</td>
               </tr>
             )

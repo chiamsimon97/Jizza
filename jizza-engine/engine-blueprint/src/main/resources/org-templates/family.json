@@ -1,0 +1,857 @@
+{
+  "key": "family",
+  "version": 1,
+  "plan": "family",
+  "name": "Family",
+  "description": "A household: parents, children and helpers, with four routes for everyday family work.",
+  "calendar": {
+    "tz": "Asia/Kolkata",
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "start": "07:00",
+    "end": "22:00"
+  },
+  "levels": [
+    {
+      "rank": 1,
+      "name": "Parent",
+      "scope": "org"
+    },
+    {
+      "rank": 2,
+      "name": "Child",
+      "scope": "seat"
+    },
+    {
+      "rank": 3,
+      "name": "Helper",
+      "scope": "seat"
+    }
+  ],
+  "positions": [
+    {
+      "key": "parent",
+      "name": "Parent",
+      "level": 1,
+      "scope": "org",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "child",
+      "name": "Child",
+      "level": 2,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "helper",
+      "name": "Helper",
+      "level": 3,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "key": "family",
+      "name": "Family",
+      "kind": "household",
+      "root": true,
+      "seats": [],
+      "head": "parent-1"
+    },
+    {
+      "key": "parents",
+      "name": "Parents",
+      "kind": "team",
+      "parent": "family",
+      "seats": [
+        {
+          "key": "parent-1",
+          "title": "Parent",
+          "position": "parent"
+        },
+        {
+          "key": "parent-2",
+          "title": "Parent",
+          "position": "parent"
+        }
+      ]
+    },
+    {
+      "key": "children",
+      "name": "Children",
+      "kind": "team",
+      "parent": "family",
+      "head": "none",
+      "seats": [
+        {
+          "key": "child-1",
+          "title": "Child",
+          "position": "child"
+        }
+      ]
+    },
+    {
+      "key": "helpers",
+      "name": "Helpers",
+      "kind": "team",
+      "parent": "family",
+      "head": "none",
+      "seats": [
+        {
+          "key": "helper-1",
+          "title": "Helper",
+          "position": "helper"
+        }
+      ]
+    }
+  ],
+  "blueprints": [
+    {
+      "key": "monthly-bills",
+      "name": "Monthly bills",
+      "description": "A bill to pay by its due date.",
+      "kind": "company",
+      "prefix": "FAM",
+      "startRule": {
+        "positions": [
+          "parent"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": false,
+      "startForm": [
+        {
+          "key": "bill",
+          "label": "Bill",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "due_date",
+          "label": "Due date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "money",
+          "required": false
+        },
+        {
+          "key": "pay_from",
+          "label": "Pay from",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "handBack": [
+        {
+          "key": "paid_on",
+          "label": "Paid on",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "paid_amount",
+          "label": "Paid amount",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "reference",
+          "label": "Reference",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "receipt",
+          "label": "Receipt",
+          "type": "file",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "pay",
+            "kind": "stage",
+            "label": "Pay",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "needs": [
+                "bill",
+                "due_date"
+              ],
+              "returns": [
+                {
+                  "key": "paid_on",
+                  "label": "Paid on",
+                  "type": "date",
+                  "required": true
+                },
+                {
+                  "key": "paid_amount",
+                  "label": "Paid amount",
+                  "type": "money",
+                  "required": true
+                },
+                {
+                  "key": "reference",
+                  "label": "Reference",
+                  "type": "text",
+                  "required": false
+                },
+                {
+                  "key": "receipt",
+                  "label": "Receipt",
+                  "type": "file",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "due_date"
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "pay",
+            "branch": null
+          },
+          {
+            "from": "pay",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      },
+      "owner": "family",
+      "repeats": [
+        {
+          "title": "Monthly bills",
+          "seat": "parent-1",
+          "schedule": {
+            "every": "monthly",
+            "day": 1
+          },
+          "startValues": {}
+        }
+      ]
+    },
+    {
+      "key": "trip-planning",
+      "name": "Trip planning",
+      "description": "Budget, bookings and a packing list for a trip.",
+      "kind": "company",
+      "prefix": "FAM",
+      "startRule": {
+        "positions": [
+          "parent",
+          "child"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": false,
+      "startForm": [
+        {
+          "key": "where",
+          "label": "Where",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "from_date",
+          "label": "From",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "to_date",
+          "label": "To",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "who_goes",
+          "label": "Who goes",
+          "type": "text_list",
+          "required": true
+        }
+      ],
+      "handBack": [
+        {
+          "key": "bookings",
+          "label": "Bookings",
+          "type": "text_list",
+          "required": true
+        },
+        {
+          "key": "packing_list",
+          "label": "Packing list",
+          "type": "text_list",
+          "required": true
+        },
+        {
+          "key": "total_cost",
+          "label": "Total cost",
+          "type": "money",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "budget",
+            "kind": "gate",
+            "label": "Budget",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "needs": [
+                "where",
+                "from_date"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "s1",
+            "kind": "side_by_side",
+            "label": "Side by side",
+            "config": {}
+          },
+          {
+            "id": "bookings",
+            "kind": "stage",
+            "label": "Bookings",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "needs": [
+                "where",
+                "from_date",
+                "to_date"
+              ],
+              "returns": [
+                {
+                  "key": "bookings",
+                  "label": "Bookings",
+                  "type": "text_list",
+                  "required": true
+                },
+                {
+                  "key": "total_cost",
+                  "label": "Total cost",
+                  "type": "money",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "from_date",
+                "leadDays": 7
+              }
+            }
+          },
+          {
+            "id": "packing",
+            "kind": "stage",
+            "label": "Packing list",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "family",
+                "includeBelow": true
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent",
+                "child"
+              ],
+              "needs": [
+                "who_goes"
+              ],
+              "returns": [
+                {
+                  "key": "packing_list",
+                  "label": "Packing list",
+                  "type": "text_list",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "from_date",
+                "leadDays": 1
+              }
+            }
+          },
+          {
+            "id": "w1",
+            "kind": "wait_for_all",
+            "label": "Wait for all",
+            "config": {}
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "budget",
+            "branch": null
+          },
+          {
+            "from": "budget",
+            "to": "s1",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "bookings",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "packing",
+            "branch": null
+          },
+          {
+            "from": "bookings",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "packing",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "w1",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      },
+      "owner": "family"
+    },
+    {
+      "key": "chores",
+      "name": "Chores",
+      "description": "A chore for someone, checked by a parent.",
+      "kind": "company",
+      "prefix": "FAM",
+      "startRule": {
+        "positions": [
+          "parent"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": false,
+      "startForm": [
+        {
+          "key": "chore",
+          "label": "Chore",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "for_whom",
+          "label": "For whom",
+          "type": "person",
+          "required": true
+        },
+        {
+          "key": "by_when",
+          "label": "By when",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "handBack": [
+        {
+          "key": "done_note",
+          "label": "Done note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "check_decision",
+          "label": "Parent's decision",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "approved",
+            "declined"
+          ]
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "do_it",
+            "kind": "stage",
+            "label": "Do it",
+            "config": {
+              "target": {
+                "kind": "person_in_field",
+                "field": "for_whom"
+              },
+              "rule": "seat_holder",
+              "needs": [
+                "chore",
+                "by_when"
+              ],
+              "returns": [
+                {
+                  "key": "done_note",
+                  "label": "Done note",
+                  "type": "text",
+                  "required": false
+                },
+                {
+                  "key": "photo",
+                  "label": "Photo",
+                  "type": "file",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "by_when"
+              }
+            }
+          },
+          {
+            "id": "check",
+            "kind": "gate",
+            "label": "Check",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 1
+              },
+              "sendBackTo": [
+                "do_it"
+              ]
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "do_it",
+            "branch": null
+          },
+          {
+            "from": "do_it",
+            "to": "check",
+            "branch": null
+          },
+          {
+            "from": "check",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      },
+      "owner": "family"
+    },
+    {
+      "key": "medical-visit",
+      "name": "Medical visit",
+      "description": "The arrangements for a visit to the doctor; nothing medical is kept here.",
+      "kind": "company",
+      "prefix": "FAM",
+      "startRule": {
+        "positions": [
+          "parent"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "for_whom",
+          "label": "For whom",
+          "type": "person",
+          "required": true,
+          "subject": true
+        },
+        {
+          "key": "doctor",
+          "label": "Doctor",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "visit_date",
+          "label": "Visit date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "vita_link",
+          "label": "Vita link",
+          "type": "link",
+          "required": false
+        }
+      ],
+      "handBack": [
+        {
+          "key": "went",
+          "label": "Went",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "yes",
+            "no"
+          ]
+        },
+        {
+          "key": "next_visit",
+          "label": "Next visit",
+          "type": "date",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "book",
+            "kind": "stage",
+            "label": "Book",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "needs": [
+                "doctor",
+                "visit_date"
+              ],
+              "returns": [
+                {
+                  "key": "appointment_time",
+                  "label": "Appointment time",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "visit_date",
+                "leadDays": 2
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "go",
+            "kind": "stage",
+            "label": "Go with them",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "parents"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "parent"
+              ],
+              "needs": [
+                "appointment_time"
+              ],
+              "returns": [
+                {
+                  "key": "went",
+                  "label": "Went",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes",
+                    "no"
+                  ]
+                },
+                {
+                  "key": "next_visit",
+                  "label": "Next visit",
+                  "type": "date",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "visit_date"
+              }
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "book",
+            "branch": null
+          },
+          {
+            "from": "book",
+            "to": "go",
+            "branch": null
+          },
+          {
+            "from": "go",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      },
+      "owner": "family"
+    }
+  ]
+}

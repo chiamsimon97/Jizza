@@ -160,6 +160,15 @@ public class DefaultWorkflowRegistry implements WorkflowRegistry {
 
   @Override
   @Transactional
+  public WorkflowDto setTriggerConfig(UUID workflowId, JsonNode triggerConfig) {
+    WorkflowEntity w = require(workflowId);
+    w.setTriggerConfig(triggerConfig);
+    workflows.save(w);
+    return toDto(w);
+  }
+
+  @Override
+  @Transactional
   public WorkflowDto setServiceTrigger(UUID workflowId, UUID triggerId) {
     WorkflowEntity w = require(workflowId);
     w.setServiceTriggerId(triggerId);
@@ -190,7 +199,8 @@ public class DefaultWorkflowRegistry implements WorkflowRegistry {
     // The inputs a module declares on its start step are its input schema.
     var declared = com.jizza.engine.api.workflow.graph.ModuleContract.inputSchema(graph);
     entity.setInputSchema(declared != null ? declared : dto.inputSchema());
-    entity.setTriggerConfig(dto.triggerConfig());
+    // The builder does not carry the trigger filters, so saving its steps leaves them as they are.
+    if (creating || dto.triggerConfig() != null) entity.setTriggerConfig(dto.triggerConfig());
     workflows.save(entity);
     snapshot(entity);
     return toDto(entity);

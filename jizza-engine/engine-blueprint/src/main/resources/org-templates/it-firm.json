@@ -1,0 +1,2852 @@
+{
+  "key": "it-firm",
+  "version": 1,
+  "plan": "organization",
+  "name": "IT firm",
+  "description": "An IT services firm: 15 units, 21 positions and 7 blueprints, all seats vacant.",
+  "calendar": {
+    "tz": "Asia/Kolkata",
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "start": "09:30",
+    "end": "18:30"
+  },
+  "levels": [
+    {
+      "rank": 1,
+      "name": "Executive",
+      "scope": "org"
+    },
+    {
+      "rank": 2,
+      "name": "Head",
+      "scope": "subtree"
+    },
+    {
+      "rank": 3,
+      "name": "Lead",
+      "scope": "subtree"
+    },
+    {
+      "rank": 4,
+      "name": "Senior",
+      "scope": "unit"
+    },
+    {
+      "rank": 5,
+      "name": "Member",
+      "scope": "seat"
+    }
+  ],
+  "positions": [
+    {
+      "key": "ceo",
+      "name": "CEO",
+      "level": 1,
+      "scope": "org",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "delivery-manager",
+      "name": "Delivery Manager",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "sales-head",
+      "name": "Sales Head",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "pm-head",
+      "name": "PM Head",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "engineering-head",
+      "name": "Engineering Head",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "finance-head",
+      "name": "Finance Head",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "hr-head",
+      "name": "HR Head",
+      "level": 2,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "org_seats_manage",
+          "scope": "org"
+        }
+      ]
+    },
+    {
+      "key": "ba-lead",
+      "name": "BA Lead",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "ui-lead",
+      "name": "UI Lead",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "team-head",
+      "name": "Team Head",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "qa-lead",
+      "name": "QA Lead",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "support-lead",
+      "name": "Support Lead",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "architect",
+      "name": "Architect",
+      "level": 3,
+      "scope": "subtree",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "blueprint_design"
+        },
+        {
+          "permission": "blueprint_publish"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        },
+        {
+          "permission": "job_manage_scope"
+        },
+        {
+          "permission": "org_insights_view"
+        }
+      ]
+    },
+    {
+      "key": "system-admin",
+      "name": "System Admin",
+      "level": 3,
+      "scope": "unit",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        }
+      ]
+    },
+    {
+      "key": "senior-swe",
+      "name": "Senior Software Engineer",
+      "level": 4,
+      "scope": "unit",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "product-manager",
+      "name": "Product Manager",
+      "level": 4,
+      "scope": "unit",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "business-analyst",
+      "name": "Business Analyst",
+      "level": 5,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "ui-designer",
+      "name": "UI Designer",
+      "level": 5,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "swe",
+      "name": "Software Engineer",
+      "level": 5,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "qa-engineer",
+      "name": "QA Engineer",
+      "level": 5,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    },
+    {
+      "key": "support-engineer",
+      "name": "Support Engineer",
+      "level": 5,
+      "scope": "seat",
+      "grants": [
+        {
+          "permission": "org_tree_view"
+        },
+        {
+          "permission": "blueprint_view"
+        },
+        {
+          "permission": "job_post"
+        },
+        {
+          "permission": "job_view_scope"
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "key": "company",
+      "name": "Company",
+      "kind": "company",
+      "seats": [
+        {
+          "key": "ceo",
+          "title": "CEO",
+          "position": "ceo"
+        }
+      ],
+      "root": true
+    },
+    {
+      "key": "delivery",
+      "name": "Delivery",
+      "kind": "department",
+      "seats": [
+        {
+          "key": "delivery-manager",
+          "title": "Delivery Manager",
+          "position": "delivery-manager"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "sales",
+      "name": "Sales",
+      "kind": "department",
+      "seats": [
+        {
+          "key": "sales-head",
+          "title": "Sales Head",
+          "position": "sales-head"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "product-management",
+      "name": "Product management",
+      "kind": "department",
+      "seats": [
+        {
+          "key": "pm-head",
+          "title": "PM Head",
+          "position": "pm-head"
+        },
+        {
+          "key": "product-manager",
+          "title": "Product Manager",
+          "position": "product-manager"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "business-analysis",
+      "name": "Business analysis",
+      "kind": "team",
+      "seats": [
+        {
+          "key": "ba-lead",
+          "title": "BA Lead",
+          "position": "ba-lead"
+        },
+        {
+          "key": "business-analyst",
+          "title": "Business Analyst",
+          "position": "business-analyst"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "ui-team",
+      "name": "UI team",
+      "kind": "team",
+      "seats": [
+        {
+          "key": "ui-lead",
+          "title": "UI Lead",
+          "position": "ui-lead"
+        },
+        {
+          "key": "ui-designer",
+          "title": "UI Designer",
+          "position": "ui-designer"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "engineering",
+      "name": "Engineering",
+      "kind": "department",
+      "seats": [
+        {
+          "key": "engineering-head",
+          "title": "Engineering Head",
+          "position": "engineering-head"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "backend-squad",
+      "name": "Backend squad",
+      "kind": "squad",
+      "seats": [
+        {
+          "key": "backend-head",
+          "title": "Team Head",
+          "position": "team-head"
+        },
+        {
+          "key": "backend-senior",
+          "title": "Senior Software Engineer",
+          "position": "senior-swe"
+        },
+        {
+          "key": "backend-swe",
+          "title": "Software Engineer",
+          "position": "swe"
+        }
+      ],
+      "parent": "engineering"
+    },
+    {
+      "key": "frontend-squad",
+      "name": "Frontend squad",
+      "kind": "squad",
+      "seats": [
+        {
+          "key": "frontend-head",
+          "title": "Team Head",
+          "position": "team-head"
+        },
+        {
+          "key": "frontend-swe",
+          "title": "Software Engineer",
+          "position": "swe"
+        }
+      ],
+      "parent": "engineering"
+    },
+    {
+      "key": "qa-team",
+      "name": "QA team",
+      "kind": "team",
+      "seats": [
+        {
+          "key": "qa-lead",
+          "title": "QA Lead",
+          "position": "qa-lead"
+        },
+        {
+          "key": "qa-engineer",
+          "title": "QA Engineer",
+          "position": "qa-engineer"
+        }
+      ],
+      "parent": "engineering"
+    },
+    {
+      "key": "support",
+      "name": "Support",
+      "kind": "team",
+      "seats": [
+        {
+          "key": "support-lead",
+          "title": "Support Lead",
+          "position": "support-lead"
+        },
+        {
+          "key": "support-engineer",
+          "title": "Support Engineer",
+          "position": "support-engineer"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "hr",
+      "name": "HR",
+      "kind": "function",
+      "seats": [
+        {
+          "key": "hr-head",
+          "title": "HR Head",
+          "position": "hr-head"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "finance",
+      "name": "Finance",
+      "kind": "function",
+      "seats": [
+        {
+          "key": "finance-head",
+          "title": "Finance Head",
+          "position": "finance-head"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "it-and-systems",
+      "name": "IT and systems",
+      "kind": "function",
+      "seats": [
+        {
+          "key": "system-admin",
+          "title": "System Admin",
+          "position": "system-admin"
+        }
+      ],
+      "parent": "company"
+    },
+    {
+      "key": "architecture-guild",
+      "name": "Architecture guild",
+      "kind": "guild",
+      "seats": [
+        {
+          "key": "architect",
+          "title": "Architect",
+          "position": "architect"
+        }
+      ],
+      "parent": "company"
+    }
+  ],
+  "blueprints": [
+    {
+      "key": "engineering-delivery",
+      "name": "Engineering delivery",
+      "description": "Engineering's own route from triage to sign-off.",
+      "kind": "team",
+      "prefix": "ENG",
+      "startRule": {
+        "positions": [
+          "engineering-head"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": false,
+      "startForm": [
+        {
+          "key": "user_stories",
+          "label": "User stories",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "screens",
+          "label": "Screens",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "priority",
+          "label": "Priority",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "P1",
+            "P2",
+            "P3"
+          ]
+        }
+      ],
+      "handBack": [
+        {
+          "key": "build_link",
+          "label": "Build link",
+          "type": "link",
+          "required": true
+        },
+        {
+          "key": "release_version",
+          "label": "Release version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "effort_days",
+          "label": "Effort (days)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "known_limits",
+          "label": "Known limits",
+          "type": "long_text",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "triage",
+            "kind": "stage",
+            "label": "Head triage",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "engineering"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "user_stories",
+                "priority"
+              ],
+              "returns": [
+                {
+                  "key": "needs_backend",
+                  "label": "Needs backend",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes",
+                    "no"
+                  ]
+                },
+                {
+                  "key": "needs_frontend",
+                  "label": "Needs frontend",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes",
+                    "no"
+                  ]
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "hours": 4
+              }
+            }
+          },
+          {
+            "id": "s1",
+            "kind": "side_by_side",
+            "label": "Side by side",
+            "config": {}
+          },
+          {
+            "id": "cb",
+            "kind": "choose_path",
+            "label": "Backend needed?",
+            "config": {
+              "cases": [
+                {
+                  "id": "yes",
+                  "label": "Yes",
+                  "condition": "record.needs_backend == 'yes'"
+                }
+              ]
+            }
+          },
+          {
+            "id": "cf",
+            "kind": "choose_path",
+            "label": "Frontend needed?",
+            "config": {
+              "cases": [
+                {
+                  "id": "yes",
+                  "label": "Yes",
+                  "condition": "record.needs_frontend == 'yes'"
+                }
+              ]
+            }
+          },
+          {
+            "id": "backend",
+            "kind": "stage",
+            "label": "Backend",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "backend-squad"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "senior-swe",
+                "swe"
+              ],
+              "needs": [
+                "user_stories",
+                "priority"
+              ],
+              "returns": [
+                {
+                  "key": "backend_notes",
+                  "label": "Backend notes",
+                  "type": "long_text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 5
+              },
+              "sendBackTo": [
+                "triage"
+              ]
+            }
+          },
+          {
+            "id": "frontend",
+            "kind": "stage",
+            "label": "Frontend",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "frontend-squad"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "screens",
+                "user_stories"
+              ],
+              "returns": [
+                {
+                  "key": "frontend_notes",
+                  "label": "Frontend notes",
+                  "type": "long_text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 5
+              },
+              "sendBackTo": [
+                "triage"
+              ]
+            }
+          },
+          {
+            "id": "w1",
+            "kind": "wait_for_all",
+            "label": "Wait for all",
+            "config": {}
+          },
+          {
+            "id": "review",
+            "kind": "stage",
+            "label": "Code review",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "engineering",
+                "includeBelow": true
+              },
+              "rule": "team_queue",
+              "positions": [
+                "team-head",
+                "senior-swe"
+              ],
+              "exclude": [
+                "backend",
+                "frontend"
+              ],
+              "returns": [
+                {
+                  "key": "review_summary",
+                  "label": "Review summary",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 1
+              },
+              "sendBackTo": [
+                "backend",
+                "frontend"
+              ]
+            }
+          },
+          {
+            "id": "qa",
+            "kind": "gate",
+            "label": "QA sign-off",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "qa-team"
+              },
+              "rule": "head_of_unit",
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "backend",
+                "frontend",
+                "review"
+              ]
+            }
+          },
+          {
+            "id": "signoff",
+            "kind": "stage",
+            "label": "Head sign-off",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "engineering"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "review_summary"
+              ],
+              "returns": [
+                {
+                  "key": "build_link",
+                  "label": "Build link",
+                  "type": "link",
+                  "required": true
+                },
+                {
+                  "key": "release_version",
+                  "label": "Release version",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "key": "effort_days",
+                  "label": "Effort (days)",
+                  "type": "number",
+                  "required": true
+                },
+                {
+                  "key": "known_limits",
+                  "label": "Known limits",
+                  "type": "long_text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "hours": 4
+              },
+              "sendBackTo": [
+                "review"
+              ]
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "triage",
+            "branch": null
+          },
+          {
+            "from": "triage",
+            "to": "s1",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "cb",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "cf",
+            "branch": null
+          },
+          {
+            "from": "cb",
+            "to": "backend",
+            "branch": "yes"
+          },
+          {
+            "from": "cb",
+            "to": "w1",
+            "branch": "else"
+          },
+          {
+            "from": "cf",
+            "to": "frontend",
+            "branch": "yes"
+          },
+          {
+            "from": "cf",
+            "to": "w1",
+            "branch": "else"
+          },
+          {
+            "from": "backend",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "frontend",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "w1",
+            "to": "review",
+            "branch": null
+          },
+          {
+            "from": "review",
+            "to": "qa",
+            "branch": null
+          },
+          {
+            "from": "qa",
+            "to": "signoff",
+            "branch": null
+          },
+          {
+            "from": "signoff",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      },
+      "owner": "engineering"
+    },
+    {
+      "key": "feature-idea",
+      "name": "Feature idea",
+      "description": "A manager's idea, shaped by product, design and analysis and built by Engineering.",
+      "kind": "company",
+      "prefix": "JOB",
+      "startRule": {
+        "positions": [
+          "ceo",
+          "delivery-manager",
+          "sales-head",
+          "pm-head",
+          "engineering-head"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "what",
+          "label": "What",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "why",
+          "label": "Why",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "handBack": [
+        {
+          "key": "priority",
+          "label": "Priority",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "P1",
+            "P2",
+            "P3"
+          ]
+        },
+        {
+          "key": "target_release",
+          "label": "Target release",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "user_stories",
+          "label": "User stories",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "screens",
+          "label": "Screens",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "build_link",
+          "label": "Build link",
+          "type": "link",
+          "required": true
+        },
+        {
+          "key": "release_version",
+          "label": "Release version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "effort_days",
+          "label": "Effort (days)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "known_limits",
+          "label": "Known limits",
+          "type": "long_text",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "pm",
+            "kind": "stage",
+            "label": "PM",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "product-management"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "pm-head",
+                "product-manager"
+              ],
+              "needs": [
+                "what",
+                "why"
+              ],
+              "returns": [
+                {
+                  "key": "priority",
+                  "label": "Priority",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "P1",
+                    "P2",
+                    "P3"
+                  ]
+                },
+                {
+                  "key": "target_release",
+                  "label": "Target release",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 1
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "s1",
+            "kind": "side_by_side",
+            "label": "Side by side",
+            "config": {}
+          },
+          {
+            "id": "ba",
+            "kind": "stage",
+            "label": "BA",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "business-analysis"
+              },
+              "rule": "least_busy",
+              "needs": [
+                "what",
+                "priority"
+              ],
+              "returns": [
+                {
+                  "key": "user_stories",
+                  "label": "User stories",
+                  "type": "number",
+                  "required": true
+                },
+                {
+                  "key": "stories_link",
+                  "label": "Stories link",
+                  "type": "link",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "pm"
+              ]
+            }
+          },
+          {
+            "id": "ui",
+            "kind": "stage",
+            "label": "UI",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "ui-team"
+              },
+              "rule": "round_robin",
+              "needs": [
+                "what"
+              ],
+              "draftHints": [
+                "user_stories"
+              ],
+              "returns": [
+                {
+                  "key": "screens",
+                  "label": "Screens",
+                  "type": "number",
+                  "required": true
+                },
+                {
+                  "key": "design_link",
+                  "label": "Design link",
+                  "type": "link",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "pm"
+              ]
+            }
+          },
+          {
+            "id": "w1",
+            "kind": "wait_for_all",
+            "label": "Wait for all",
+            "config": {}
+          },
+          {
+            "id": "eng",
+            "kind": "stage",
+            "label": "Engineering",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "engineering"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "user_stories",
+                "screens",
+                "priority"
+              ],
+              "returns": [
+                {
+                  "key": "build_link",
+                  "label": "Build link",
+                  "type": "link",
+                  "required": true
+                },
+                {
+                  "key": "release_version",
+                  "label": "Release version",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "key": "effort_days",
+                  "label": "Effort (days)",
+                  "type": "number",
+                  "required": true
+                },
+                {
+                  "key": "known_limits",
+                  "label": "Known limits",
+                  "type": "long_text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 10
+              },
+              "sendBackTo": [
+                "ba",
+                "ui"
+              ],
+              "teamBlueprint": "engineering-delivery"
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "pm",
+            "branch": null
+          },
+          {
+            "from": "pm",
+            "to": "s1",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "ba",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "ui",
+            "branch": null
+          },
+          {
+            "from": "ba",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "ui",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "w1",
+            "to": "eng",
+            "branch": null
+          },
+          {
+            "from": "eng",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "key": "bug-or-incident",
+      "name": "Bug or incident",
+      "description": "Something broke: triaged by Support, fixed by Engineering, checked by QA.",
+      "kind": "company",
+      "prefix": "INC",
+      "startRule": {
+        "positions": [],
+        "everyoneInScope": true
+      },
+      "allowConfidential": false,
+      "startForm": [
+        {
+          "key": "what_happened",
+          "label": "What happened",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "P1",
+            "P2",
+            "P3"
+          ]
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "evidence",
+          "label": "Evidence",
+          "type": "file",
+          "required": false
+        }
+      ],
+      "handBack": [
+        {
+          "key": "confirmed_severity",
+          "label": "Confirmed severity",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "P1",
+            "P2",
+            "P3"
+          ]
+        },
+        {
+          "key": "fix_summary",
+          "label": "Fix summary",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "fix_link",
+          "label": "Fix link",
+          "type": "link",
+          "required": false
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "triage",
+            "kind": "stage",
+            "label": "Support triage",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "support"
+              },
+              "rule": "team_queue",
+              "positions": [
+                "support-lead",
+                "support-engineer"
+              ],
+              "needs": [
+                "what_happened",
+                "severity"
+              ],
+              "returns": [
+                {
+                  "key": "confirmed_severity",
+                  "label": "Confirmed severity",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "P1",
+                    "P2",
+                    "P3"
+                  ]
+                },
+                {
+                  "key": "steps_to_reproduce",
+                  "label": "Steps to reproduce",
+                  "type": "long_text",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "hours": 4,
+                "byPriority": {
+                  "urgent": {
+                    "hours": 1,
+                    "allHours": true
+                  }
+                }
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "c1",
+            "kind": "choose_path",
+            "label": "Is it P1?",
+            "config": {
+              "cases": [
+                {
+                  "id": "p1",
+                  "label": "P1",
+                  "condition": "record.confirmed_severity == 'P1'"
+                }
+              ]
+            }
+          },
+          {
+            "id": "tell",
+            "kind": "notify",
+            "label": "Tell the heads (P1 only)",
+            "config": {
+              "to": [
+                {
+                  "kind": "unit",
+                  "unit": "engineering",
+                  "headOnly": true
+                },
+                {
+                  "kind": "unit",
+                  "unit": "support",
+                  "headOnly": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "fix",
+            "kind": "stage",
+            "label": "Fix",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "engineering",
+                "includeBelow": true
+              },
+              "rule": "team_queue",
+              "positions": [
+                "team-head",
+                "senior-swe",
+                "swe"
+              ],
+              "needs": [
+                "steps_to_reproduce",
+                "confirmed_severity"
+              ],
+              "returns": [
+                {
+                  "key": "fix_summary",
+                  "label": "Fix summary",
+                  "type": "long_text",
+                  "required": true
+                },
+                {
+                  "key": "fix_link",
+                  "label": "Fix link",
+                  "type": "link",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 5,
+                "byPriority": {
+                  "urgent": {
+                    "hours": 4,
+                    "allHours": true
+                  },
+                  "high": {
+                    "days": 2
+                  }
+                }
+              },
+              "sendBackTo": [
+                "triage"
+              ]
+            }
+          },
+          {
+            "id": "qa",
+            "kind": "gate",
+            "label": "QA check",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "qa-team"
+              },
+              "rule": "head_of_unit",
+              "exclude": [
+                "fix"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 1
+              },
+              "sendBackTo": [
+                "fix"
+              ]
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "triage",
+            "branch": null
+          },
+          {
+            "from": "triage",
+            "to": "c1",
+            "branch": null
+          },
+          {
+            "from": "c1",
+            "to": "tell",
+            "branch": "p1"
+          },
+          {
+            "from": "c1",
+            "to": "fix",
+            "branch": "else"
+          },
+          {
+            "from": "tell",
+            "to": "fix",
+            "branch": null
+          },
+          {
+            "from": "fix",
+            "to": "qa",
+            "branch": null
+          },
+          {
+            "from": "qa",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "key": "new-hire-onboarding",
+      "name": "New hire onboarding",
+      "description": "Accounts, a welcome and a first week for someone joining.",
+      "kind": "company",
+      "prefix": "HR",
+      "startRule": {
+        "positions": [
+          "hr-head"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "new_hire",
+          "label": "New hire",
+          "type": "person",
+          "required": true,
+          "subject": true
+        },
+        {
+          "key": "joining_unit",
+          "label": "Joining unit",
+          "type": "unit",
+          "required": true
+        },
+        {
+          "key": "seat_title",
+          "label": "Seat title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "start_date",
+          "label": "Start date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "salary_band",
+          "label": "Salary band",
+          "type": "text",
+          "required": false,
+          "sensitive": true,
+          "onlyStages": [
+            "hr_close"
+          ]
+        }
+      ],
+      "handBack": [
+        {
+          "key": "accounts_ready",
+          "label": "Accounts ready",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "yes"
+          ]
+        },
+        {
+          "key": "buddy",
+          "label": "Buddy",
+          "type": "person",
+          "required": true
+        },
+        {
+          "key": "first_tasks",
+          "label": "First tasks",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "joined_on",
+          "label": "Joined on",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "s1",
+            "kind": "side_by_side",
+            "label": "Side by side",
+            "config": {}
+          },
+          {
+            "id": "it_setup",
+            "kind": "stage",
+            "label": "IT setup",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "it-and-systems"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "new_hire",
+                "start_date"
+              ],
+              "returns": [
+                {
+                  "key": "accounts_ready",
+                  "label": "Accounts ready",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes"
+                  ]
+                },
+                {
+                  "key": "laptop_tag",
+                  "label": "Laptop tag",
+                  "type": "text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "start_date",
+                "leadDays": 1
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "welcome",
+            "kind": "stage",
+            "label": "Team welcome",
+            "config": {
+              "target": {
+                "kind": "unit_in_field",
+                "field": "joining_unit"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "new_hire",
+                "start_date",
+                "seat_title"
+              ],
+              "returns": [
+                {
+                  "key": "buddy",
+                  "label": "Buddy",
+                  "type": "person",
+                  "required": true
+                },
+                {
+                  "key": "first_tasks",
+                  "label": "First tasks",
+                  "type": "long_text",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "start_date",
+                "leadDays": 1
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "w1",
+            "kind": "wait_for_all",
+            "label": "Wait for all",
+            "config": {}
+          },
+          {
+            "id": "hr_close",
+            "kind": "stage",
+            "label": "HR close",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "hr"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "accounts_ready",
+                "buddy"
+              ],
+              "returns": [
+                {
+                  "key": "joined_on",
+                  "label": "Joined on",
+                  "type": "date",
+                  "required": true
+                }
+              ],
+              "checklist": [
+                "Invite the person to their seat"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              }
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "s1",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "it_setup",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "welcome",
+            "branch": null
+          },
+          {
+            "from": "it_setup",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "welcome",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "w1",
+            "to": "hr_close",
+            "branch": null
+          },
+          {
+            "from": "hr_close",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "key": "leave-and-expense",
+      "name": "Leave and expense",
+      "description": "A leave or expense request, approved by the manager and recorded by HR.",
+      "kind": "company",
+      "prefix": "REQ",
+      "startRule": {
+        "positions": [],
+        "everyoneInScope": true
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "request_type",
+          "label": "Request type",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "leave",
+            "expense"
+          ]
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "from_date",
+          "label": "From",
+          "type": "date",
+          "required": false
+        },
+        {
+          "key": "to_date",
+          "label": "To",
+          "type": "date",
+          "required": false
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "money",
+          "required": false
+        },
+        {
+          "key": "receipt",
+          "label": "Receipt",
+          "type": "file",
+          "required": false
+        }
+      ],
+      "handBack": [
+        {
+          "key": "recorded_on",
+          "label": "Recorded on",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "hr_note",
+          "label": "HR note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "mgr_decision",
+          "label": "Manager's decision",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "approved",
+            "declined"
+          ]
+        },
+        {
+          "key": "fin_decision",
+          "label": "Finance's decision",
+          "type": "choice",
+          "required": false,
+          "choices": [
+            "approved",
+            "declined"
+          ]
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "mgr",
+            "kind": "gate",
+            "label": "Manager approval",
+            "config": {
+              "target": {
+                "kind": "poster_manager"
+              },
+              "rule": "seat_holder",
+              "needs": [
+                "request_type",
+                "reason"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "c1",
+            "kind": "choose_path",
+            "label": "Large expense?",
+            "config": {
+              "cases": [
+                {
+                  "id": "large",
+                  "label": "Large expense",
+                  "condition": "start.request_type == 'expense' && start.amount > 10000"
+                }
+              ],
+              "note": "10000 is a placeholder amount: set this."
+            }
+          },
+          {
+            "id": "fin",
+            "kind": "gate",
+            "label": "Finance approval (large expense only)",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "finance"
+              },
+              "rule": "head_of_unit",
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "hr",
+            "kind": "stage",
+            "label": "HR record",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "hr"
+              },
+              "rule": "head_of_unit",
+              "returns": [
+                {
+                  "key": "recorded_on",
+                  "label": "Recorded on",
+                  "type": "date",
+                  "required": true
+                },
+                {
+                  "key": "hr_note",
+                  "label": "HR note",
+                  "type": "text",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              }
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "mgr",
+            "branch": null
+          },
+          {
+            "from": "mgr",
+            "to": "c1",
+            "branch": null
+          },
+          {
+            "from": "c1",
+            "to": "fin",
+            "branch": "large"
+          },
+          {
+            "from": "c1",
+            "to": "hr",
+            "branch": "else"
+          },
+          {
+            "from": "fin",
+            "to": "hr",
+            "branch": null
+          },
+          {
+            "from": "hr",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "key": "client-project-kick-off",
+      "name": "Client project kick-off",
+      "description": "From a signed client to a plan, a team and a kick-off date.",
+      "kind": "company",
+      "prefix": "PRJ",
+      "startRule": {
+        "positions": [
+          "ceo",
+          "sales-head",
+          "delivery-manager"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "client",
+          "label": "Client",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "scope",
+          "label": "Scope",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "start_by",
+          "label": "Start by",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "contract_value",
+          "label": "Contract value",
+          "type": "money",
+          "required": false,
+          "sensitive": true,
+          "onlyStages": [
+            "pm_plan",
+            "pm_confirm"
+          ]
+        }
+      ],
+      "handBack": [
+        {
+          "key": "plan_link",
+          "label": "Plan link",
+          "type": "link",
+          "required": true
+        },
+        {
+          "key": "architecture_notes",
+          "label": "Architecture notes",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "staffing_plan",
+          "label": "Staffing plan",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "kickoff_date",
+          "label": "Kick-off date",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "pm_plan",
+            "kind": "stage",
+            "label": "PM plan",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "product-management"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "client",
+                "scope"
+              ],
+              "returns": [
+                {
+                  "key": "plan_link",
+                  "label": "Plan link",
+                  "type": "link",
+                  "required": true
+                },
+                {
+                  "key": "team_size",
+                  "label": "Team size",
+                  "type": "number",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 3
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "arch",
+            "kind": "stage",
+            "label": "Architecture review",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "architecture-guild"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "scope",
+                "plan_link"
+              ],
+              "returns": [
+                {
+                  "key": "architecture_notes",
+                  "label": "Architecture notes",
+                  "type": "long_text",
+                  "required": true
+                },
+                {
+                  "key": "risks",
+                  "label": "Risks",
+                  "type": "text_list",
+                  "required": false
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 3
+              },
+              "sendBackTo": [
+                "pm_plan"
+              ]
+            }
+          },
+          {
+            "id": "hr_staff",
+            "kind": "stage",
+            "label": "HR staffing",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "hr"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "team_size",
+                "start_by"
+              ],
+              "returns": [
+                {
+                  "key": "staffing_plan",
+                  "label": "Staffing plan",
+                  "type": "long_text",
+                  "required": true
+                },
+                {
+                  "key": "open_seats",
+                  "label": "Open seats",
+                  "type": "number",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 5
+              },
+              "sendBackTo": [
+                "pm_plan"
+              ]
+            }
+          },
+          {
+            "id": "pm_confirm",
+            "kind": "stage",
+            "label": "PM confirm",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "product-management"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "architecture_notes",
+                "staffing_plan"
+              ],
+              "returns": [
+                {
+                  "key": "kickoff_date",
+                  "label": "Kick-off date",
+                  "type": "date",
+                  "required": true
+                }
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              },
+              "sendBackTo": [
+                "arch",
+                "hr_staff"
+              ]
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "pm_plan",
+            "branch": null
+          },
+          {
+            "from": "pm_plan",
+            "to": "arch",
+            "branch": null
+          },
+          {
+            "from": "arch",
+            "to": "hr_staff",
+            "branch": null
+          },
+          {
+            "from": "hr_staff",
+            "to": "pm_confirm",
+            "branch": null
+          },
+          {
+            "from": "pm_confirm",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "key": "exit",
+      "name": "Exit",
+      "description": "Hand-over, access and equipment, and the close for someone leaving.",
+      "kind": "company",
+      "prefix": "EXIT",
+      "startRule": {
+        "positions": [
+          "hr-head"
+        ],
+        "everyoneInScope": false
+      },
+      "allowConfidential": true,
+      "startForm": [
+        {
+          "key": "leaver",
+          "label": "Leaver",
+          "type": "person",
+          "required": true,
+          "subject": true
+        },
+        {
+          "key": "last_day",
+          "label": "Last day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "reason_note",
+          "label": "Reason note",
+          "type": "long_text",
+          "required": false,
+          "sensitive": true,
+          "onlyStages": [
+            "hr_close"
+          ]
+        }
+      ],
+      "handBack": [
+        {
+          "key": "handover_note",
+          "label": "Hand-over note",
+          "type": "long_text",
+          "required": true
+        },
+        {
+          "key": "equipment_returned",
+          "label": "Equipment returned",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "yes",
+            "not yet"
+          ]
+        },
+        {
+          "key": "closed_on",
+          "label": "Closed on",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "config": {}
+          },
+          {
+            "id": "s1",
+            "kind": "side_by_side",
+            "label": "Side by side",
+            "config": {}
+          },
+          {
+            "id": "handover",
+            "kind": "stage",
+            "label": "Hand-over",
+            "config": {
+              "target": {
+                "kind": "manager_of_person_in_field",
+                "field": "leaver"
+              },
+              "rule": "seat_holder",
+              "needs": [
+                "leaver",
+                "last_day"
+              ],
+              "returns": [
+                {
+                  "key": "handover_note",
+                  "label": "Hand-over note",
+                  "type": "long_text",
+                  "required": true
+                },
+                {
+                  "key": "open_work_moved",
+                  "label": "Open work moved",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes"
+                  ]
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "last_day",
+                "leadDays": 1
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "access",
+            "kind": "stage",
+            "label": "Access and equipment",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "it-and-systems"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "leaver",
+                "last_day"
+              ],
+              "returns": [
+                {
+                  "key": "access_plan",
+                  "label": "Access plan",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "key": "equipment_returned",
+                  "label": "Equipment returned",
+                  "type": "choice",
+                  "required": true,
+                  "choices": [
+                    "yes",
+                    "not yet"
+                  ]
+                }
+              ],
+              "clock": {
+                "kind": "by_date",
+                "field": "last_day"
+              },
+              "sendBackTo": [
+                "start"
+              ]
+            }
+          },
+          {
+            "id": "w1",
+            "kind": "wait_for_all",
+            "label": "Wait for all",
+            "config": {}
+          },
+          {
+            "id": "hr_close",
+            "kind": "stage",
+            "label": "HR close",
+            "config": {
+              "target": {
+                "kind": "unit",
+                "unit": "hr"
+              },
+              "rule": "head_of_unit",
+              "needs": [
+                "handover_note",
+                "equipment_returned"
+              ],
+              "returns": [
+                {
+                  "key": "closed_on",
+                  "label": "Closed on",
+                  "type": "date",
+                  "required": true
+                }
+              ],
+              "checklist": [
+                "An Admin removes the member in Members"
+              ],
+              "clock": {
+                "kind": "working",
+                "days": 2
+              }
+            }
+          },
+          {
+            "id": "done",
+            "kind": "hand_back",
+            "label": "Hand back",
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "s1",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "handover",
+            "branch": null
+          },
+          {
+            "from": "s1",
+            "to": "access",
+            "branch": null
+          },
+          {
+            "from": "handover",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "access",
+            "to": "w1",
+            "branch": null
+          },
+          {
+            "from": "w1",
+            "to": "hr_close",
+            "branch": null
+          },
+          {
+            "from": "hr_close",
+            "to": "done",
+            "branch": null
+          }
+        ]
+      }
+    }
+  ]
+}

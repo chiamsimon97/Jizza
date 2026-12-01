@@ -254,6 +254,7 @@ export const eventText = (e: JobEvent): string => {
     case 'job_done': return 'Handed back to the poster'
     case 'path_chosen': return `${String(p.step ?? 'A choice')} chose a path`
     case 'notified': return `${String(p.step ?? 'A notice')} told ${String(p.people ?? 0)} people`
+    case 'workflow_started': return `Started the workflow ${String(p.workflow ?? 'one of theirs')}`
     case 'viewed': return 'Opened the job'
     default: return e.kind.replace(/_/g, ' ')
   }

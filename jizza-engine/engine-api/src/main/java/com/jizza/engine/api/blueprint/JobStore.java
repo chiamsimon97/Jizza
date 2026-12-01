@@ -84,6 +84,9 @@ public interface JobStore {
   /** Whether an open job on this version of the blueprint has not yet reached the step (spec 5.8 contract check). */
   boolean hasOpenJobNotReached(UUID workspaceId, UUID blueprintId, int version, String nodeId);
 
+  /** How many open jobs run on each version of the blueprint; a version nobody runs on is left out. */
+  java.util.Map<Integer, Integer> openJobCountsByVersion(UUID workspaceId, UUID blueprintId);
+
   // ── Stage runs ────────────────────────────────────────────────────────────
 
   List<Run> runs(UUID workspaceId, UUID jobId);

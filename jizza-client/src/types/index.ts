@@ -390,6 +390,27 @@ export type UiAction =
   | { type: 'finance_form'; payload: KaiForm }
   /** A short Health form Vita filled in, to check and save right in the chat. */
   | { type: 'vita_form'; payload: VitaForm }
+  /** A filled-in "post a job" card for an organization's blueprint: nothing exists until the person presses Post. */
+  | { type: 'org_job_draft'; payload: OrgPostDraft }
+
+/** A job card Jizza filled in for the person to check and post themselves. */
+export interface OrgPostDraft {
+  id: string
+  organizationId: string
+  organization: string
+  blueprintId: string
+  blueprint: string
+  title: string
+  brief?: string
+  priority?: string
+  wantedBy?: string | null
+  allowConfidential?: boolean
+  startForm: { key: string; label: string; type: string; required: boolean; choices?: string[] }[]
+  startValues: Record<string, unknown>
+  seats: { id: string; label: string }[]
+  units: { id: string; name: string }[]
+  leftOut: string[]
+}
 
 export type KaiFormKind = 'goal' | 'loan' | 'money_lent' | 'policy' | 'asset' | 'account'
 
@@ -1013,6 +1034,8 @@ export interface WorkflowDto {
   enabled?: boolean
   /** The form whose submissions start it. */
   formId?: string | null
+  /** Other starts, such as "a job reaches me" (kind org_job_reaches_me, with the organization it is for). */
+  triggerConfig?: { kind?: string; organizationId?: string; blueprintId?: string; stage?: string } | null
 }
 
 export type RunStatus = 'RUNNING' | 'PAUSED_WAITING_INSTRUCTION' | 'WAITING' | 'DONE' | 'FAILED' | 'CANCELLED'

@@ -64,10 +64,12 @@ public class OrgSeatChangeUseCase {
   private final OrgAssignerSnapshots snapshots;
   private final OrgClockService clocks;
   private final ObjectProvider<NotificationBus> notifications;
+  private final JobTriggerStarter triggers;
 
   public OrgSeatChangeUseCase(OrgGuard guard, OrgAccess access, OrgStore org, JobStore jobs, BlueprintStore blueprints,
                               Assigner assigner, WorkspaceDirectory directory, OrgAssignerSnapshots snapshots,
-                              OrgClockService clocks, ObjectProvider<NotificationBus> notifications) {
+                              OrgClockService clocks, ObjectProvider<NotificationBus> notifications,
+                              JobTriggerStarter triggers) {
     this.guard = guard;
     this.access = access;
     this.org = org;
@@ -78,6 +80,7 @@ public class OrgSeatChangeUseCase {
     this.snapshots = snapshots;
     this.clocks = clocks;
     this.notifications = notifications;
+    this.triggers = triggers;
   }
 
   // ── Views ─────────────────────────────────────────────────────────────────
@@ -386,6 +389,7 @@ public class OrgSeatChangeUseCase {
     if (a.actingForUserId() != null) payload.put("actingFor", String.valueOf(a.actingForUserId()));
     jobs.addEvent(ws, job.id(), null, "Jizza", eventKind, run.id(), payload);
     m.add(a.userId(), job, run);
+    triggers.assigned(ws, job, run, a.userId());
   }
 
   /** Collects who must be told what arrived, one notice per person. */

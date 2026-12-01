@@ -89,6 +89,7 @@ export function OrgChart() {
     moveUnit: node => setDialog({ kind: 'moveUnit', node }),
     archiveUnit: node => setDialog({ kind: 'archiveUnit', node }),
     addSeat: node => setDialog({ kind: 'addSeat', node }),
+    notes: node => setDialog({ kind: 'notes', node }),
     seatPerson: (entry: SeatEntry) => setDialog({ kind: 'seatPerson', entry }),
     handOver: (entry: SeatEntry) => setDialog({ kind: 'handOver', entry }),
     meUserId: me,

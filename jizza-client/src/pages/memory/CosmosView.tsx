@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownUp, Brain, Lightbulb, List, Maximize2, Minus, Orbit, Pause, Play, Plus, RotateCcw, X, ZoomIn } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -17,6 +17,7 @@ import { MemoryPassportDrawer } from '@/components/cosmos/MemoryPassportDrawer'
 import { MemoryTransferPanel } from '@/components/cosmos/MemoryTransferPanel'
 import { MemoryReviewPanel } from '@/components/cosmos/MemoryReviewPanel'
 import { memoryReviewApi } from '@/api/memoryReview'
+import { useMyWorkEnabled } from '@/organization/useMyWork'
 import { useCosmosLayout, type CosmosLayout, type PlacedBody } from '@/components/cosmos/useCosmosLayout'
 
 const ITEMS_PER_BODY = 200
@@ -32,6 +33,7 @@ export function CosmosView() {
   const { agentId } = useParams()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
+  const orgMemory = useMyWorkEnabled()
   const qc = useQueryClient()
   const view: 'sky' | 'list' = agentId || params.get('view') === 'list' ? 'list' : 'sky'
   const setView = (v: 'sky' | 'list') => {
@@ -191,6 +193,11 @@ export function CosmosView() {
         description="Everything Jizza remembers about you, which agents can use it, and when they did."
  actions={
           <div className="flex items-center gap-2">
+          {orgMemory.enabled && (
+            <Link to="/memory/accounts" className="rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800">
+              Whose memory is whose
+            </Link>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setReviewOpen(true)}>
             <Lightbulb className="h-4 w-4" /> Suggestions
             {openSuggestions > 0 && (

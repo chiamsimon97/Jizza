@@ -11,6 +11,8 @@ export interface ChartActions {
   moveUnit: (node: UnitNode) => void
   archiveUnit: (node: UnitNode) => void
   addSeat: (node: UnitNode) => void
+  /** Opens the notes pinned to a unit. */
+  notes?: (node: UnitNode) => void
   makeHead: (node: UnitNode, entry: SeatEntry) => void
   seatPerson: (entry: SeatEntry) => void
   handOver: (entry: SeatEntry) => void

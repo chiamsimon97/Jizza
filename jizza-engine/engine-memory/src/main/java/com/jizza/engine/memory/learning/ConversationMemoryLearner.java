@@ -105,14 +105,30 @@ public class ConversationMemoryLearner implements MemoryLearner {
     this.audit = audit;
   }
 
+  private OrgLearning orgLearning;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setOrgLearning(OrgLearning orgLearning) {
+    this.orgLearning = orgLearning;
+  }
+
   @Override
   public void afterTurn(Turn turn) {
     if (!shouldLearn(turn)) return;
+    // A turn that handled an organization's content is learned from only when the organization allows it.
+    if (orgLearning != null && !orgLearning.mayLearn(turn.userId())) return;
     if (props.getExtraction().isAsync()) {
       // Carry the job along, so what gets saved still shows under the job that learned it.
       var job = com.jizza.engine.api.activity.Activity.current().orElse(null);
+      var org = com.jizza.engine.api.memory.OrgContentScope.current().orElse(null);
       executor.execute(() -> com.jizza.engine.api.activity.Activity.run(job, () -> {
-        safely(turn);
+        if (org == null) {
+          safely(turn);
+        } else {
+          try (var scope = com.jizza.engine.api.memory.OrgContentScope.open(org.workspaceId())) {
+            safely(turn);
+          }
+        }
         return null;
       }));
     } else {
@@ -176,7 +192,7 @@ public class ConversationMemoryLearner implements MemoryLearner {
       MemoryDraft draft = new MemoryDraft(category, content, fact.path("key").asText(null), null,
           enumOr(DataClassification.class, fact.path("classification").asText(), null),
           confidence, fact.has("importance") ? fact.path("importance").asDouble() : null,
-          MemorySource.CONVERSATION, "message:" + turn.userMessageId(), false, about, null,
+          MemorySource.CONVERSATION, OrgLearning.tag("message:" + turn.userMessageId()), false, about, null,
           expiresInDays == null || expiresInDays <= 0 ? null
               : Instant.now().plus(Duration.ofDays(expiresInDays)));
       try {

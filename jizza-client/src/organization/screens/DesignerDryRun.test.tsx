@@ -18,6 +18,7 @@ function open(d: BlueprintDetail = detail(), health: HealthWarning[] = []) {
   vi.spyOn(organizationApi, 'tree').mockResolvedValue(acmeTree())
   vi.spyOn(organizationApi, 'blueprints').mockResolvedValue([])
   vi.spyOn(organizationApi, 'blueprintVersions').mockResolvedValue([version(4)])
+  vi.spyOn(organizationApi, 'repeats').mockResolvedValue([])
   vi.spyOn(organizationApi, 'blueprintUsedBy').mockResolvedValue([])
   const healthCall = vi.spyOn(organizationApi, 'blueprintHealth').mockResolvedValue(health)
   renderWithSnapshot(<Routes><Route path="/blueprints/:id" element={<Designer />} /></Routes>, orgSnapshot('OWNER'), `/blueprints/${d.summary.id}`)

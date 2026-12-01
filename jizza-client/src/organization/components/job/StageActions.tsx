@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, HandHelping, LogOut, MessageSquareText, Play, RotateCcw, Undo2, UserCheck } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ArrowRightLeft, HandHelping, LogOut, MessageSquareText, Play, RotateCcw, Undo2, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { fieldClass } from '@/components/ui/SlideOver'
 import type { JobView, StageApi, StageView } from '@/organization/jobTypes'
@@ -54,6 +54,28 @@ function SendBackForm({ targets, busy, label, onSend, idPrefix }: {
         <textarea id={`${idPrefix}-reason`} rows={2} className={fieldClass} value={reason} onChange={e => setReason(e.target.value)} />
       </div>
       <Button type="submit" size="sm" variant="secondary" disabled={!ready} loading={busy}><Undo2 className="h-4 w-4" />{label}</Button>
+    </form>
+  )
+}
+
+/** Ad-hoc jobs: hand the stage to another unit's head, with a note that goes with it. */
+function PassOn({ units, busy, onPass, idPrefix }: { units: UnitOption[]; busy: boolean; onPass: (unitId: string, note: string) => void; idPrefix: string }) {
+  const [unit, setUnit] = useState('')
+  const [note, setNote] = useState('')
+  return (
+    <form className="space-y-2" onSubmit={e => { e.preventDefault(); if (unit) onPass(unit, note.trim()) }}>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${idPrefix}-unit`} className="text-sm font-medium text-gray-700 dark:text-gray-300">Pass it on to</label>
+        <select id={`${idPrefix}-unit`} className={fieldClass} value={unit} onChange={e => setUnit(e.target.value)}>
+          <option value="">Choose a unit…</option>
+          {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${idPrefix}-note`} className="text-sm font-medium text-gray-700 dark:text-gray-300">Note for them (optional)</label>
+        <input id={`${idPrefix}-note`} className={fieldClass} maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
+      </div>
+      <Button type="submit" size="sm" variant="secondary" disabled={!unit} loading={busy}><ArrowRightLeft className="h-4 w-4" />Pass it on</Button>
     </form>
   )
 }
@@ -154,6 +176,12 @@ export function StageActions({ stage, view, busy, run, units, compact, clock }: 
         <Disclosure label="Send back" icon={<Undo2 className="h-4 w-4" aria-hidden="true" />}>
           <SendBackForm targets={targets} busy={busy} label="Send back" idPrefix={`${prefix}-back`}
             onSend={(target, reason) => run(a => a.sendBack(stage.id, target, reason))} />
+        </Disclosure>
+      )}
+
+      {!gate && can('pass_on') && units && units.length > 0 && (
+        <Disclosure label="Pass it on" icon={<ArrowRightLeft className="h-4 w-4" aria-hidden="true" />}>
+          <PassOn units={units} busy={busy} idPrefix={`${prefix}-pass`} onPass={(unitId, note) => run(a => a.passOn(stage.id, { unitId }, note))} />
         </Disclosure>
       )}
 

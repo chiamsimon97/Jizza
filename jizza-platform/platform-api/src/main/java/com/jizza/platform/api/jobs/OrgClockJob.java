@@ -1,6 +1,8 @@
 package com.jizza.platform.api.jobs;
 
+import com.jizza.platform.usecase.organization.BlueprintRepeatUseCase;
 import com.jizza.platform.usecase.organization.OrgClockService;
+import com.jizza.platform.usecase.organization.OrgImportUseCase;
 import com.jizza.platform.usecase.organization.OrgSeatChangeUseCase;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -23,20 +25,28 @@ public class OrgClockJob {
 
   private final OrgClockService clocks;
   private final OrgSeatChangeUseCase seatChanges;
+  private final BlueprintRepeatUseCase repeats;
+  private final OrgImportUseCase imports;
 
-  public OrgClockJob(OrgClockService clocks, OrgSeatChangeUseCase seatChanges) {
+  public OrgClockJob(OrgClockService clocks, OrgSeatChangeUseCase seatChanges, BlueprintRepeatUseCase repeats,
+                     OrgImportUseCase imports) {
+    this.imports = imports;
     this.clocks = clocks;
     this.seatChanges = seatChanges;
+    this.repeats = repeats;
   }
 
   @Scheduled(cron = "0 * * * * *")
   @SchedulerLock(name = "jizza-org-clocks", lockAtMostFor = "PT10M", lockAtLeastFor = "PT20S")
   public void run() {
     try {
+      imports.resumeAll();
       int sent = clocks.tick();
       if (sent > 0) log.info("Organization clock job sent {} notices", sent);
       int away = seatChanges.tickAway(clocks.now(), null);
       if (away > 0) log.info("Organization clock job applied {} out-of-office changes", away);
+      int posted = repeats.tick(clocks.now(), null);
+      if (posted > 0) log.info("Organization clock job posted {} repeating jobs", posted);
     } catch (RuntimeException e) {
       log.warn("Organization clock job failed", e);
     }

@@ -99,14 +99,30 @@ public class OutputMemoryLearner implements OutputLearner {
     this.audit = audit;
   }
 
+  private OrgLearning orgLearning;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setOrgLearning(OrgLearning orgLearning) {
+    this.orgLearning = orgLearning;
+  }
+
   @Override
   public void afterJob(JobOutput output) {
     if (!props.isEnabled() || !props.getExtraction().isEnabled()) return;
     if (output.findings() == null || output.findings().stream().noneMatch(f -> f.service() != null)) return;
+    // Output that came from an organization's content is learned from only when it allows it.
+    if (orgLearning != null && !orgLearning.mayLearn(output.userId())) return;
     if (props.getExtraction().isAsync()) {
       var job = Activity.current().orElse(null);
+      var org = com.jizza.engine.api.memory.OrgContentScope.current().orElse(null);
       executor.execute(() -> Activity.run(job, () -> {
-        safely(output);
+        if (org == null) {
+          safely(output);
+        } else {
+          try (var scope = com.jizza.engine.api.memory.OrgContentScope.open(org.workspaceId())) {
+            safely(output);
+          }
+        }
         return null;
       }));
     } else {
@@ -137,7 +153,7 @@ public class OutputMemoryLearner implements OutputLearner {
     JsonNode parsed = ConversationMemoryLearner.parse(response.text());
     if (parsed == null) return 0;
 
-    String sourceRef = "tool:" + String.join(", ", services(output));
+    String sourceRef = OrgLearning.tag("tool:" + String.join(", ", services(output)));
     int stored = 0;
     int max = props.getExtraction().getMaxFactsPerTurn();
     for (JsonNode fact : parsed.path("facts")) {

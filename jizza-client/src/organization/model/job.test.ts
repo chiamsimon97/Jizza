@@ -139,6 +139,7 @@ describe('closed jobs and the activity list', () => {
     expect(eventText(event('sent_back', { from: 'Engineering', to: 'BA', reason: 'Missing' }))).toBe('Sent back from Engineering to BA. Reason: Missing')
     expect(eventText(event('priority_changed', { from: 'normal', to: 'urgent' }))).toBe('Priority changed from Normal to Urgent')
     expect(eventText(event('handed_back', { stage: 'BA' }))).toBe('Handed back BA')
+    expect(eventText(event('workflow_started', { workflow: 'Draft the PM notes' }))).toBe('Started the workflow Draft the PM notes')
   })
 })
 

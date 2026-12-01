@@ -25,7 +25,8 @@ export function HubLayout({ hub: id }: { hub: HubId }) {
         <nav aria-label={hub.label}
           className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
           {hub.tabs.map(tab => {
-            const active = pathMatches(tab, pathname)
+            // Of two tabs that both match, the more specific address wins (Blueprints and Blueprints > Templates).
+            const active = pathMatches(tab, pathname) && !hub.tabs.some(o => o !== tab && o.to.length > tab.to.length && pathMatches(o, pathname))
             const Icon = tab.icon
             return (
               <NavLink key={tab.to} to={tab.to} aria-current={active ? 'page' : undefined}

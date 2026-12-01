@@ -11,6 +11,7 @@ import { useAuthorization } from '@/auth/useAuthorization'
 import { ROLE_LABELS } from '@/lib/permissions'
 import type { WorkspaceRole } from '@/types'
 import { AwayDialog } from './AwayDialog'
+import { UnitNotesDialog } from './UnitNotesDialog'
 import { Actions, Problem } from './DialogParts'
 import { SeatNotice } from './SeatNotice'
 
@@ -24,6 +25,7 @@ export type ChartDialog =
   | { kind: 'seatPerson'; entry: SeatEntry }
   | { kind: 'handOver'; entry: SeatEntry }
   /** Out of office for the holder of a seat, or for the viewer when the person is given. */
+  | { kind: 'notes'; node: UnitNode }
   | { kind: 'away'; person: { userId: string; name: string }; self: boolean }
 
 interface Common {
@@ -46,6 +48,7 @@ export function ChartDialogs({ dialog, ...common }: Common & { dialog: ChartDial
     case 'addSeat': return <AddSeat node={dialog.node} {...common} />
     case 'seatPerson': return <SeatPerson entry={dialog.entry} {...common} />
     case 'handOver': return <HandOver entry={dialog.entry} {...common} />
+    case 'notes': return <UnitNotesDialog unitId={dialog.node.unit.id} unitName={dialog.node.unit.name} onClose={common.onClose} />
     case 'away': return <AwayDialog person={dialog.person} self={dialog.self} members={common.members} onClose={common.onClose} onDone={common.onDone} />
   }
 }

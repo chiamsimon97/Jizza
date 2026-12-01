@@ -182,6 +182,17 @@ public class WorkflowUseCase {
     return workflows.setFormTrigger(workflowId, formId);
   }
 
+  /** Sets the trigger filters (the kind and what narrows it); null clears them. The caller has checked them. */
+  @Transactional
+  public WorkflowDto setTriggerConfig(UUID userId, UUID workflowId, JsonNode triggerConfig) {
+    WorkflowDto workflow = ownedBy(userId, workflowId);
+    WorkflowDto saved = workflows.setTriggerConfig(workflowId, triggerConfig);
+    audit.record(userId, ActorType.USER, null, "workflow.trigger_config", workflow.name(),
+        Json.obj().put("workflowId", workflowId.toString())
+            .put("kind", triggerConfig == null ? null : triggerConfig.path("kind").asText(null)));
+    return saved;
+  }
+
   /**
    * Makes a service trigger start the workflow whenever it fires; null for none. The caller checks
    * the trigger is one of theirs.

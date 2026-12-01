@@ -543,11 +543,33 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     var ownJob = ownerFirm.get("/api/organization/jobs/" + firm.get("/api/organization/jobs/")).json();
     assertThat(ownJob.path("title").asText()).isEqualTo("Owner's job");
     assertThat(ownJob.path("status").asText()).as("nobody changed the owner's job").isEqualTo("done");
+    // Repeats follow their blueprint: another account finds neither the blueprint's repeats nor a way to add one.
+    String ownerBlueprint = firm.get("/api/organization/blueprints/");
+    for (ApiClient intruder : List.of(other, otherFirm)) {
+      assertThat(intruder.get("/api/organization/blueprints/" + ownerBlueprint + "/repeats").status()).isEqualTo(404);
+      assertThat(intruder.post("/api/organization/blueprints/" + ownerBlueprint + "/repeats", Map.of("title", "Hijacked",
+          "schedule", Map.of("every", "daily"), "fromSeatId", firm.get("/api/organization/seats/"))).status()).isEqualTo(404);
+    }
+    // An import and "Invite everyone planned" only ever act on the caller's own account: another account's file,
+    // even one that names the owner's units, adds nothing to the owner's tree and its progress shows nothing of the owner's.
+    int ownerSeats = ownerFirm.get("/api/organization/tree").json().path("seats").size();
+    var foreign = otherFirm.post("/api/organization/import", Map.of("apply", true,
+        "csv", "unit_path,seat_title,position,holder_name,holder_email\nEngineering,Intruder,Anything,Mallory,mallory@other.test\n"));
+    assertThat(foreign.status()).as(foreign.body()).isLessThan(500);
+    assertThat(ownerFirm.get("/api/organization/tree").json().path("seats")).hasSize(ownerSeats);
+    assertThat(otherFirm.get("/api/organization/import/invite-planned").json().path("total").asInt()).isZero();
     // The other account's own organization lists none of the owner's ids, jobs included, and so does My work.
     String theirs = otherFirm.get("/api/organization/tree").body()
         + otherFirm.get("/api/organization/jobs?status=all").body() + otherFirm.get("/api/me/org-work").body()
-        + other.get("/api/me/org-work").body();
+        + other.get("/api/me/org-work").body()
+        + otherFirm.get("/api/me/org-memory").body() + other.get("/api/me/org-memory").body();
     for (String id : firm.values()) assertThat(theirs).doesNotContain(id);
+    // "Whose memory is whose" lists only the caller's own accounts, and forgetting reaches only their own.
+    for (var account : other.get("/api/me/org-memory").json().path("accounts")) {
+      assertThat(account.path("account").asText()).isEqualTo("Other's firm");
+    }
+    assertThat(other.post("/api/me/org-memory/" + UUID.randomUUID() + "/forget", Map.of()).status())
+        .isEqualTo(404);
     // And a unit id in a request body cannot attach the other account's new seat to the owner's tree.
     var seat = otherFirm.post("/api/organization/seats", Map.of("unitId", firm.get("/api/organization/units/"),
         "positionId", firm.get("/api/organization/positions/"), "title", "Intruder"));

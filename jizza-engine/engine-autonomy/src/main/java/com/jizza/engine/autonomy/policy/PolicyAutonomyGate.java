@@ -141,6 +141,17 @@ public class PolicyAutonomyGate implements AutonomyGate {
     this.actionTypeSources = actionTypeSources;
   }
 
+  /** Tells whether a workflow was started by a job reaching a person in an organization. Optional. */
+  private com.jizza.engine.persistence.repository.WorkflowRepository workflows;
+
+  @Autowired(required = false)
+  public void setWorkflows(com.jizza.engine.persistence.repository.WorkflowRepository workflows) {
+    this.workflows = workflows;
+  }
+
+  /** The trigger kind a person's workflow has when a job reaching them starts it. */
+  public static final String ORG_TRIGGER = "org_job_reaches_me";
+
   @Autowired
   public PolicyAutonomyGate(AutonomyPolicyRepository policies, AgentRepository agents,
                             GeneratedToolRepository tools, GuardrailConditions conditions,
@@ -178,7 +189,36 @@ public class PolicyAutonomyGate implements AutonomyGate {
       return decision.withRule(AutonomyRule.ASK,
           "Changing a page in your browser always needs your approval in chat");
     }
+    if (decision.rule().strictness() < AutonomyRule.ASK.strictness() && asksInOrgTrigger(ctx, decision)) {
+      return decision.withRule(AutonomyRule.ASK,
+          "This workflow starts when a job reaches you, so anything it sends, deletes or pays outside "
+              + "the organization asks until you allow it for this workflow");
+    }
     return decision;
+  }
+
+  /**
+   * A workflow that starts when a job reaches a person handles the organization's content, so its
+   * first send, delete or payment outside the organization asks until a rule scoped to that very
+   * workflow allows it. The organization's own tools are left to their own defaults.
+   */
+  private boolean asksInOrgTrigger(GuardrailContext ctx, Decision decision) {
+    if (workflows == null || ctx.workflowId() == null || ctx.toolRef() == null
+        || ctx.toolRef().startsWith("org_")) return false;
+    ActionType type = decision.actionType();
+    if (type != ActionType.SEND && type != ActionType.DELETE && type != ActionType.MONEY) return false;
+    boolean orgTriggered = workflows.findById(ctx.workflowId())
+        .map(w -> w.getTriggerConfig() != null
+            && ORG_TRIGGER.equals(w.getTriggerConfig().path("kind").asText()))
+        .orElse(false);
+    if (!orgTriggered) return false;
+    return decision.policyId() == null || policies.findById(decision.policyId())
+        .map(p -> !ctx.workflowId().equals(p.getWorkflowId())).orElse(true);
+  }
+
+  private static boolean conservativeClassRule(AutonomyPolicyEntity policy) {
+    return policy.getRule() == AutonomyRule.ASK && !policy.isLocked() && policy.getWorkflowId() == null
+        && policy.getWorkspaceId() == null && AutonomyGate.ANY_SIDE_EFFECTING.equals(policy.getToolRef());
   }
 
   /** True when a tool source says this call must be approved whatever the rules allow. */
@@ -263,11 +303,20 @@ public class PolicyAutonomyGate implements AutonomyGate {
           continue;
         }
       }
+      // The standing "ask for anything side-effecting" is only the conservative default, so a tool
+      // source that knows its own call is safe (or must ask) speaks before it.
+      if (conservativeClassRule(policy) && sourceDefault(agent.getId(), ctx.toolRef()).isPresent()) break;
       Decision decision = fromRule(policy, ctx, type, agent);
       return finish(decision, fellThrough, ceiling, ceilingLabel, agent, type, policy);
     }
 
-    Decision fallback = type.sideEffecting()
+    Optional<AutonomyRule> sourceDefault = sourceDefault(agent.getId(), ctx.toolRef());
+    Decision fallback = sourceDefault.isPresent()
+        ? new Decision(sourceDefault.get(), sourceDefault.get() == AutonomyRule.ALLOW
+            ? "allowed by default: it only changes the organization's own record"
+            : "This hands work on in the organization, so it needs your approval",
+            "default-source", null, type, false)
+        : type.sideEffecting()
         ? new Decision(AutonomyRule.ASK,
             "This changes something outside Jizza, so it needs your approval",
             "default-conservative", null, type, false)
@@ -340,6 +389,16 @@ public class PolicyAutonomyGate implements AutonomyGate {
         // An unknown tool is treated as the most consequential kind: unrecognised is not the same
         // as harmless.
         .orElse(new Resolved(ActionType.MONEY, null));
+  }
+
+  /** What a tool's source says to do when no rule covers it; empty when it has no opinion. */
+  private Optional<AutonomyRule> sourceDefault(UUID agentId, String toolRef) {
+    if (actionTypeSources == null) return Optional.empty();
+    for (var source : actionTypeSources) {
+      Optional<AutonomyRule> rule = source.defaultRule(agentId, toolRef);
+      if (rule.isPresent()) return rule;
+    }
+    return Optional.empty();
   }
 
   /** The first answer a configured source gives; empty when none knows the tool. */

@@ -37,6 +37,12 @@ public class MemoryScopes {
    * domain sees shared facts only. No agent sees a restricted fact.
    */
   public MemoryScope forAgent(AgentEntity agent) {
+    MemoryScope scope = baseScope(agent);
+    // Working with an organization's content: health and financial facts stay out of reach.
+    return com.jizza.engine.api.memory.OrgContentScope.active() ? scope.withoutSensitive() : scope;
+  }
+
+  private MemoryScope baseScope(AgentEntity agent) {
     if (agent.isOrchestrator()) {
       return props.isOrchestratorSeesAllDomains() ? MemoryScope.everyDomain() : MemoryScope.sharedOnly();
     }

@@ -29,6 +29,23 @@ public class OrgGuard {
     public WorkspaceRole role() { return member.role(); }
   }
 
+  /** Who is really acting for the person: their workflow or their agent, named in what they do. */
+  private static final ThreadLocal<String> VIA = new ThreadLocal<>();
+
+  /** Until the handle is closed, what the person does is recorded as done by their workflow or agent. */
+  public static Via via(String label) {
+    String previous = VIA.get();
+    VIA.set(label);
+    return () -> {
+      if (previous == null) VIA.remove(); else VIA.set(previous);
+    };
+  }
+
+  /** Closing it puts the person back to acting as themselves. */
+  public interface Via extends AutoCloseable {
+    @Override void close();
+  }
+
   private final WorkspaceDirectory directory;
   private final OrgStore store;
   private final AuditLog audit;
@@ -47,7 +64,8 @@ public class OrgGuard {
         .orElseThrow(() -> new NotFoundException("Account", access.workspaceId()));
     String name = store.profile(access.workspaceId(), access.userId())
         .map(p -> p.displayName()).orElse(m.email());
-    return new Ctx(access, m, name);
+    String via = VIA.get();
+    return new Ctx(access, m, via == null ? name : name + "'s " + via);
   }
 
   /** An active member of an account that has turned Blueprints on. */

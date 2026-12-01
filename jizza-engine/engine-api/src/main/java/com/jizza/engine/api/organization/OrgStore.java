@@ -26,6 +26,19 @@ public interface OrgStore {
   OrgRecords.Settings updateSettings(UUID workspaceId, JsonNode calendar, boolean agentsMayRead,
                                      boolean agentsMayRemember, JsonNode escalation, String jobPrefix);
 
+  // ── Unit notes (spec 2.12) ────────────────────────────────────────────────
+
+  /** Newest first. */
+  List<OrgRecords.UnitNote> unitNotes(UUID workspaceId, UUID unitId);
+
+  OrgRecords.UnitNote addUnitNote(UUID workspaceId, UUID unitId, String body, UUID authorUserId, String authorName);
+
+  Optional<OrgRecords.UnitNote> unitNote(UUID workspaceId, UUID noteId);
+
+  boolean deleteUnitNote(UUID workspaceId, UUID noteId);
+
+  int countUnitNotes(UUID workspaceId, UUID unitId);
+
   // ── Holidays (spec 2.9) ───────────────────────────────────────────────────
 
   List<OrgRecords.Holiday> holidays(UUID workspaceId);

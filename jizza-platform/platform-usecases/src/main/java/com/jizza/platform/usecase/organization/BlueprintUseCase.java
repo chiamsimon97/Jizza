@@ -58,7 +58,8 @@ public class BlueprintUseCase {
                         boolean hasDraft, boolean canEdit, boolean canPublish, boolean canStart, Instant updatedAt) {}
 
   public record VersionView(int version, JsonNode graph, JsonNode startForm, JsonNode handBack, JsonNode defaults,
-                            Instant publishedAt, String publishedByName, JsonNode checkReport) {}
+                            Instant publishedAt, String publishedByName, JsonNode checkReport,
+                            Integer runningJobs) {}
 
   public record Detail(Summary summary, JsonNode startRule, VersionView draft, VersionView published) {}
 
@@ -145,8 +146,15 @@ public class BlueprintUseCase {
   public List<VersionView> versions(Access who, UUID id) {
     var ctx = guard.enabled(who);
     Rights rights = rights(ctx);
-    visible(ctx.workspaceId(), id, rights);
-    return store.versions(ctx.workspaceId(), id).stream().map(BlueprintUseCase::view).toList();
+    Blueprint bp = visible(ctx.workspaceId(), id, rights);
+    // Only people who may change the blueprint see how many jobs run on each version; it is a count, never a job.
+    java.util.Map<Integer, Integer> running = rights.canEdit(bp) ? jobs.openJobCountsByVersion(ctx.workspaceId(), id) : null;
+    return store.versions(ctx.workspaceId(), id).stream().map(v -> {
+      VersionView base = view(v);
+      return new VersionView(base.version(), base.graph(), base.startForm(), base.handBack(), base.defaults(),
+          base.publishedAt(), base.publishedByName(), base.checkReport(),
+          running == null || !v.published() ? null : running.getOrDefault(v.version(), 0));
+    }).toList();
   }
 
   /** The blueprints whose current published version opens this one in a stage. */
@@ -379,11 +387,13 @@ public class BlueprintUseCase {
     boolean owner() { return ctx.role() == WorkspaceRole.OWNER; }
 
     boolean canEdit(Blueprint bp) {
+      if (AdhocUseCase.KIND.equals(bp.kind())) return false;
       return bp.company() ? effective.holds(Permissions.BLUEPRINT_COMPANY_DESIGN)
           : effective.coversUnit(Permissions.BLUEPRINT_DESIGN, snapshot, bp.ownerUnitId());
     }
 
     boolean canPublish(Blueprint bp) {
+      if (AdhocUseCase.KIND.equals(bp.kind())) return false;
       return bp.company() ? effective.holds(Permissions.BLUEPRINT_COMPANY_DESIGN)
           : effective.coversUnit(Permissions.BLUEPRINT_PUBLISH, snapshot, bp.ownerUnitId());
     }
@@ -412,6 +422,16 @@ public class BlueprintUseCase {
     return new Rights(ctx, snapshot, access.effective(snapshot, ctx.workspaceId(), ctx.userId()));
   }
 
+  /** What the caller may do with one blueprint; used by repeats. A blueprint they cannot see is not found. */
+  record Standing(OrgGuard.Ctx ctx, Blueprint blueprint, boolean canEdit, boolean canStart) {}
+
+  Standing standing(Access who, UUID id) {
+    var ctx = guard.enabled(who);
+    Rights rights = rights(ctx);
+    Blueprint bp = visible(ctx.workspaceId(), id, rights);
+    return new Standing(ctx, bp, rights.canEdit(bp), rights.canStart(bp));
+  }
+
   private Blueprint visible(UUID ws, UUID id, Rights rights) {
     return store.blueprint(ws, id).filter(rights::canView).orElseThrow(() -> new NotFoundException("Blueprint", id));
   }
@@ -427,7 +447,7 @@ public class BlueprintUseCase {
 
   // ── Checking ──────────────────────────────────────────────────────────────
 
-  private BlueprintCheck.Report report(UUID ws, Blueprint bp, JsonNode graph, JsonNode startForm, JsonNode handBack) {
+  BlueprintCheck.Report report(UUID ws, Blueprint bp, JsonNode graph, JsonNode startForm, JsonNode handBack) {
     BlueprintGraph parsed = BlueprintCodec.graph(graph);
     List<Field> start = BlueprintCodec.fields(startForm);
     List<Field> back = BlueprintCodec.fields(handBack);
@@ -515,7 +535,7 @@ public class BlueprintUseCase {
 
   private static VersionView view(Version v) {
     return v == null ? null : new VersionView(v.version(), v.graph(), v.startForm(), v.handBack(), v.defaults(),
-        v.publishedAt(), v.publishedByName(), v.checkReport());
+        v.publishedAt(), v.publishedByName(), v.checkReport(), null);
   }
 
   private void checkNameFree(UUID ws, String name, UUID self) {
