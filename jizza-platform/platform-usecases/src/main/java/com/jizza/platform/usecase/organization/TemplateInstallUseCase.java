@@ -136,7 +136,7 @@ public class TemplateInstallUseCase {
     return org.units(ws).stream().noneMatch(u -> u.active() && !u.kind().isRoot())
         && org.seats(ws).stream().noneMatch(Seat::active)
         && org.positions(ws).stream().noneMatch(Position::active)
-        && blueprints.blueprints(ws).isEmpty();
+        && blueprints.blueprints(ws).stream().allMatch(b -> AdhocUseCase.KIND.equals(b.kind()));
   }
 
   // ── One install ───────────────────────────────────────────────────────────

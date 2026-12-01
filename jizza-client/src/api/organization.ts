@@ -10,6 +10,7 @@ import type {
 import type {
   JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
 } from '@/organization/jobTypes'
+import type { UnitNote, UnitNotePage } from '@/organization/types'
 import type {
   AwayInput, AwayPreview, AwayPreviewInput, AwayView, LevelInput, OrgAccessView, OrgHoliday, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
 } from '@/organization/types'
@@ -121,6 +122,12 @@ export const organizationApi = {
     api.post<JobView>(`/api/organization/jobs/${id}/files`, { fileId, stageRunId: stageRunId ?? null }),
   addParticipant: (id: string, userId: string) => api.post<JobView>(`/api/organization/jobs/${id}/participants`, { userId }),
   removeParticipant: (id: string, userId: string) => api.delete<JobView>(`/api/organization/jobs/${id}/participants/${userId}`),
+  /** A finished ad-hoc job, copied into a draft blueprint (one stage for each pass). Nothing is published. */
+  jobToBlueprint: (id: string, body: { name?: string; ownerUnitId?: string }) =>
+    api.post<BlueprintDetail>(`/api/organization/jobs/${id}/to-blueprint`, { kind: 'team', ...body }),
+  unitNotes: (unitId: string) => api.get<UnitNotePage>(`/api/organization/units/${unitId}/notes`),
+  addUnitNote: (unitId: string, body: string) => api.post<UnitNote>(`/api/organization/units/${unitId}/notes`, { body }),
+  deleteUnitNote: (unitId: string, noteId: string) => api.delete<void>(`/api/organization/units/${unitId}/notes/${noteId}`),
   unitQueue: (unitId: string) => api.get<QueueItem[]>(`/api/organization/units/${unitId}/queue`),
 }
 
@@ -128,6 +135,7 @@ export const organizationApi = {
 export function orgStageApi(jobId: string): StageApi {
   const at = (runId: string, action: string) => `/api/organization/jobs/${jobId}/stages/${runId}/${action}`
   return {
+    passOn: (runId, to, note) => api.post<JobView>(at(runId, 'pass-on'), { ...to, note }),
     start: runId => api.post<JobView>(at(runId, 'start')),
     claim: runId => api.post<JobView>(at(runId, 'claim')),
     release: runId => api.post<JobView>(at(runId, 'release')),

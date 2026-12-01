@@ -86,6 +86,11 @@ function UnitSection({ node, collapsed, toggle, actions }: {
             </ul>
           )}
           {node.seats.length === 0 && <p className="py-3 text-sm text-gray-500 dark:text-gray-400">No seats in this unit yet.</p>}
+          {actions.notes && (
+            <div className="pt-1">
+              <Button size="sm" variant="ghost" aria-label={`Notes on ${unit.name}`} onClick={() => actions.notes?.(node)}>Notes</Button>
+            </div>
+          )}
           {(actions.canSeats || actions.canTree) && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a seat to ${unit.name}`} onClick={() => actions.addSeat(node)}>Add seat</Button>}

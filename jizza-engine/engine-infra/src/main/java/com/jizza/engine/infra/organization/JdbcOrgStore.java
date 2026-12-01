@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +55,45 @@ public class JdbcOrgStore implements OrgStore {
   public Optional<OrgRecords.Settings> settings(UUID ws) {
     return jdbc.query("select " + SETTINGS + " from org_settings where workspace_id = ?",
         JdbcOrgStore::settings, ws).stream().findFirst();
+  }
+
+  private static final RowMapper<OrgRecords.UnitNote> NOTE = (rs, i) -> new OrgRecords.UnitNote(
+      rs.getObject("id", UUID.class), rs.getObject("workspace_id", UUID.class), rs.getObject("unit_id", UUID.class),
+      rs.getString("body"), rs.getObject("author_user_id", UUID.class), rs.getString("author_name"),
+      rs.getTimestamp("created_at").toInstant());
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<OrgRecords.UnitNote> unitNotes(UUID ws, UUID unitId) {
+    return jdbc.query("select * from org_unit_note where workspace_id = ? and unit_id = ? order by created_at desc, id",
+        NOTE, ws, unitId);
+  }
+
+  @Override
+  @Transactional
+  public OrgRecords.UnitNote addUnitNote(UUID ws, UUID unitId, String body, UUID authorUserId, String authorName) {
+    return jdbc.queryForObject("insert into org_unit_note (workspace_id, unit_id, body, author_user_id, author_name) "
+        + "values (?, ?, ?, ?, ?) returning *", NOTE, ws, unitId, body, authorUserId, authorName);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<OrgRecords.UnitNote> unitNote(UUID ws, UUID noteId) {
+    return jdbc.query("select * from org_unit_note where workspace_id = ? and id = ?", NOTE, ws, noteId).stream().findFirst();
+  }
+
+  @Override
+  @Transactional
+  public boolean deleteUnitNote(UUID ws, UUID noteId) {
+    return jdbc.update("delete from org_unit_note where workspace_id = ? and id = ?", ws, noteId) > 0;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public int countUnitNotes(UUID ws, UUID unitId) {
+    Integer n = jdbc.queryForObject("select count(*) from org_unit_note where workspace_id = ? and unit_id = ?",
+        Integer.class, ws, unitId);
+    return n == null ? 0 : n;
   }
 
   @Override

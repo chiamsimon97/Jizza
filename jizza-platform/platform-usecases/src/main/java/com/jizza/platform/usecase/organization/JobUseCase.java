@@ -6,6 +6,7 @@ import com.jizza.engine.api.authz.Access;
 import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.blueprint.Assigner;
 import com.jizza.engine.api.blueprint.BlueprintCodec;
+import com.jizza.engine.api.blueprint.Rule;
 import com.jizza.engine.api.blueprint.BlueprintGraph;
 import com.jizza.engine.api.blueprint.BlueprintStore;
 import com.jizza.engine.api.blueprint.BlueprintStore.Blueprint;
@@ -91,7 +92,7 @@ public class JobUseCase {
 
   public record PersonRef(UUID userId, String name, UUID seatId) {}
 
-  public record BlueprintRef(UUID id, String name, int version) {}
+  public record BlueprintRef(UUID id, String name, int version, String kind) {}
 
   public record StageView(UUID id, String nodeId, String label, String kind, int attempt, String status, UUID unitId,
                           String unitName, UUID seatId, UUID assigneeUserId, String assigneeName, String badge,
@@ -109,6 +110,20 @@ public class JobUseCase {
 
   public record JobLink(UUID id, String number, String title, String status) {}
 
+  public record GateDecision(String stage, String decision, String comment, String by, Instant at) {}
+
+  public record StageTime(String stage, int attempts, long seconds, List<String> doneBy) {}
+
+  /** A one-paragraph draft, built from the job's own facts, shown only where agents may read; never stored. */
+  public record DraftSummary(String text, boolean draft) {}
+
+  /**
+   * The hand-back report of a finished job (spec 5.14): each contract field with who filled it, gate
+   * decisions, time per stage, how often it was reworked, and the files. Hidden fields stay out.
+   */
+  public record Report(List<HandBackField> fields, int filled, int total, List<GateDecision> gates, List<StageTime> stages,
+                       long totalSeconds, int reworkCount, List<FileView> files, DraftSummary summary) {}
+
   public record ParticipantView(UUID userId, String name, String reason) {}
 
   /** The job page, at the caller's view level: Full, Progress or Brief (spec 2.5). */
@@ -118,7 +133,8 @@ public class JobUseCase {
                         boolean awaitingPoster, List<Field> startForm, JsonNode startValues, JsonNode record,
                         List<StageView> stages, List<HandBackField> handBack, List<EventView> events,
                         List<CommentView> comments, List<FileView> files, List<ParticipantView> participants,
-                        List<JobLink> children, JobLink parent, List<String> jobActions, OrgClockService.Likely estimate) {}
+                        List<JobLink> children, JobLink parent, List<String> jobActions, OrgClockService.Likely estimate,
+                        Report report) {}
 
   public record JobSummary(UUID id, String number, String title, String status, String priority, boolean confidential,
                            UUID blueprintId, String blueprintName, String postedByName, LocalDate wantedBy,
@@ -358,6 +374,52 @@ public class JobUseCase {
       store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "handed_back", done.id(), Json.obj()
           .put("stage", run.nodeLabel()).put("attempt", run.attempt()).set("keys", Json.toNode(keys(cleaned))));
       return true;
+    });
+  }
+
+  /** Passes an ad-hoc stage to another unit's head or to a seat's holder; the stage stays where it is on the route. */
+  @Transactional
+  public JobView passOn(Access who, UUID jobId, UUID runId, UUID unitId, UUID seatId, String note) {
+    return act(who, jobId, runId, (l, run) -> {
+      if ("done".equals(run.status()) || "sent_back".equals(run.status())) return false;
+      if (!"waiting".equals(run.status()) && !"active".equals(run.status())) throw new ConflictException("This stage is no longer open.");
+      if (!"adhoc".equals(l.bp.kind()) || run.gate()) throw new ConflictException("Only an ad-hoc job can be passed on.");
+      requireAssignee(l, run);
+      if ((unitId == null) == (seatId == null)) throw new ValidationException("Choose a unit or a seat to pass it on to.");
+      int passes = (int) store.runs(l.ws(), l.job.id()).stream().filter(r -> r.nodeId().equals(run.nodeId())).count();
+      if (passes > AdhocUseCase.MAX_PASSES) throw new ConflictException("This job has been passed on too many times.");
+      Unit toUnit = null;
+      Seat toSeat = null;
+      if (unitId != null) {
+        toUnit = org.unit(l.ws(), unitId).filter(Unit::active).orElseThrow(() -> new ValidationException("Choose a unit that is in this organization."));
+      } else {
+        toSeat = org.seat(l.ws(), seatId).orElseThrow(() -> new ValidationException("Choose a seat that is in this organization."));
+      }
+      String cleaned = note == null ? null : note.trim();
+      if (cleaned != null && cleaned.length() > 500) throw new ValidationException("The note is too long.");
+      if (cleaned != null && cleaned.isEmpty()) cleaned = null;
+      var target = toUnit != null
+          ? new com.jizza.engine.api.blueprint.Target(com.jizza.engine.api.blueprint.Target.Kind.UNIT, null, toUnit.id(), false, null, List.of(), null, false)
+          : new com.jizza.engine.api.blueprint.Target(com.jizza.engine.api.blueprint.Target.Kind.SEAT, toSeat.id(), null, false, null, List.of(), null, false);
+      store.finish(l.ws(), run.id(), "done", null);
+      clocks.refresh(l.ws(), run.id());
+      l.passTarget = target;
+      try {
+        enter(l, new JobEngine.Enter(run.nodeId(), run.attempt() + 1), l.ctx);
+      } finally {
+        l.passTarget = null;
+      }
+      Run next = store.runs(l.ws(), l.job.id()).stream().filter(r -> r.nodeId().equals(run.nodeId()) && r.attempt() == run.attempt() + 1)
+          .findFirst().orElseThrow();
+      if (cleaned != null) {
+        store.move(l.ws(), next.id(), next.seatId(), next.assigneeUserId(), next.assigneeName(), next.actingForUserId(),
+            next.intendedSeatId(), next.status(), cleaned);
+      }
+      ObjectNode payload = Json.obj().put("stage", run.nodeLabel()).put("from", l.ctx.actorName())
+          .put("to", next.assigneeName() == null ? (toUnit != null ? toUnit.name() : "a seat") : next.assigneeName());
+      if (cleaned != null) payload.put("note", cleaned);
+      store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "passed_on", run.id(), payload);
+      return false;
     });
   }
 
@@ -684,6 +746,8 @@ public class JobUseCase {
     ObjectNode record;
     int rework;
     boolean recordChanged;
+    /** Set while an ad-hoc stage is passed on: where the next run goes, in place of the stage's own target. */
+    com.jizza.engine.api.blueprint.Target passTarget;
     private OrgSnapshot snapshot;
 
     Loaded(OrgGuard.Ctx ctx, Job job, Blueprint bp, Version version) {
@@ -934,10 +998,10 @@ public class JobUseCase {
   /** A stage or gate is reached: assign it and open its stage run. Returns the follow-up when it settles itself. */
   private Optional<JobEngine.Advance> enter(Loaded l, JobEngine.Enter e, OrgGuard.Ctx actor) {
     BlueprintGraph.Node node = l.node(e.nodeId());
-    BlueprintCodec.StageSpec spec = BlueprintCodec.stage(node);
+    BlueprintCodec.StageSpec spec = l.passTarget != null ? passSpec(BlueprintCodec.stage(node), l.passTarget) : BlueprintCodec.stage(node);
     boolean gate = node.kind() == NodeKind.GATE;
     UUID ws = l.ws();
-    Optional<Assigner.Assignment> again = e.attempt() > 1 ? sameHolder(l, node, e.attempt()) : Optional.empty();
+    Optional<Assigner.Assignment> again = e.attempt() > 1 && l.passTarget == null ? sameHolder(l, node, e.attempt()) : Optional.empty();
     Assigner.Assignment a = again.orElseGet(() -> assignment(l, node, spec, gate));
     UUID rootUnit = org.root(ws).map(Unit::id).orElseThrow();
     UUID unit = a.unitId() != null ? a.unitId() : firstUnit(spec, rootUnit);
@@ -988,6 +1052,11 @@ public class JobUseCase {
       }
     }
     return Optional.empty();
+  }
+
+  private static BlueprintCodec.StageSpec passSpec(BlueprintCodec.StageSpec s, com.jizza.engine.api.blueprint.Target target) {
+    return new BlueprintCodec.StageSpec(target, target.unitBased() ? Rule.HEAD_OF_UNIT : Rule.SEAT_HOLDER, s.exclude(), s.needs(),
+        s.draftHints(), s.returns(), s.checklist(), s.clock(), s.sendBackTo(), s.maxAttempts(), null, s.positionIds(), false);
   }
 
   /** The seat whose work a stage is, when a vacancy sent it to a head: the seat target, or the target unit's head seat. */
@@ -1183,7 +1252,7 @@ public class JobUseCase {
       Seat seat = snapshot.seats().get(l.job.postedFromSeatId());
       if (seat != null && seat.holderUserId() != null) to = seat.holderUserId();
     }
-    if (to != null) tell(l, to, "Handed back to you: " + l.job.numberText() + " " + l.job.title(), null);
+    if (to != null) tell(l, to, "Handed back to you: " + l.job.numberText() + " " + l.job.title() + reportLine(l), null);
     l.job = store.job(ws, l.job.id()).orElseThrow();
   }
 
@@ -1330,7 +1399,7 @@ public class JobUseCase {
   }
 
   /** Who may start a blueprint: see {@link BlueprintUseCase}; repeated here over the same snapshot. */
-  private boolean mayStart(OrgGuard.Ctx ctx, OrgSnapshot snapshot, Effective effective, Blueprint bp) {
+  boolean mayStart(OrgGuard.Ctx ctx, OrgSnapshot snapshot, Effective effective, Blueprint bp) {
     if (bp.archived() || bp.currentVersion() == null) return false;
     if (ctx.role() == WorkspaceRole.OWNER) return true;
     if (!effective.holds(Permissions.JOB_POST)) return false;
@@ -1427,6 +1496,8 @@ public class JobUseCase {
       if (n.kind() == NodeKind.STAGE) for (Field f : BlueprintCodec.stage(n).returns()) defs.putIfAbsent(f.key(), f);
     }
     for (Field f : l.handBackFields) defs.putIfAbsent(f.key(), f);
+    // A field restricted anywhere stays restricted wherever else it is listed.
+    for (Field f : l.handBackFields) if (!f.onlyStages().isEmpty()) defs.put(f.key(), f);
     Map<String, UUID> enteredBy = new HashMap<>();
     for (Field f : l.startForm) enteredBy.put(f.key(), job.postedByUserId());
     for (Run r : eyes.runs) {
@@ -1502,11 +1573,61 @@ public class JobUseCase {
     }
     PersonRef posterRef = new PersonRef(job.postedByUserId(), named(active, job.postedByUserId(), job.postedByName()), job.postedFromSeatId());
     return new JobView(eyes.level.name().toLowerCase(java.util.Locale.ROOT), job.id(), job.numberText(), job.title(), job.brief(),
-        job.priority(), job.wantedBy(), job.status(), job.confidential(), new BlueprintRef(bp.id(), bp.name(), job.blueprintVersion()),
+        job.priority(), job.wantedBy(), job.status(), job.confidential(), new BlueprintRef(bp.id(), bp.name(), job.blueprintVersion(), bp.kind()),
         posterRef, job.createdAt(), job.closedAt(), job.reworkCount(), job.closedReason(), full ? job.closedNote() : null,
         l.tokens.awaitingPoster(), startForm, startValues, full || progress ? record : Json.obj(), stages, handBack, events, comments,
         files, participants, children, parent, jobActions,
-        progress && job.open() ? clocks.likelyLate(ws, job, l.graph, eyes.runs, clocks.now()).orElse(null) : null);
+        progress && job.open() ? clocks.likelyLate(ws, job, l.graph, eyes.runs, clocks.now()).orElse(null) : null,
+        progress && "done".equals(job.status()) ? report(l, eyes, handBack, files, full, active) : null);
+  }
+
+  private Report report(Loaded l, Eyes eyes, List<HandBackField> handBack, List<FileView> files, boolean full, Set<UUID> active) {
+    UUID ws = l.ws();
+    int filled = (int) handBack.stream().filter(h -> h.value() != null && !h.value().isNull()).count();
+    List<GateDecision> gates = new ArrayList<>();
+    if (full) {
+      for (var ev : store.events(ws, l.job.id())) {
+        if (!"gate_decided".equals(ev.kind())) continue;
+        gates.add(new GateDecision(ev.payload().path("stage").asText(""), ev.payload().path("decision").asText(""),
+            ev.payload().path("comment").asText(""), named(active, ev.actorUserId(), ev.actorName()), ev.at()));
+      }
+    }
+    Map<String, long[]> time = new LinkedHashMap<>();
+    Map<String, List<String>> by = new LinkedHashMap<>();
+    for (Run r : eyes.runs) {
+      if (!"done".equals(r.status()) || r.doneAt() == null || r.enteredAt() == null) continue;
+      long[] t = time.computeIfAbsent(r.nodeLabel(), k -> new long[2]);
+      t[0]++;
+      t[1] += Math.max(0, java.time.Duration.between(r.enteredAt(), r.doneAt()).getSeconds());
+      String who = named(active, r.assigneeUserId(), r.assigneeName());
+      List<String> names = by.computeIfAbsent(r.nodeLabel(), k -> new ArrayList<>());
+      if (who != null && !who.isBlank() && !names.contains(who)) names.add(who);
+    }
+    List<StageTime> stages = new ArrayList<>();
+    time.forEach((k, t) -> stages.add(new StageTime(k, (int) t[0], t[1], by.getOrDefault(k, List.of()))));
+    long total = l.job.closedAt() == null ? 0 : Math.max(0, java.time.Duration.between(l.job.createdAt(), l.job.closedAt()).getSeconds());
+    DraftSummary summary = org.settings(ws).filter(OrgRecords.Settings::agentsMayRead).isPresent() && !l.job.confidential()
+        ? new DraftSummary(summaryText(l, filled, handBack.size(), stages.size(), total), true) : null;
+    return new Report(handBack, filled, handBack.size(), gates, stages, total, l.job.reworkCount(), full ? files : List.of(), summary);
+  }
+
+  /** Plain text from the job's own numbers: no model writes it, and it is built each time it is asked for. */
+  private static String summaryText(Loaded l, int filled, int total, int stages, long seconds) {
+    long hours = seconds / 3600;
+    String took = hours >= 48 ? (hours / 24) + " days" : hours >= 1 ? hours + " hours" : "under an hour";
+    return l.job.numberText() + " " + l.job.title() + " went through " + stages + (stages == 1 ? " stage" : " stages") + " in " + took
+        + (l.job.reworkCount() == 0 ? " with no rework" : " with " + l.job.reworkCount() + " rework")
+        + ", and handed back " + filled + " of " + total + " fields.";
+  }
+
+  /** The line added to the "handed back" notice: counts only, from the visible facts of the job. */
+  private String reportLine(Loaded l) {
+    List<Field> fields = l.handBackFields.stream().filter(f -> f.onlyStages().isEmpty()).toList();
+    int filled = 0;
+    for (Field f : fields) if (l.record.has(f.key()) && !l.record.get(f.key()).isNull()) filled++;
+    int stages = (int) store.runs(l.ws(), l.job.id()).stream().filter(r -> "done".equals(r.status())).map(Run::nodeId).distinct().count();
+    return " · " + filled + " of " + fields.size() + " fields filled, " + stages + (stages == 1 ? " stage" : " stages")
+        + (l.rework == 0 ? "" : ", " + l.rework + " rework");
   }
 
   /** A person who has left the organization shows as "Rahul Singh (left)": the name it knew them by, kept on the history. */
@@ -1545,6 +1666,7 @@ public class JobUseCase {
         actions.add("ask_help");
         if (r.queue() != null && !r.queue().isNull() && "waiting".equals(r.status())) actions.add("release");
         if (spec != null && spec.teamBlueprintId() != null && !r.gate()) actions.add("open_child");
+        if (!r.gate() && "adhoc".equals(l.bp.kind())) actions.add("pass_on");
       }
       if ("queued".equals(r.status()) && claimSeat(l, r, l.snapshot()) != null) actions.add("claim");
     }

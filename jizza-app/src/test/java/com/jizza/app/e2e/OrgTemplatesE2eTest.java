@@ -100,10 +100,10 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
     assertThat(count("org_seat", ws, "and status = 'active' and holder_user_id is null")).as("every seat is vacant").isEqualTo(23);
     assertThat(count("org_blueprint", ws, "and kind = 'company'")).isEqualTo(6);
     assertThat(count("org_blueprint", ws, "and kind = 'team'")).isEqualTo(1);
-    assertThat(count("org_blueprint", ws, "and status = 'published'")).isEqualTo(7);
+    assertThat(count("org_blueprint", ws, "and kind <> 'adhoc' and status = 'published'")).isEqualTo(7);
     assertThat(count("org_holiday", ws, "")).isZero();
     assertThat(count("org_template_install", ws, "")).isEqualTo(1);
-    assertThat(jdbc.queryForObject("select count(*) from org_blueprint where workspace_id = ? and template_origin is null", Long.class, ws)).isZero();
+    assertThat(jdbc.queryForObject("select count(*) from org_blueprint where workspace_id = ? and kind <> 'adhoc' and template_origin is null", Long.class, ws)).isZero();
     assertThat(count("org_job", ws, "")).as("no job is posted by an install").isZero();
     assertThat(jdbc.queryForObject("select count(*) from workspace_invitations where workspace_id = ?", Long.class, ws))
         .as("no invitation is sent").isZero();
@@ -129,8 +129,8 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
     assertThat(count("org_unit", ws, "")).as("a merge creates and moves no unit").isEqualTo(unitsBefore);
     assertThat(count("org_seat", ws, "")).as("and adds no seat").isZero();
     assertThat(count("org_position", ws, "and status = 'active'")).isEqualTo(21);
-    assertThat(count("org_blueprint", ws, "")).isEqualTo(7);
-    assertThat(count("org_blueprint", ws, "and status = 'published'")).as("merged blueprints are drafts").isZero();
+    assertThat(count("org_blueprint", ws, "and kind <> 'adhoc'")).isEqualTo(7);
+    assertThat(count("org_blueprint", ws, "and kind <> 'adhoc' and status = 'published'")).as("merged blueprints are drafts").isZero();
     assertThat(first.path("created").path("drafts").asInt()).isEqualTo(7);
     assertThat(first.path("chooseUnit").size()).as("a stage whose unit is missing waits for a choice: " + first).isPositive();
     assertThat(first.path("chooseUnit").findValuesAsText("choose")).doesNotContain("Delivery");
@@ -138,6 +138,7 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
     // A draft with a missing unit cannot be published.
     String blocked = null;
     for (JsonNode b : owner.get("/api/organization/blueprints").json()) {
+      if ("adhoc".equals(b.path("kind").asText())) continue;
       var published = owner.post("/api/organization/blueprints/" + b.path("id").asText() + "/publish", Map.of());
       if (!published.ok()) {
         blocked = b.path("name").asText();
@@ -148,7 +149,7 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
 
     JsonNode again = install(owner, "it-firm", "merge", 201);
     assertThat(count("org_position", ws, "and status = 'active'")).as("a second merge adds nothing").isEqualTo(21);
-    assertThat(count("org_blueprint", ws, "")).isEqualTo(7);
+    assertThat(count("org_blueprint", ws, "and kind <> 'adhoc'")).isEqualTo(7);
     assertThat(again.path("created").path("blueprints").asInt()).isZero();
     assertThat(again.path("skipped").size()).isPositive();
   }
@@ -167,7 +168,7 @@ class OrgTemplatesE2eTest extends OrgJobsSupport {
     assertThat(count("org_level", ws[0], "")).isEqualTo(3);
     assertThat(count("org_position", ws[0], "and status = 'active'")).isEqualTo(3);
     assertThat(count("org_seat", ws[0], "and status = 'active'")).isEqualTo(4);
-    assertThat(count("org_blueprint", ws[0], "and status = 'published'")).isEqualTo(4);
+    assertThat(count("org_blueprint", ws[0], "and kind <> 'adhoc' and status = 'published'")).isEqualTo(4);
     assertThat(count("org_holiday", ws[0], "")).isZero();
     JsonNode calendar = owner.get("/api/organization/settings").json().path("calendar");
     assertThat(calendar.path("days").size()).isEqualTo(7);

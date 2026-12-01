@@ -19,7 +19,7 @@ export interface JobField {
 }
 
 /** What a stage action buttons are called by the server. */
-export type StageAction = 'start' | 'hand_back' | 'save_draft' | 'send_back' | 'ask_help' | 'release' | 'claim' | 'decide' | 'open_child'
+export type StageAction = 'start' | 'hand_back' | 'save_draft' | 'send_back' | 'ask_help' | 'release' | 'claim' | 'decide' | 'open_child' | 'pass_on'
 
 export interface StageView {
   id: string
@@ -89,7 +89,7 @@ export interface JobView {
   wantedBy: string | null
   status: JobStatus
   confidential: boolean
-  blueprint: { id: string; name: string; version: number }
+  blueprint: { id: string; name: string; version: number; kind?: string }
   poster: { userId: string; name: string; seatId: string | null }
   createdAt: string
   closedAt: string | null
@@ -113,6 +113,21 @@ export interface JobView {
   jobActions: string[]
   /** Whether the job is likely to finish late, from the clocks left on its longest path; null when no stage has a clock. */
   estimate?: JobEstimate | null
+  /** Once the job is done: what came back, how long it took and a plain-words summary. Never present while it is open. */
+  report?: JobReport | null
+}
+
+export interface JobReport {
+  fields: HandBackField[]
+  filled: number
+  total: number
+  gates: { stage: string; decision: string; comment: string; by: string | null; at: string }[]
+  stages: { stage: string; attempts: number; seconds: number; doneBy: string[] }[]
+  totalSeconds: number
+  reworkCount: number
+  files: JobFile[]
+  /** Built from the job's own numbers; not stored, and absent when agents may not read this account's jobs. */
+  summary?: { text: string; draft: boolean } | null
 }
 
 export interface JobEstimate {
@@ -206,4 +221,6 @@ export interface StageApi {
   sendBack: (runId: string, target: string, reason: string) => Promise<JobView>
   decide: (runId: string, decision: 'approved' | 'declined', comment: string, sendBackTo?: string) => Promise<JobView>
   askHelp: (runId: string, message: string) => Promise<JobView>
+  /** Ad-hoc jobs only: hands the stage to another unit's head or to a seat's holder. */
+  passOn: (runId: string, to: { unitId?: string; seatId?: string }, note: string) => Promise<JobView>
 }

@@ -22,6 +22,7 @@ export const orgKeys = {
   templates: (ws: string | undefined) => ['organization', ws ?? 'none', 'templates'] as const,
   invitePlanned: (ws: string | undefined) => ['organization', ws ?? 'none', 'import', 'invite-planned'] as const,
   repeats: (ws: string | undefined, id: string) => ['organization', ws ?? 'none', 'blueprints', id, 'repeats'] as const,
+  unitNotes: (ws: string | undefined, unitId: string) => ['organization', ws ?? 'none', 'unit-notes', unitId] as const,
   away: (ws: string | undefined, userId: string) => ['organization', ws ?? 'none', 'away', userId] as const,
   jobs: (ws: string | undefined) => ['organization', ws ?? 'none', 'jobs'] as const,
   jobLists: (ws: string | undefined) => ['organization', ws ?? 'none', 'jobs', 'list'] as const,

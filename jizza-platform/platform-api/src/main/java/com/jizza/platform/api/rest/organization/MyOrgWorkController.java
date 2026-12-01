@@ -10,12 +10,14 @@ import com.jizza.platform.api.rest.organization.OrganizationJobController.SendBa
 import com.jizza.platform.usecase.organization.JobUseCase;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -56,6 +58,14 @@ public class MyOrgWorkController {
     return jobs.get(in(workspaceId), jobId);
   }
 
+  /** Posts a job as the caller, from the Individual account: what the chat card's Post button calls after the person confirms. */
+  @PostMapping("/{workspaceId}/jobs")
+  @ResponseStatus(HttpStatus.CREATED)
+  public JobUseCase.JobView post(@PathVariable UUID workspaceId, @RequestBody OrganizationJobController.PostRequest r) {
+    return jobs.post(in(workspaceId), new JobUseCase.PostJob(r.blueprintId(), r.title(), r.brief(), r.priority(),
+        r.wantedBy(), r.confidential(), r.startValues(), r.fromSeatId()));
+  }
+
   @PostMapping("/{workspaceId}/stages/{runId}/start")
   public JobUseCase.JobView start(@PathVariable UUID workspaceId, @PathVariable UUID runId) {
     Access a = in(workspaceId);
@@ -90,6 +100,13 @@ public class MyOrgWorkController {
   public JobUseCase.JobView sendBack(@PathVariable UUID workspaceId, @PathVariable UUID runId, @RequestBody SendBackRequest r) {
     Access a = in(workspaceId);
     return jobs.sendBack(a, jobs.jobOfRun(a, runId), runId, r.target(), r.reason());
+  }
+
+  @PostMapping("/{workspaceId}/stages/{runId}/pass-on")
+  public JobUseCase.JobView passOn(@PathVariable UUID workspaceId, @PathVariable UUID runId,
+                                   @RequestBody OrganizationJobController.PassOnRequest r) {
+    Access a = in(workspaceId);
+    return jobs.passOn(a, jobs.jobOfRun(a, runId), runId, r.unitId(), r.seatId(), r.note());
   }
 
   @PostMapping("/{workspaceId}/stages/{runId}/decide")

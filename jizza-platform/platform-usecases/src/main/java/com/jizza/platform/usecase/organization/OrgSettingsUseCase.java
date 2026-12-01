@@ -48,8 +48,11 @@ public class OrgSettingsUseCase {
   private final WorkspaceDirectory directory;
 
   private final OrgClockService clocks;
+  private final org.springframework.beans.factory.ObjectProvider<AdhocUseCase> adhoc;
 
-  public OrgSettingsUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory, OrgClockService clocks) {
+  public OrgSettingsUseCase(OrgGuard guard, OrgStore store, WorkspaceDirectory directory, OrgClockService clocks,
+                            org.springframework.beans.factory.ObjectProvider<AdhocUseCase> adhoc) {
+    this.adhoc = adhoc;
     this.guard = guard;
     this.store = store;
     this.directory = directory;
@@ -89,6 +92,7 @@ public class OrgSettingsUseCase {
         ctx.member().workspaceName(), 0, null);
     guard.changed(ctx, "blueprints_enabled", ctx.member().workspaceName(), null,
         Json.obj().put("rootUnitId", root.id().toString()));
+    adhoc.getObject().ensure(ctx.workspaceId());
     return settings;
   }
 

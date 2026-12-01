@@ -203,9 +203,10 @@ class OrgBlueprintE2eTest extends E2eSupport {
     String feature = createFeature(acme, delivery);
 
     // The Owner sees both; Vikram sees his team blueprint and the company drafts only if he may start them.
-    assertThat(acme.anita.get("/api/organization/blueprints").json()).hasSize(2);
+    // Every organization also has the built-in Ad-hoc blueprint, which anyone who may post jobs can start.
+    assertThat(acme.anita.get("/api/organization/blueprints").json()).hasSize(3);
     // Karan, a user with unit-scope blueprint_view in Product management, sees neither: not his unit, not startable.
-    assertThat(karan.get("/api/organization/blueprints").json()).isEmpty();
+    assertThat(karan.get("/api/organization/blueprints").json().findValuesAsText("kind")).containsExactly("adhoc");
     assertThat(karan.get("/api/organization/blueprints/" + delivery).status()).isEqualTo(404);
     assertThat(karan.get("/api/organization/blueprints/" + feature).status()).isEqualTo(404);
     assertThat(rahul.get("/api/organization/blueprints/" + delivery).status()).isEqualTo(404);

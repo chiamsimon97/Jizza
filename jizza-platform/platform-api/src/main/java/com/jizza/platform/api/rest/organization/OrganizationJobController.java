@@ -3,6 +3,8 @@ package com.jizza.platform.api.rest.organization;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.util.AuthenticatedOnly;
 import com.jizza.engine.security.session.CurrentWorkspace;
+import com.jizza.platform.usecase.organization.AdhocUseCase;
+import com.jizza.platform.usecase.organization.BlueprintUseCase;
 import com.jizza.platform.usecase.organization.JobUseCase;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrganizationJobController {
 
   private final JobUseCase jobs;
+  private final AdhocUseCase adhoc;
 
-  public OrganizationJobController(JobUseCase jobs) {
+  public OrganizationJobController(JobUseCase jobs, AdhocUseCase adhoc) {
     this.jobs = jobs;
+    this.adhoc = adhoc;
   }
 
   public record PostRequest(UUID blueprintId, String title, String brief, String priority, LocalDate wantedBy,
@@ -43,6 +47,8 @@ public class OrganizationJobController {
   public record ReturnsRequest(JsonNode returns) {}
 
   public record SendBackRequest(String target, String reason) {}
+
+  public record PassOnRequest(UUID unitId, UUID seatId, String note) {}
 
   public record DecideRequest(String decision, String comment, String sendBackTo) {}
 
@@ -119,6 +125,18 @@ public class OrganizationJobController {
   @PostMapping("/jobs/{id}/stages/{runId}/send-back")
   public JobUseCase.JobView sendBack(@PathVariable UUID id, @PathVariable UUID runId, @RequestBody SendBackRequest r) {
     return jobs.sendBack(CurrentWorkspace.access(), id, runId, r.target(), r.reason());
+  }
+
+  @PostMapping("/jobs/{id}/stages/{runId}/pass-on")
+  public JobUseCase.JobView passOn(@PathVariable UUID id, @PathVariable UUID runId, @RequestBody PassOnRequest r) {
+    return jobs.passOn(CurrentWorkspace.access(), id, runId, r.unitId(), r.seatId(), r.note());
+  }
+
+  /** Turns a finished ad-hoc job into a draft blueprint, one stage for each pass. Nothing is published. */
+  @PostMapping("/jobs/{id}/to-blueprint")
+  @ResponseStatus(HttpStatus.CREATED)
+  public BlueprintUseCase.Detail toBlueprint(@PathVariable UUID id, @RequestBody(required = false) AdhocUseCase.ToBlueprint r) {
+    return adhoc.toBlueprint(CurrentWorkspace.access(), id, r);
   }
 
   @PostMapping("/jobs/{id}/stages/{runId}/decide")

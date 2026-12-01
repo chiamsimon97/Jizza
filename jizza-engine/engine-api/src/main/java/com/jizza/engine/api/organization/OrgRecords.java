@@ -35,6 +35,9 @@ public final class OrgRecords {
                          boolean agentsMayRead, boolean agentsMayRemember, JsonNode escalation,
                          String jobPrefix, Instant updatedAt, long version) {}
 
+  public record UnitNote(UUID id, UUID workspaceId, UUID unitId, String body, UUID authorUserId, String authorName,
+                         Instant createdAt) {}
+
   public record Holiday(UUID id, UUID workspaceId, LocalDate day, String name) {}
 
   public record Level(UUID id, UUID workspaceId, int rank, String name, GrantScope startingScope) {}

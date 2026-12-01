@@ -387,11 +387,13 @@ public class BlueprintUseCase {
     boolean owner() { return ctx.role() == WorkspaceRole.OWNER; }
 
     boolean canEdit(Blueprint bp) {
+      if (AdhocUseCase.KIND.equals(bp.kind())) return false;
       return bp.company() ? effective.holds(Permissions.BLUEPRINT_COMPANY_DESIGN)
           : effective.coversUnit(Permissions.BLUEPRINT_DESIGN, snapshot, bp.ownerUnitId());
     }
 
     boolean canPublish(Blueprint bp) {
+      if (AdhocUseCase.KIND.equals(bp.kind())) return false;
       return bp.company() ? effective.holds(Permissions.BLUEPRINT_COMPANY_DESIGN)
           : effective.coversUnit(Permissions.BLUEPRINT_PUBLISH, snapshot, bp.ownerUnitId());
     }
