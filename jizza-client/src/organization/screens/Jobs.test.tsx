@@ -8,6 +8,7 @@ import { accessView, orgSnapshot } from '@/organization/model/fixtures'
 import { summary as blueprint } from '@/organization/model/blueprintFixtures'
 import { summary } from '@/organization/model/jobFixtures'
 import type { JobPage } from '@/organization/jobTypes'
+import type { OrgInsights, OrgPanel } from '@/organization/panelTypes'
 import { Jobs } from './Jobs'
 
 const page = (items: ReturnType<typeof summary>[]): JobPage => ({ items, limit: 50, offset: 0 })
@@ -105,29 +106,105 @@ describe('Jobs list', () => {
   })
 })
 
+const waits: OrgInsights = {
+  windowDays: 30, truncated: false, at: '2026-12-01T00:00:00Z',
+  rows: [
+    { blueprintId: 'bp-feature', blueprint: 'Feature idea', stageId: 'ba', stage: 'BA', open: 2, medianWorkingMinutes: 150, finished: 4, pastDue: 1, sentBack: 1 },
+    { blueprintId: 'bp-feature', blueprint: 'Feature idea', stageId: 'ui', stage: 'UI', open: 1, medianWorkingMinutes: null, finished: 0, pastDue: 0, sentBack: 0 },
+    { blueprintId: 'bp-feature', blueprint: 'Feature idea', stageId: 'idle', stage: 'Idle', open: 0, medianWorkingMinutes: null, finished: 0, pastDue: 0, sentBack: 0 },
+  ],
+}
+
 describe('Blueprint panel: where work waits', () => {
-  it('counts the open stages per stage from the open jobs, for a person who may see insights', async () => {
-    open({
-      permissions: ['org_tree_view', 'job_post', 'org_insights_view'],
-      jobs: page([summary(), summary({ id: 'job-2', stations: ['BA · Farah Khan'], reworkCount: 1 })]),
-    })
-    const table = await screen.findByRole('table', { name: 'Open stages by stage and blueprint' })
+  it('shows median time, past due and sent back per stage from the server, for a person who may see insights', async () => {
+    const insights = vi.spyOn(organizationApi, 'insights').mockResolvedValue(waits)
+    open({ permissions: ['org_tree_view', 'job_post', 'org_insights_view'] })
+    const table = await screen.findByRole('table', { name: /Open stages, median working time/ })
     const ba = within(table).getByRole('row', { name: /BA/ })
-    expect(ba).toHaveTextContent('Feature idea')
-    expect(within(ba).getAllByRole('cell').map(c => c.textContent)).toEqual(['Feature idea', '2', '0', '1'])
-    expect(within(table).getByRole('row', { name: /UI/ })).toHaveTextContent('1')
-    expect(screen.getByText(/Median times and past-due counts come with the clocks/)).toBeInTheDocument()
+    expect(within(ba).getAllByRole('cell').map(c => c.textContent)).toEqual(['Feature idea', '2', '2 h 30 min(4 done)', '1', '1'])
+    expect(within(table).getByRole('row', { name: /UI/ })).toHaveTextContent('—')
+    expect(within(table).queryByRole('row', { name: /Idle/ })).toBeNull()
+    expect(screen.getByText(/This is about stages, not people/)).toBeInTheDocument()
+    expect(insights).toHaveBeenCalledTimes(1)
+  })
+
+  it('names no person and no score', async () => {
+    vi.spyOn(organizationApi, 'insights').mockResolvedValue(waits)
+    open({ permissions: ['org_tree_view', 'job_post', 'org_insights_view'] })
+    const region = await screen.findByRole('region', { name: 'Where work waits' })
+    await within(region).findByRole('table')
+    expect(region.textContent).not.toMatch(/rank|score|leaderboard|slowest/i)
+    expect(within(region).queryAllByRole('columnheader').map(h => h.textContent)).toEqual(['Stage', 'Blueprint', 'Open now', 'Median time', 'Past due', 'Sent back'])
   })
 
   it('says who to ask when the person may not see where work waits, and does not ask the server for it', async () => {
-    const jobs = open()
+    const insights = vi.spyOn(organizationApi, 'insights').mockResolvedValue(waits)
+    open()
     expect(await screen.findByText(/You can’t see where work waits\. Ask an Admin of Acme\./)).toBeInTheDocument()
-    expect(jobs).toHaveBeenCalledTimes(1)
+    expect(insights).not.toHaveBeenCalled()
+  })
+
+  it('says so when nothing has waited, and offers a retry when the server fails', async () => {
+    vi.spyOn(organizationApi, 'insights').mockResolvedValueOnce({ ...waits, rows: [] }).mockRejectedValue(new ApiError(500, { title: 'x' } as never))
+    open({ permissions: ['org_tree_view', 'job_post', 'org_insights_view'] })
+    expect(await screen.findByText(/Nothing has waited anywhere in the last 30 days/)).toBeInTheDocument()
   })
 
   it('is only on the panel, not on the Jobs list', async () => {
     open({ panel: false, permissions: ['org_insights_view', 'job_post'] })
     await screen.findByRole('list', { name: 'Jobs' })
     expect(screen.queryByRole('region', { name: 'Where work waits' })).toBeNull()
+  })
+})
+
+describe('Blueprint panel: metro map', () => {
+  const dot = (id: string, extra: Record<string, unknown> = {}) => ({
+    jobId: id, number: `JOB-${id}`, title: `Job ${id}`, priority: 'normal', confidential: false, runId: `r-${id}`, stationId: 'ba', status: 'waiting',
+    holder: 'Rohit Bansal', queued: false, actingFor: false, sentBack: false, attempt: 1, enteredAt: '2026-12-01T00:00:00Z', dueAt: null, clock: 'on_track', ...extra,
+  })
+  const panelData: OrgPanel = {
+    openJobs: 2, truncated: false, at: '2026-12-01T00:00:00Z',
+    lines: [{
+      blueprintId: 'bp-feature', name: 'Feature idea', kind: 'company', version: 4,
+      stations: [{ id: 'pm', label: 'PM', kind: 'stage', next: ['ba'], older: false }, { id: 'ba', label: 'BA', kind: 'stage', next: [], older: false }],
+      jobs: [dot('1', { clock: 'past_due' }), dot('2', { sentBack: true, attempt: 2 })] as never,
+    }],
+  }
+
+  it('starts as lists and shows the map when asked, from the panel the server cut for this person', async () => {
+    const panel = vi.spyOn(organizationApi, 'panel').mockResolvedValue(panelData)
+    open({ permissions: ['org_tree_view', 'job_post'] })
+    await screen.findByRole('list', { name: 'Jobs' })
+    expect(panel).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Lists' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Metro map' }))
+    expect(await screen.findByRole('group', { name: 'Metro map of live jobs' })).toBeInTheDocument()
+    expect(panel).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: /JOB-1, Job 1, Past due, held by Rohit Bansal/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /JOB-2.*sent back \(attempt 2\)/ })).toBeInTheDocument()
+  })
+
+  it('opens a job from its dot with Enter', async () => {
+    vi.spyOn(organizationApi, 'panel').mockResolvedValue(panelData)
+    open({ permissions: ['org_tree_view', 'job_post'] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Metro map' }))
+    const dotButton = await screen.findByRole('button', { name: /JOB-1, Job 1/ })
+    dotButton.focus()
+    expect(await screen.findByText(/JOB-1, Job 1, Past due/, { selector: '[aria-live="polite"]' })).toBeInTheDocument()
+    fireEvent.keyDown(dotButton, { key: 'Enter' })
+    expect(await screen.findByText('the job page')).toBeInTheDocument()
+  })
+
+  it('says so with no published blueprint, and offers a retry on an error', async () => {
+    vi.spyOn(organizationApi, 'panel').mockResolvedValue({ ...panelData, lines: [], openJobs: 0 })
+    open({ permissions: ['org_tree_view', 'job_post'] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Metro map' }))
+    expect(await screen.findByText(/No published blueprints yet/)).toBeInTheDocument()
+  })
+
+  it('is not on the Jobs list', async () => {
+    open({ panel: false })
+    await screen.findByRole('list', { name: 'Jobs' })
+    expect(screen.queryByRole('button', { name: 'Metro map' })).toBeNull()
   })
 })

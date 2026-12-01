@@ -10,6 +10,7 @@ import type {
 import type {
   JobFilter, JobPage, JobView, PostJobInput, QueueItem, StageApi, UpdateJobInput,
 } from '@/organization/jobTypes'
+import type { OrgInsights, OrgPanel, ReplayResult } from '@/organization/panelTypes'
 import type { UnitNote, UnitNotePage } from '@/organization/types'
 import type {
   AwayInput, AwayPreview, AwayPreviewInput, AwayView, LevelInput, OrgAccessView, OrgHoliday, OrgLevel, OrgPosition, OrgSeat, OrgSettings, OrgStatus, OrgTree, OrgUnit, PositionInput, SeatInput, UnitInput, UnitPatch,
@@ -70,6 +71,12 @@ export const organizationApi = {
     api.get<RouteEstimate>(`/api/organization/blueprints/${id}/estimate${priority ? `?priority=${priority}` : ''}`),
   /** Refused with 409 and the names of the blueprints that still use this one. */
   archiveBlueprint: (id: string) => api.post<void>(`/api/organization/blueprints/${id}/archive`),
+  /** The metro map: a line for each published blueprint, its stations, and the open jobs the person may see at them. */
+  panel: () => api.get<OrgPanel>('/api/organization/panel'),
+  /** "Where work waits": per stage, the last 30 days. 403 without the insights permission. */
+  insights: () => api.get<OrgInsights>('/api/organization/insights'),
+  /** The draft over recent finished jobs, beside what really happened. Writes nothing. */
+  replay: (id: string) => api.post<ReplayResult>(`/api/organization/blueprints/${id}/replay`),
   blueprintVersions: (id: string) => api.get<BlueprintVersion[]>(`/api/organization/blueprints/${id}/versions`),
   blueprintUsedBy: (id: string) => api.get<UsedBy[]>(`/api/organization/blueprints/${id}/used-by`),
 

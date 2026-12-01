@@ -49,6 +49,15 @@ public interface JobStore {
                  UUID workspaceId) {}
 
   /** What a list asks for; the visible-jobs predicate is added by the caller. */
+  /** One open stage of a job the caller may see, with the little of the job the panel shows. */
+  record PanelRun(UUID jobId, String number, String title, String priority, boolean confidential, int reworkCount,
+                  UUID blueprintId, int blueprintVersion, UUID runId, String nodeId, String nodeLabel, String nodeKind,
+                  String status, int attempt, String assigneeName, boolean actingFor, Instant enteredAt, Instant dueAt) {}
+
+  /** What "Where work waits" needs of one stage run: times and status only, never who held it. */
+  record InsightRun(UUID blueprintId, String nodeId, String nodeLabel, String status, int attempt, Instant enteredAt,
+                    Instant dueAt, Instant doneAt) {}
+
   record Filter(String status, UUID blueprintId, boolean mine, UUID me, String query, int limit, int offset) {}
 
   // ── Jobs ──────────────────────────────────────────────────────────────────
@@ -73,6 +82,12 @@ public interface JobStore {
   Job update(UUID workspaceId, UUID id, String priority, LocalDate wantedBy);
 
   Job close(UUID workspaceId, UUID id, String status, String reason, String note, UUID duplicateOf);
+
+  /** Every open stage of the open jobs the predicate allows, newest job first, up to {@code limit}. */
+  List<PanelRun> openStageRuns(UUID workspaceId, String visibleSql, Map<String, Object> params, int limit);
+
+  /** Stage runs the predicate allows (it names {@code r} for the run and {@code j} for its job): open, or entered since. */
+  List<InsightRun> insightRuns(UUID workspaceId, String scopeSql, Map<String, Object> params, Instant since, int limit);
 
   List<Job> list(UUID workspaceId, String visibleSql, Map<String, Object> params, Filter filter);
 

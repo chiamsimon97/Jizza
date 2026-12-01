@@ -152,6 +152,40 @@ public class JdbcJobStore implements JobStore {
 
   @Override
   @Transactional(readOnly = true)
+  public List<PanelRun> openStageRuns(UUID ws, String visibleSql, Map<String, Object> params, int limit) {
+    MapSqlParameterSource p = new MapSqlParameterSource(new HashMap<>(params));
+    p.addValue("limit", Math.min(Math.max(limit, 1), 5000));
+    String sql = "select j.id as job_id, j.number_text, j.title, j.priority, j.confidential, j.rework_count, j.blueprint_id, "
+        + "j.blueprint_version, r.id as run_id, r.node_id, r.node_label, r.node_kind, r.status, r.attempt, r.assignee_name, "
+        + "(r.acting_for_user_id is not null) as acting_for, r.entered_at, r.due_at "
+        + "from org_job j join org_stage_run r on r.job_id = j.id where " + visibleSql
+        + " and j.status = 'open' and r.status in ('waiting', 'queued', 'active') order by j.created_at desc, j.id, r.entered_at limit :limit";
+    return named.query(sql, p, (rs, i) -> new PanelRun(rs.getObject("job_id", UUID.class), rs.getString("number_text"),
+        rs.getString("title"), rs.getString("priority"), rs.getBoolean("confidential"), rs.getInt("rework_count"),
+        rs.getObject("blueprint_id", UUID.class), rs.getInt("blueprint_version"), rs.getObject("run_id", UUID.class),
+        rs.getString("node_id"), rs.getString("node_label"), rs.getString("node_kind"), rs.getString("status"),
+        rs.getInt("attempt"), rs.getString("assignee_name"), rs.getBoolean("acting_for"),
+        rs.getTimestamp("entered_at").toInstant(), rs.getTimestamp("due_at") == null ? null : rs.getTimestamp("due_at").toInstant()));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<InsightRun> insightRuns(UUID ws, String scopeSql, Map<String, Object> params, java.time.Instant since, int limit) {
+    MapSqlParameterSource p = new MapSqlParameterSource(new HashMap<>(params));
+    p.addValue("since", java.sql.Timestamp.from(since));
+    p.addValue("limit", Math.min(Math.max(limit, 1), 50_000));
+    String sql = "select j.blueprint_id, r.node_id, r.node_label, r.status, r.attempt, r.entered_at, r.due_at, r.done_at "
+        + "from org_stage_run r join org_job j on j.id = r.job_id where " + scopeSql
+        + " and r.status not in ('skipped', 'cancelled') and (r.entered_at >= :since or r.status in ('waiting', 'queued', 'active')) "
+        + "order by r.entered_at limit :limit";
+    return named.query(sql, p, (rs, i) -> new InsightRun(rs.getObject("blueprint_id", UUID.class), rs.getString("node_id"),
+        rs.getString("node_label"), rs.getString("status"), rs.getInt("attempt"), rs.getTimestamp("entered_at").toInstant(),
+        rs.getTimestamp("due_at") == null ? null : rs.getTimestamp("due_at").toInstant(),
+        rs.getTimestamp("done_at") == null ? null : rs.getTimestamp("done_at").toInstant()));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public List<Job> children(UUID ws, UUID parentJobId) {
     return jdbc.query("select " + JOB + " from org_job where workspace_id = ? and parent_job_id = ? order by created_at",
         JdbcJobStore::job, ws, parentJobId);

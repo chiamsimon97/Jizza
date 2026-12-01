@@ -1,4 +1,4 @@
-import type { CloseReason, JobEvent, JobSummary, JobView, Priority, RunStatus, StageView, ViewLevel } from '@/organization/jobTypes'
+import type { CloseReason, JobEvent, JobView, Priority, RunStatus, StageView, ViewLevel } from '@/organization/jobTypes'
 
 export const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Low' },
@@ -260,42 +260,7 @@ export const eventText = (e: JobEvent): string => {
   }
 }
 
-// ── Jobs list: where work waits ─────────────────────────────────────────────
-
-export interface WaitRow {
-  stage: string
-  blueprint: string
-  /** Open jobs with a stage open here. */
-  waiting: number
-  /** Of those, stages in a team queue nobody has claimed. */
-  inQueue: number
-  /** Of those, jobs that have been sent back at least once. */
-  sentBack: number
-}
-
-/**
- * "Where work waits", from the open stages the jobs list already carries ("Review · Rohit Bansal",
- * "Review · queue"). Median time and past-due counts need the clocks, which are not built yet.
- */
-export function whereWorkWaits(jobs: JobSummary[]): WaitRow[] {
-  const rows = new Map<string, WaitRow>()
-  for (const j of jobs) {
-    if (j.status !== 'open') continue
-    for (const station of j.stations) {
-      const cut = station.lastIndexOf(' · ')
-      const stage = cut < 0 ? station : station.slice(0, cut)
-      const who = cut < 0 ? '' : station.slice(cut + 3)
-      const blueprint = j.blueprintName ?? 'Blueprint'
-      const key = `${blueprint}\u0000${stage}`
-      const row = rows.get(key) ?? { stage, blueprint, waiting: 0, inQueue: 0, sentBack: 0 }
-      row.waiting++
-      if (who === 'queue') row.inQueue++
-      if (j.reworkCount > 0) row.sentBack++
-      rows.set(key, row)
-    }
-  }
-  return [...rows.values()].sort((a, b) => b.waiting - a.waiting || a.blueprint.localeCompare(b.blueprint) || a.stage.localeCompare(b.stage))
-}
+// ── Jobs list ───────────────────────────────────────────────────────────────
 
 export function stationParts(station: string): { stage: string; who: string } {
   const cut = station.lastIndexOf(' · ')

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   closedText, eventText, holderText, levelHelp, routeItems, routeSteps, sectionsFor, sendBackTargets, sentBackNote, sentBackToStart,
-  stageNote, takenText, whereWorkWaits, whyYouCanSee,
+  stageNote, takenText, whyYouCanSee,
 } from './job'
-import { T0, T1, T2, event, jobView, sideBySideStages, stageView, summary } from './jobFixtures'
+import { T0, T1, T2, event, jobView, sideBySideStages, stageView } from './jobFixtures'
 
 describe('routeItems: side-by-side grouping', () => {
   it('groups stages opened in the same moment, and leaves a lone stage alone', () => {
@@ -140,20 +140,5 @@ describe('closed jobs and the activity list', () => {
     expect(eventText(event('priority_changed', { from: 'normal', to: 'urgent' }))).toBe('Priority changed from Normal to Urgent')
     expect(eventText(event('handed_back', { stage: 'BA' }))).toBe('Handed back BA')
     expect(eventText(event('workflow_started', { workflow: 'Draft the PM notes' }))).toBe('Started the workflow Draft the PM notes')
-  })
-})
-
-describe('whereWorkWaits', () => {
-  it('counts open stages per stage and blueprint from the stations of open jobs', () => {
-    const rows = whereWorkWaits([
-      summary({ id: '1', stations: ['BA · Rohit Bansal', 'UI · queue'] }),
-      summary({ id: '2', stations: ['BA · Farah Khan'], reworkCount: 1 }),
-      summary({ id: '3', stations: ['PM · queue'], blueprintName: 'Bug or incident' }),
-      summary({ id: '4', status: 'done', stations: ['BA · Rohit Bansal'] }),
-    ])
-    expect(rows.find(r => r.stage === 'BA')).toEqual({ stage: 'BA', blueprint: 'Feature idea', waiting: 2, inQueue: 0, sentBack: 1 })
-    expect(rows.find(r => r.stage === 'UI')).toMatchObject({ waiting: 1, inQueue: 1 })
-    expect(rows.find(r => r.stage === 'PM')).toMatchObject({ blueprint: 'Bug or incident', inQueue: 1 })
-    expect(rows[0].stage).toBe('BA')
   })
 })
