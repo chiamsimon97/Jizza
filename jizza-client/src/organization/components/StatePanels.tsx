@@ -1,4 +1,5 @@
-import { Lock, Network, Power, UserRound } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { LayoutTemplate, Lock, Network, Power, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { OrgAccessView } from '@/organization/types'
@@ -48,7 +49,7 @@ export function ViewingAs({ access }: { access: OrgAccessView | undefined }) {
   )
 }
 
-export function ChartEmpty({ onAddUnit, onAddSeat }: { onAddUnit?: () => void; onAddSeat?: () => void }) {
+export function ChartEmpty({ onAddUnit, onAddSeat, templatesHref }: { onAddUnit?: () => void; onAddSeat?: () => void; templatesHref?: string }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 py-12 text-center dark:border-gray-700">
       <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-500 dark:bg-brand-900/30 dark:text-brand-300">
@@ -56,9 +57,15 @@ export function ChartEmpty({ onAddUnit, onAddSeat }: { onAddUnit?: () => void; o
       </div>
       <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No units yet</h2>
       <p className="max-w-sm text-sm text-gray-500 dark:text-gray-400">Start from a template or add your first unit.</p>
-      {(onAddUnit || onAddSeat) && (
-        <div className="flex gap-2">
-          {onAddUnit && <Button size="sm" onClick={onAddUnit}>Add a unit</Button>}
+      {(templatesHref || onAddUnit || onAddSeat) && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {templatesHref && (
+            <Link to={templatesHref}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">
+              <LayoutTemplate className="h-4 w-4" aria-hidden="true" />Choose a template
+            </Link>
+          )}
+          {onAddUnit && <Button size="sm" variant={templatesHref ? 'secondary' : undefined} onClick={onAddUnit}>Add a unit</Button>}
           {onAddSeat && <Button size="sm" variant="secondary" onClick={onAddSeat}>Add a seat</Button>}
         </div>
       )}

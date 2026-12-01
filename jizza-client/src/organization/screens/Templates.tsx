@@ -23,7 +23,9 @@ export function Templates() {
     <div className="page space-y-4">
       <PageHeader icon={LayoutTemplate} title="Templates" description="Start from a ready-made set of units, positions and blueprints. Nothing is invited or sent." />
       <div className="grid gap-4 lg:grid-cols-2">
-        {listing.packs.map(p => <PackCard key={p.key} pack={p} listing={listing} />)}
+        {/* The pack that fits this account first: a Family sees the Family pack before the IT firm. */}
+        {[...listing.packs].sort((a, b) => Number(b.fitsThisAccount) - Number(a.fitsThisAccount))
+          .map(p => <PackCard key={p.key} pack={p} listing={listing} />)}
       </div>
       {listing.accountPlan === 'organization'
         ? <ImportCard />

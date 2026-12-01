@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { accessView } from '@/organization/model/fixtures'
 import { askAnAdmin, ChartEmpty, NoPermission, NotTurnedOn, ViewingAs } from './StatePanels'
 
@@ -28,6 +29,13 @@ describe('StatePanels', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a unit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add a seat' }))
     expect(onUnit).toHaveBeenCalled(); expect(onSeat).toHaveBeenCalled()
+  })
+
+  it('links the empty chart to Templates for someone who may install a pack', () => {
+    const { rerender } = render(<MemoryRouter><ChartEmpty templatesHref="/blueprints/templates" onAddUnit={vi.fn()} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Choose a template' })).toHaveAttribute('href', '/blueprints/templates')
+    rerender(<MemoryRouter><ChartEmpty onAddUnit={vi.fn()} /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: 'Choose a template' })).not.toBeInTheDocument()
   })
 
   it('says whose seats the page is drawn for', () => {

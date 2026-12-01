@@ -8,7 +8,7 @@ const listing = (empty: boolean): TemplateListing => ({ packs: [it_, family], ac
 
 describe('templates', () => {
   it('refuses a pack for the wrong plan, with the plans named', () => {
-    expect(installProblem(listing(true), family, 'empty')).toBe('Family installs into a Family-plan account. This is a Organization-plan account.')
+    expect(installProblem(listing(true), family, 'empty')).toBe('Family installs into a Family-plan account. This is an Organization-plan account.')
   })
 
   it('refuses empty mode on an account that has things, but allows merge', () => {

@@ -14,7 +14,8 @@ import { CalendarCard } from '@/organization/components/HolidaysCard'
 import { NotTurnedOn } from '@/organization/components/StatePanels'
 import { orgKeys } from '@/organization/queryKeys'
 import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
-import { errorText, useOrgActions } from '@/organization/useOrgActions'
+import { errorText } from '@/organization/useOrgActions'
+import { TEMPLATES_PATH, useTurnOn } from '@/organization/useTurnOn'
 
 /** Settings > Blueprints (spec 7.11): turn Blueprints on for the account. The rest of its settings come with later screens. */
 export function BlueprintsSettings() {
@@ -22,7 +23,7 @@ export function BlueprintsSettings() {
   const orgName = snapshot?.activeWorkspace.name ?? 'this organization'
   const ws = snapshot?.activeWorkspace.id
   const { state, refetch } = useBlueprintsEnabled()
-  const { enable } = useOrgActions()
+  const { turnOn, enabling, error, canEnable } = useTurnOn()
   const settings = useQuery({
     queryKey: orgKeys.settings(ws), queryFn: organizationApi.settings, enabled: state === 'on', retry: false,
   })
@@ -37,9 +38,8 @@ export function BlueprintsSettings() {
       {state === 'notOn' ? (
         // access/me answers 404 until Blueprints is on; turning it on is the account role's ceiling (Owner, Admin).
         <NotTurnedOn orgName={orgName}
-          canEnable={snapshot?.permissions.includes(PERMISSIONS.ORG_SETTINGS_MANAGE) ?? false}
-          onEnable={() => enable.mutate()} enabling={enable.isPending}
-          error={enable.error ? errorText(enable.error) : undefined} />
+          canEnable={canEnable} onEnable={turnOn} enabling={enabling}
+          error={error ? errorText(error) : undefined} />
       ) : (
         <div className="space-y-4">
           <Card padding="lg" className="max-w-xl">
@@ -54,6 +54,15 @@ export function BlueprintsSettings() {
               </dl>
             )}
           </Card>
+          {snapshot?.permissions.includes(PERMISSIONS.ORG_TEMPLATES_INSTALL) && (
+            <Card padding="lg" className="max-w-xl">
+              <h2 className="font-semibold text-gray-900 dark:text-gray-100">Templates</h2>
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                Start from a ready-made set of units, positions and blueprints, then change anything. Nothing is invited or sent.
+              </p>
+              <Link to={TEMPLATES_PATH} className="mt-3 inline-block text-sm font-medium text-brand-600 hover:underline dark:text-brand-300">Choose a template</Link>
+            </Card>
+          )}
           {settings.data && <SettingsCard settings={settings.data} />}
           <CalendarCard settings={settings.data} />
           <Card padding="lg" className="max-w-xl">

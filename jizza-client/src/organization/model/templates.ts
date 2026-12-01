@@ -2,6 +2,9 @@ import type { ImportResult, InstallMode, InstallReport, InviteProgress, Template
 
 export const planName = (plan: 'organization' | 'family') => (plan === 'family' ? 'Family' : 'Organization')
 
+/** "a Family" or "an Organization", for a sentence. */
+const withArticle = (plan: 'organization' | 'family') => (plan === 'family' ? 'a Family' : 'an Organization')
+
 /** What a pack contains, in the order the card lists it. */
 export function packFacts(p: TemplatePack): [string, number][] {
   return [['Units', p.units], ['Levels', p.levels], ['Positions', p.positions], ['Seats, all vacant', p.seats], ['Blueprints', p.blueprints]]
@@ -17,7 +20,7 @@ export function checklist(pack: string): string[] {
 /** Why this pack cannot be installed in this mode here, or null. */
 export function installProblem(listing: TemplateListing, pack: TemplatePack, mode: InstallMode): string | null {
   if (!pack.fitsThisAccount) {
-    return `${pack.name} installs into a ${planName(pack.plan)}-plan account. This is a ${planName(listing.accountPlan)}-plan account.`
+    return `${pack.name} installs into ${withArticle(pack.plan)}-plan account. This is ${withArticle(listing.accountPlan)}-plan account.`
   }
   if (mode === 'empty' && !listing.accountIsEmpty) {
     return 'This account already has people, positions or blueprints. Choose merge to add the pack’s positions and blueprints as drafts.'

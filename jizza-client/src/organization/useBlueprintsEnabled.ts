@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { organizationApi } from '@/api/organization'
-import { isOrganization, useAuthorization } from '@/auth/useAuthorization'
+import { hasMembers, useAuthorization } from '@/auth/useAuthorization'
 import { ApiError } from '@/lib/api'
 import { orgKeys } from './queryKeys'
 
 /**
  * - `loading`: not known yet.
- * - `off`: the server's switch is off (404), or this is not an Organization account. Nothing shows.
+ * - `off`: the server's switch is off (404), or this is an Individual account. Nothing shows.
  * - `notOn`: the server has Blueprints, but this account has not turned it on.
  * - `on`: Blueprints is on for this account.
  * - `error`: the status could not be read. Menus stay hidden; a page offers a retry.
@@ -26,11 +26,11 @@ export function blueprintsState(
 /**
  * Whether the Blueprints screens and menu entries show for the active account. A 404 from the status
  * route means the server's switch is off; that is read as "hide" and is never retried, like the
- * Portfolio's switch. Individual accounts never ask.
+ * Portfolio's switch. Organization and Family accounts ask (spec 2.12: one model, two plans); Individual accounts never do.
  */
 export function useBlueprintsEnabled() {
   const { data: snapshot } = useAuthorization()
-  const org = isOrganization(snapshot)
+  const org = hasMembers(snapshot)
   const workspaceId = snapshot?.activeWorkspace.id
   const query = useQuery({
     queryKey: orgKeys.status(workspaceId),

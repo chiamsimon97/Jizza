@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/Input'
 import { Spinner } from '@/components/ui/Spinner'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, fieldClass } from '@/components/ui/SlideOver'
+import { BlueprintsSetupCard } from '@/organization/components/BlueprintsSetupCard'
 import type { Invitation, InvitationStatus, JoinRequest, Member, WorkspaceRole } from '@/types'
 
 const MEMBERS_KEY = ['workspace', 'members']
@@ -90,6 +91,8 @@ export function MembersPage() {
       {notice && (
         <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950/40 dark:text-green-300">{notice}</p>
       )}
+
+      <BlueprintsSetupCard family={family} />
 
       <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
         <MembersTable kind={kind} />
