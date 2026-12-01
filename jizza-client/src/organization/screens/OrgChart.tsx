@@ -15,6 +15,7 @@ import { orgKeys } from '@/organization/queryKeys'
 import { useOrgClock } from '@/organization/useOrgClock'
 import { errorText, useOrgActions } from '@/organization/useOrgActions'
 import { useOrgAccess } from '@/organization/useOrgAccess'
+import { TEMPLATES_PATH } from '@/organization/useTurnOn'
 import type { ChartActions } from '@/organization/components/actions'
 import { ChartDiagram } from '@/organization/components/ChartDiagram'
 import { ChartDialogs, type ChartDialog } from '@/organization/components/ChartDialogs'
@@ -150,7 +151,8 @@ export function OrgChart() {
 
       {empty ? (
         <ChartEmpty onAddUnit={canTree && root ? () => actions.addUnit(root) : undefined}
-          onAddSeat={canSeats && root ? () => actions.addSeat(root) : undefined} />
+          onAddSeat={canSeats && root ? () => actions.addSeat(root) : undefined}
+          templatesHref={access.can(PERMISSIONS.ORG_TEMPLATES_INSTALL) ? TEMPLATES_PATH : undefined} />
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">

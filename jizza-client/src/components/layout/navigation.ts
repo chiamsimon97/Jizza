@@ -202,10 +202,17 @@ function withBlueprints(menu: NavHub[]): NavHub[] {
     if (h.id === 'organization') {
       out.push(...orgHubs())
       out.push({ ...h, tabs: h.tabs.filter(t => t.to !== MEMBERS_PATH) })
+    } else if (h.tabs.length === 1 && h.tabs[0].to === MEMBERS_PATH) {
+      // A Family account's lone Members entry: People holds Members once Blueprints is on.
+      out.push(...orgHubs())
     } else out.push(h)
   }
   return out
 }
+
+/** Organization and Family accounts can have Blueprints (spec 2.12); an Individual account never does. */
+const canHaveBlueprints = (snapshot: AuthorizationSnapshot | undefined) =>
+  snapshot?.activeWorkspace.type === 'ORGANIZATION' || snapshot?.activeWorkspace.type === 'FAMILY'
 
 /**
  * The left menu for the active account, with what the role can't open left out. `blueprints` is true
@@ -218,7 +225,7 @@ export function menuFor(
 ): { main: NavHub[]; platform: NavHub | null } {
   const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...personalMenu] : personalMenu
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
-  const base = opts.blueprints && snapshot?.activeWorkspace.type === 'ORGANIZATION' ? withBlueprints(picked) : picked
+  const base = opts.blueprints && canHaveBlueprints(snapshot) ? withBlueprints(picked) : picked
   return {
     main: base.map(h => visibleHub(h, snapshot, opts.orgPermissions)).filter((h): h is NavHub => h !== null),
     platform: visibleHub(HUBS.platform, snapshot),
@@ -228,8 +235,10 @@ export function menuFor(
 /** The Settings page's list for the active account. `blueprints` adds the Blueprints page when the server has it. */
 export function settingsFor(snapshot: AuthorizationSnapshot | undefined, opts: { blueprints?: boolean } = {}): SettingsGroup[] {
   const picked = forType(snapshot, personalSettings, organizationSettings, familySettings)
-  const base = opts.blueprints && snapshot?.activeWorkspace.type === 'ORGANIZATION'
-    ? picked.map(g => g.title === 'Organization' ? { ...g, items: [...g.items, blueprintsSettings] } : g)
+  // An Organization lists it under Organization; a Family, which has only Account, under Account.
+  const home = picked.some(g => g.title === 'Organization') ? 'Organization' : 'Account'
+  const base = opts.blueprints && canHaveBlueprints(snapshot)
+    ? picked.map(g => g.title === home ? { ...g, items: [...g.items, blueprintsSettings] } : g)
     : picked
   return base
     .map(g => ({ ...g, items: g.items.filter(i => canOpen(i, snapshot)) }))
