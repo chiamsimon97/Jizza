@@ -153,4 +153,78 @@ class MembershipUseCaseTest {
     assertThatThrownBy(() -> useCase.accept(stranger, forBob.id()))
         .isInstanceOf(com.jizza.engine.api.error.NotFoundException.class);
   }
+
+  // ── Transferring ownership ────────────────────────────────────────────────
+
+  private Membership memberWith(UUID memberId, UUID userId, WorkspaceRole role) {
+    Membership m = new Membership(memberId, org, WorkspaceType.ORGANIZATION, "Acme", userId,
+        "a@acme.test", role, MembershipStatus.ACTIVE, Instant.now());
+    when(directory.member(memberId)).thenReturn(Optional.of(m));
+    return m;
+  }
+
+  @Test
+  void theOwnerHandsTheOrganizationToAnAdmin() {
+    UUID memberId = UUID.randomUUID();
+    UUID admin = UUID.randomUUID();
+    memberWith(memberId, admin, WorkspaceRole.ADMIN);
+    when(directory.ownedBy(admin, WorkspaceType.ORGANIZATION)).thenReturn(java.util.List.of());
+
+    useCase.transferOwnership(access, memberId);
+
+    verify(directory).transferOwnership(org, owner, admin);
+  }
+
+  @Test
+  void ownershipOnlyGoesToAnAdmin() {
+    UUID memberId = UUID.randomUUID();
+    memberWith(memberId, UUID.randomUUID(), WorkspaceRole.DEVELOPER);
+    assertThatThrownBy(() -> useCase.transferOwnership(access, memberId))
+        .isInstanceOf(JizzaException.class)
+        .satisfies(e -> assertThat(((JizzaException) e).type()).isEqualTo("transfer-needs-admin"));
+    verify(directory, never()).transferOwnership(any(), any(), any());
+  }
+
+  @Test
+  void onlyTheOwnerCanHandItOver() {
+    role(WorkspaceRole.ADMIN);
+    UUID memberId = UUID.randomUUID();
+    memberWith(memberId, UUID.randomUUID(), WorkspaceRole.ADMIN);
+    assertThatThrownBy(() -> useCase.transferOwnership(access, memberId))
+        .isInstanceOf(PermissionDeniedException.class);
+    verify(directory, never()).transferOwnership(any(), any(), any());
+  }
+
+  @Test
+  void theSuperAdminActingWithOwnerRightsCannotHandItOver() {
+    when(directory.membership(org, owner)).thenReturn(Optional.empty());
+    when(directory.platformRoleOf(owner)).thenReturn(PlatformRole.SUPER_ADMIN);
+    UUID memberId = UUID.randomUUID();
+    memberWith(memberId, UUID.randomUUID(), WorkspaceRole.ADMIN);
+    assertThatThrownBy(() -> useCase.transferOwnership(access, memberId))
+        .isInstanceOf(PermissionDeniedException.class);
+  }
+
+  @Test
+  void anAdminWhoAlreadyOwnsAnOrganizationCannotTakeAnotherOver() {
+    UUID memberId = UUID.randomUUID();
+    UUID admin = UUID.randomUUID();
+    memberWith(memberId, admin, WorkspaceRole.ADMIN);
+    when(directory.ownedBy(admin, WorkspaceType.ORGANIZATION)).thenReturn(java.util.List.of(
+        new WorkspaceDirectory.Workspace(UUID.randomUUID(), WorkspaceType.ORGANIZATION, "Theirs", admin)));
+    assertThatThrownBy(() -> useCase.transferOwnership(access, memberId))
+        .isInstanceOf(com.jizza.engine.api.error.OwnershipLimitException.class)
+        .satisfies(e -> assertThat(((JizzaException) e).type()).isEqualTo("organization-exists"));
+    verify(directory, never()).transferOwnership(any(), any(), any());
+  }
+
+  @Test
+  void aMemberOfAnotherAccountIsNotFound() {
+    UUID memberId = UUID.randomUUID();
+    when(directory.member(memberId)).thenReturn(Optional.of(new Membership(memberId,
+        UUID.randomUUID(), WorkspaceType.ORGANIZATION, "Other", UUID.randomUUID(), "x@o.test",
+        WorkspaceRole.ADMIN, MembershipStatus.ACTIVE, Instant.now())));
+    assertThatThrownBy(() -> useCase.transferOwnership(access, memberId))
+        .isInstanceOf(com.jizza.engine.api.error.NotFoundException.class);
+  }
 }

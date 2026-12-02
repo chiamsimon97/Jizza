@@ -16,7 +16,7 @@ Switch to the Family from the account menu to see **Members**, the only page it 
 
 - **Add member** sends a request by email. Roles are **Admin** (can invite and remove) and **Member**.
 - **Remove** takes a person out of the Family. Every share they had ends at once.
-- A member can **Leave the Family**. The Owner can't leave.
+- A member can **Leave the Family**. The Owner can't leave until they **Transfer ownership** to an Admin on Members; they become an Admin and can leave then.
 
 ## Sharing a record
 

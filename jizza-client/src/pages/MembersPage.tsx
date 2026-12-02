@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Send, UserPlus, Users } from 'lucide-react'
+import { KeyRound, LogOut, Send, UserPlus, Users } from 'lucide-react'
 import { workspacesApi } from '@/api/workspaces'
 import { listingApi } from '@/api/listings'
 import { isFamily, useAuthorization } from '@/auth/useAuthorization'
@@ -103,8 +103,8 @@ export function MembersPage() {
           </Can>
         )}
 
-        {snapshot && isOwner && family && (
-          <p className="text-sm text-gray-500 dark:text-gray-400">As its Owner you can't leave the Family.</p>
+        {snapshot && isOwner && (
+          <OwnerLeaveCard kind={kind} orgName={orgName} family={family} onTransferred={setNotice} />
         )}
         {snapshot && !isOwner && (
           <Card padding="lg">
@@ -125,6 +125,115 @@ export function MembersPage() {
       <AddMemberDialog open={adding} onClose={() => setAdding(false)}
         onSent={email => { setAdding(false); setNotice(`Request sent to ${email}.`) }} />
     </div>
+  )
+}
+
+/**
+ * What the Owner sees instead of Leave: they can't leave until they hand the account to an Admin,
+ * after which they are an Admin themselves and Leave appears.
+ */
+function OwnerLeaveCard({ kind, orgName, family, onTransferred }: {
+  kind: string; orgName: string; family: boolean; onTransferred: (notice: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const what = family ? 'the Family' : 'organization'
+  return (
+    <Card padding="lg">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-xl">
+          <h2 className="font-semibold text-gray-900 dark:text-gray-100">Leave {what}</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            You're the Owner of {orgName}, so you can't leave yet: it always needs an Owner. Transfer
+            ownership to one of its Admins first. You'll become an Admin, and then you can leave.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Can permission={PERMISSIONS.MEMBERS_TRANSFER_OWNERSHIP} mode="disable">
+            <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+              <KeyRound className="h-4 w-4" />Transfer ownership
+            </Button>
+          </Can>
+          <Button size="sm" variant="danger" disabled title="Transfer ownership first">
+            <LogOut className="h-4 w-4" />Leave {what}
+          </Button>
+        </div>
+      </div>
+      <TransferOwnershipDialog open={open} orgName={orgName} kind={kind}
+        onClose={() => setOpen(false)}
+        onDone={email => {
+          setOpen(false)
+          onTransferred(`${email} is now the Owner of ${orgName}. You're an Admin and can leave whenever you like.`)
+        }} />
+    </Card>
+  )
+}
+
+/** Choose which Admin becomes the Owner. Only Admins are offered; with none, says to make one first. */
+function TransferOwnershipDialog({ open, orgName, kind, onClose, onDone }: {
+  open: boolean; orgName: string; kind: string; onClose: () => void; onDone: (email: string) => void
+}) {
+  const qc = useQueryClient()
+  const { data: members, isLoading } = useQuery({ queryKey: MEMBERS_KEY, queryFn: workspacesApi.members, enabled: open })
+  const admins = (members ?? []).filter(m => m.role === 'ADMIN' && m.status === 'ACTIVE' && !m.you)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const transfer = useMutation({
+    mutationFn: (admin: Member) => workspacesApi.transferOwnership(admin.id),
+    onSuccess: (snapshot, admin) => {
+      // Said first: the new snapshot makes the caller an Admin, which takes this dialog away.
+      setChosen(null)
+      onDone(admin.email)
+      applySnapshot(qc, snapshot)
+    },
+  })
+
+  function close() {
+    setChosen(null)
+    transfer.reset()
+    onClose()
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const admin = admins.find(a => a.id === chosen)
+    if (!admin) return
+    transfer.mutate(admin)
+  }
+
+  return (
+    <Dialog open={open} onClose={close} title="Transfer ownership" size="lg"
+      description={`Choose the Admin who becomes the Owner of ${orgName}. You'll become an Admin. Only the new Owner can give it back.`}>
+      {isLoading ? (
+        <div className="flex justify-center py-6"><Spinner /></div>
+      ) : admins.length === 0 ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            There's no Admin in {orgName} yet. Ownership can only go to an Admin, so first make someone an Admin
+            in People on this page, then come back to transfer ownership.
+          </p>
+          <div className="flex justify-end"><Button type="button" variant="ghost" onClick={close}>Close</Button></div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-200">Admins of this {kind}</legend>
+            <div className="flex flex-col gap-1.5">
+              {admins.map(a => (
+                <label key={a.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/60">
+                  <input type="radio" name="new-owner" value={a.id} checked={chosen === a.id}
+                    onChange={() => setChosen(a.id)} />
+                  <span className="text-gray-900 dark:text-gray-100">{a.email}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {transfer.error && <p className="text-sm text-red-500">{errorText(transfer.error)}</p>}
+          <div className="mt-1 flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
+            <Button type="submit" loading={transfer.isPending} disabled={!chosen}>Make Owner</Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
   )
 }
 

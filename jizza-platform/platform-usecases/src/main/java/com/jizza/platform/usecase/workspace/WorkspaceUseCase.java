@@ -8,6 +8,7 @@ import com.jizza.engine.api.enums.WorkspaceRole;
 import com.jizza.engine.api.enums.WorkspaceType;
 import com.jizza.engine.api.error.JizzaException;
 import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.OwnershipLimitException;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.event.MembershipChanged;
 import com.jizza.engine.api.util.Json;
@@ -48,6 +49,10 @@ public class WorkspaceUseCase {
     if (trimmed.length() < 2 || trimmed.length() > 100) {
       throw new ValidationException("The organization name must be 2 to 100 characters");
     }
+    // A person owns at most one Organization; they may still join other people's.
+    if (!directory.ownedBy(userId, WorkspaceType.ORGANIZATION).isEmpty()) {
+      throw OwnershipLimitException.organizationExists();
+    }
     var ws = directory.createOrganization(userId, trimmed);
     listings.registerAccount(ws.id(), AccountSource.ORGANIZATION_CREATED, userId);
     audit.record(userId, ActorType.USER, userId, "workspace.created", trimmed,
@@ -56,8 +61,8 @@ public class WorkspaceUseCase {
   }
 
   /**
-   * Creates a Family (spec 4.4): a name of 2 to 100 characters, the creator as its owner, at most one
-   * per owner, from inside an Individual account. It is never public.
+   * Creates a Family (spec 4.4): a name of 2 to 100 characters, the creator as its owner, from
+   * inside an Individual account, at most one per owner. It is never public.
    */
   @Transactional
   public WorkspaceSummary createFamily(UUID userId, String name) {
@@ -65,9 +70,9 @@ public class WorkspaceUseCase {
     if (trimmed.length() < 2 || trimmed.length() > 100) {
       throw new ValidationException("The Family name must be 2 to 100 characters");
     }
-    if (directory.familyOwnedBy(userId).isPresent()) {
-      throw new JizzaException(HttpStatus.CONFLICT, "family-exists", "You already have a Family",
-          "You already have a Family. Invite people to it from Members.");
+    // A person owns at most one Family. Being a member of someone else's does not count.
+    if (!directory.ownedBy(userId, WorkspaceType.FAMILY).isEmpty()) {
+      throw OwnershipLimitException.familyExists();
     }
     var ws = directory.createFamily(userId, trimmed);
     listings.registerAccount(ws.id(), AccountSource.FAMILY_CREATED, userId);
@@ -91,7 +96,10 @@ public class WorkspaceUseCase {
         : "authz.super_admin_override", workspaceId.toString(), null);
   }
 
-  /** Leaves an organization. The owner cannot leave (ownership transfer is not offered yet). */
+  /**
+   * Leaves an organization or a Family. The owner cannot leave: they hand ownership to an Admin
+   * first ({@link MembershipUseCase#transferOwnership}) and can leave as an Admin after that.
+   */
   @Transactional
   public UUID leave(UUID userId, UUID workspaceId) {
     Membership m = directory.membership(workspaceId, userId)
@@ -101,9 +109,10 @@ public class WorkspaceUseCase {
           "That's your own account", "You can't leave your own Individual account.");
     }
     if (m.role() == WorkspaceRole.OWNER) {
+      String what = m.workspaceType() == WorkspaceType.FAMILY ? "the Family" : "the organization";
       throw new JizzaException(HttpStatus.CONFLICT, "owner-cannot-leave", "The owner can't leave",
-          m.workspaceType() == WorkspaceType.FAMILY ? "The owner can't leave the Family."
-              : "The owner can't leave the organization.");
+          "The owner can't leave " + what + ". Transfer ownership to an Admin in Members first,"
+              + " then you can leave.");
     }
     directory.removeMember(m.id());
     UUID personal = directory.personalWorkspaceOf(userId);

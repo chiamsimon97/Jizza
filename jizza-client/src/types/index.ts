@@ -1404,6 +1404,10 @@ export interface AuthorizationSnapshot {
   permissionsVersion: string
   /** Which of `workspaces` are listed publicly on Discover. */
   publicWorkspaceIds?: string[]
+  /** False once the person owns an Organization: a person owns at most one. */
+  canCreateOrganization?: boolean
+  /** False once the person owns a Family: a person owns at most one. */
+  canCreateFamily?: boolean
 }
 
 export interface PermissionDefinition {

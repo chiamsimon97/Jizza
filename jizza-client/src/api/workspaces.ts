@@ -32,6 +32,13 @@ export const workspacesApi = {
   changeRole: (memberId: string, role: WorkspaceRole) =>
     api.patch<Member>(`/api/workspaces/current/members/${encodeURIComponent(memberId)}`, { role }),
 
+  /**
+   * Needs a fresh step-up. Makes an Admin the owner; the caller becomes an Admin. The answer is the
+   * caller's new snapshot for this account.
+   */
+  transferOwnership: (memberId: string) =>
+    api.post<AuthorizationSnapshot>('/api/workspaces/current/ownership', { memberId }),
+
   /** Needs a fresh step-up. */
   removeMember: (memberId: string) =>
     api.delete<{ message: string }>(`/api/workspaces/current/members/${encodeURIComponent(memberId)}`),

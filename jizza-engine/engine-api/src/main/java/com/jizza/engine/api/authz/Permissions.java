@@ -29,6 +29,7 @@ public final class Permissions {
   public static final String MEMBERS_INVITE = "members_invite";
   public static final String MEMBERS_MODIFY = "members_modify";
   public static final String MEMBERS_REMOVE = "members_remove";
+  public static final String MEMBERS_TRANSFER_OWNERSHIP = "members_transfer_ownership";
 
   public static final String GUARDRAILS_VIEW = "guardrails_view";
   public static final String GUARDRAILS_LOCK = "guardrails_lock";
@@ -74,7 +75,7 @@ public final class Permissions {
       CONNECTOR_VIEW, CONNECTOR_CREATE, CONNECTOR_MODIFY, CONNECTOR_DELETE, CONNECTOR_USE,
       AGENT_VIEW, AGENT_CREATE, AGENT_MODIFY, AGENT_ARCHIVE,
       AGENT_TEMPLATE_VIEW, AGENT_TEMPLATE_MANAGE, AGENT_TEMPLATE_INSTALL,
-      MEMBERS_VIEW, MEMBERS_INVITE, MEMBERS_MODIFY, MEMBERS_REMOVE,
+      MEMBERS_VIEW, MEMBERS_INVITE, MEMBERS_MODIFY, MEMBERS_REMOVE, MEMBERS_TRANSFER_OWNERSHIP,
       GUARDRAILS_VIEW, GUARDRAILS_LOCK,
       LISTING_MANAGE,
       DEVICE_VIEW, DEVICE_PAIR, DEVICE_USE, DEVICE_MANAGE,

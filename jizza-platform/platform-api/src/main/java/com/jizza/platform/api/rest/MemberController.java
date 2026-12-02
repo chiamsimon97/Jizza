@@ -1,9 +1,11 @@
 package com.jizza.platform.api.rest;
 
+import com.jizza.engine.api.authz.PermissionEvaluator;
 import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.util.AuthenticatedOnly;
 import com.jizza.engine.api.util.RequiresPermission;
 import com.jizza.engine.api.util.StepUpRequired;
+import com.jizza.engine.api.workspace.AuthorizationSnapshot;
 import com.jizza.engine.api.workspace.Membership;
 import com.jizza.engine.security.session.CurrentWorkspace;
 import com.jizza.platform.api.rest.dto.Requests;
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController {
 
   private final MembershipUseCase memberships;
+  private final PermissionEvaluator permissions;
 
-  public MemberController(MembershipUseCase memberships) {
+  public MemberController(MembershipUseCase memberships, PermissionEvaluator permissions) {
     this.memberships = memberships;
+    this.permissions = permissions;
   }
 
   @GetMapping("/members")
@@ -89,6 +93,20 @@ public class MemberController {
   public Responses.Message remove(@PathVariable UUID memberId) {
     memberships.remove(CurrentWorkspace.access(), memberId);
     return new Responses.Message("Member removed.");
+  }
+
+  /**
+   * Makes an Admin the owner; the caller becomes an Admin and may then leave. Answers with the
+   * caller's new authorization snapshot, since their own role just changed.
+   */
+  @PostMapping("/ownership")
+  @RequiresPermission(Permissions.MEMBERS_TRANSFER_OWNERSHIP)
+  @StepUpRequired
+  public AuthorizationSnapshot transferOwnership(
+      @Valid @RequestBody Requests.TransferOwnership request) {
+    var access = CurrentWorkspace.access();
+    memberships.transferOwnership(access, request.memberId());
+    return permissions.snapshot(access.userId(), access.workspaceId());
   }
 
   private static Responses.Member member(Membership m, UUID caller) {

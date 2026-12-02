@@ -244,3 +244,16 @@ export function settingsFor(snapshot: AuthorizationSnapshot | undefined, opts: {
     .map(g => ({ ...g, items: g.items.filter(i => canOpen(i, snapshot)) }))
     .filter(g => g.items.length > 0)
 }
+
+/** Addresses Settings opens on besides /settings/*: they show as a section of the Settings dialog. */
+const SETTINGS_SECTIONS_OUTSIDE = ['/connectors', '/guardrails', '/organization/guardrails']
+
+/**
+ * Whether an address is a Settings section. Settings opens as a dialog over the page the person was
+ * on, so these addresses keep working as links to that dialog. Pages below one, such as a
+ * connector's editor, are full pages of their own.
+ */
+export function isSettingsPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  return path === '/settings' || path.startsWith('/settings/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
+}

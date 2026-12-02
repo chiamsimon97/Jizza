@@ -38,6 +38,9 @@ public final class Requests {
 
   public record SwitchWorkspace(@NotNull UUID workspaceId) {}
 
+  /** The member, an Admin, who becomes the owner. */
+  public record TransferOwnership(@NotNull UUID memberId) {}
+
   public record CreateOrganization(@NotBlank @Size(min = 2, max = 100) String name) {}
 
   public record Login(@Email @NotBlank @Size(max = 320) String email,

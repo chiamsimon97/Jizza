@@ -112,7 +112,7 @@ public class PublicOrganizationInitializer {
     Optional<UUID> owner = directory.userIdByEmail(superAdminEmail);
     if (owner.isEmpty()) return Optional.empty();
     UUID ownerId = owner.get();
-    var ws = directory.createOrganization(ownerId, name);
+    var ws = directory.createPlatformOrganization(ownerId, name);
     store.markPlatformOrganization(ws.id());
     audit.record(ownerId, ActorType.SYSTEM, null, "workspace.created", ws.name(),
         Json.obj().put("workspaceId", ws.id().toString())
