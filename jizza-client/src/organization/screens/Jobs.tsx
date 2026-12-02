@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Briefcase, Lock, Plus, RotateCcw, Search, Users, Workflow } from 'lucide-react'
+import { Briefcase, List, Map as MapIcon, Plus, RotateCcw, Search, Users, Workflow } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { Button } from '@/components/ui/Button'
@@ -11,9 +11,11 @@ import { fieldClass } from '@/components/ui/SlideOver'
 import { Spinner } from '@/components/ui/Spinner'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfidentialChip, PriorityChip, StatusChip } from '@/organization/components/job/parts'
+import { MetroMap } from '@/organization/components/MetroMap'
 import { askAnAdmin, ViewingAs } from '@/organization/components/StatePanels'
+import { WhereWorkWaits } from '@/organization/components/WhereWorkWaits'
 import type { JobFilter, JobSummary } from '@/organization/jobTypes'
-import { dateText, stationParts, whereWorkWaits } from '@/organization/model/job'
+import { dateText, stationParts } from '@/organization/model/job'
 import { startable } from '@/organization/model/post'
 import { orgKeys } from '@/organization/queryKeys'
 import { useOrgAccess } from '@/organization/useOrgAccess'
@@ -64,62 +66,6 @@ function JobRow({ job }: { job: JobSummary }) {
   )
 }
 
-/** "Where work waits": for each stage that has open jobs, how many wait, how many sit in a queue, how many were sent back. */
-function WhereWorkWaits() {
-  const { data: snapshot } = useAuthorization()
-  const ws = snapshot?.activeWorkspace.id
-  const orgName = snapshot?.activeWorkspace.name ?? 'this organization'
-  const access = useOrgAccess()
-  const allowed = access.can(PERMISSIONS.ORG_INSIGHTS_VIEW)
-  const q = useQuery({
-    queryKey: orgKeys.jobList(ws, { status: 'open', waits: true }),
-    queryFn: () => organizationApi.jobs({ status: 'open', limit: 100 }),
-    enabled: allowed,
-    retry: false,
-  })
-  return (
-    <section aria-label="Where work waits" className="mt-8">
-      <h2 className="font-semibold text-gray-900 dark:text-gray-100">Where work waits</h2>
-      {!access.data && access.isPending ? <Spinner /> : !allowed ? (
-        <p className="mt-1 flex items-start gap-1.5 text-sm text-gray-600 dark:text-gray-400">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />You can’t see where work waits. {askAnAdmin(orgName)}
-        </p>
-      ) : q.isError ? <LoadError what="where work waits" onRetry={() => void q.refetch()} />
-        : q.isPending ? <div className="py-4" role="status"><Spinner /></div>
-          : (() => {
-            const rows = whereWorkWaits(q.data.items)
-            return rows.length === 0 ? <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Nothing is waiting anywhere right now.</p> : (
-              <>
-                <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-                  Open stages, counted from the jobs you can see{q.data.items.length >= 100 ? ' (the first 100)' : ''}. Confidential jobs you are not on are left out. Median times and past-due counts come with the clocks.
-                </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[30rem] text-left text-sm">
-                    <caption className="sr-only">Open stages by stage and blueprint</caption>
-                    <thead className="text-xs text-gray-500 dark:text-gray-400">
-                      <tr><th scope="col" className="py-1 pr-3 font-medium">Stage</th><th scope="col" className="py-1 pr-3 font-medium">Blueprint</th>
-                        <th scope="col" className="py-1 pr-3 font-medium">Waiting</th><th scope="col" className="py-1 pr-3 font-medium">In a queue</th><th scope="col" className="py-1 font-medium">Sent back</th></tr>
-                    </thead>
-                    <tbody>
-                      {rows.map(r => (
-                        <tr key={`${r.blueprint}-${r.stage}`} className="border-t border-gray-100 dark:border-gray-800">
-                          <th scope="row" className="py-1.5 pr-3 font-medium text-gray-900 dark:text-gray-100">{r.stage}</th>
-                          <td className="py-1.5 pr-3 text-gray-700 dark:text-gray-300">{r.blueprint}</td>
-                          <td className="py-1.5 pr-3 font-mono">{r.waiting}</td>
-                          <td className="py-1.5 pr-3 font-mono">{r.inQueue}</td>
-                          <td className="py-1.5 font-mono">{r.sentBack}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )
-          })()}
-    </section>
-  )
-}
-
 /**
  * The Blueprint panel in list form, and the Jobs list (spec 7.4): open jobs with filters (blueprint, mine, status), and,
  * on the panel, where work waits. Jobs a person sees only in brief are not listed.
@@ -136,11 +82,13 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
   const [offset, setOffset] = useState(0)
+  const [mode, setMode] = useState<'lists' | 'map'>('lists')
 
   const filter: JobFilter = { status, blueprintId: blueprintId || undefined, mine, q: q || undefined, limit: PAGE, offset }
   const filtered = status !== 'open' || !!blueprintId || mine || !!q
   const list = useQuery({ queryKey: orgKeys.jobList(ws, filter), queryFn: () => organizationApi.jobs(filter), retry: false })
   const blueprints = useQuery({ queryKey: orgKeys.blueprintList(ws, false), queryFn: () => organizationApi.blueprints(false), retry: false })
+  const metro = useQuery({ queryKey: orgKeys.panel(ws), queryFn: organizationApi.panel, enabled: panel && mode === 'map', retry: false, refetchInterval: 60_000 })
   const canPost = access.can(PERMISSIONS.JOB_POST) && (blueprints.data ? startable(blueprints.data).length > 0 : true)
 
   const reset = (fn: () => void) => { fn(); setOffset(0) }
@@ -152,6 +100,32 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
         description={panel ? `The work moving through ${orgName}.` : `Every job you can see at ${orgName}.`}
         actions={canPost && <Button size="sm" onClick={() => navigate('/work/post')}><Plus className="h-4 w-4" />Post a job</Button>} />
       <ViewingAs access={access.data} />
+
+      {panel && (
+        <div className="mb-4 space-y-3">
+          <div role="group" aria-label="Panel view" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+            {([['lists', 'Lists', List], ['map', 'Metro map', MapIcon]] as const).map(([id, label, Icon]) => (
+              <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium ${mode === id ? 'bg-brand-100/70 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100'}`}>
+                <Icon className="h-4 w-4" aria-hidden="true" />{label}
+              </button>
+            ))}
+          </div>
+          {mode === 'map' && (
+            <section aria-label="Metro map" className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+              <h2 className="font-semibold text-gray-900 dark:text-gray-100">Metro map</h2>
+              <p className="mb-2 text-sm text-gray-600 dark:text-gray-400">
+                Each published blueprint is a line. Stations are stages. Dots are open jobs, shown with an icon and words, never colour alone.
+              </p>
+              {metro.isError ? <LoadError what="the metro map" onRetry={() => void metro.refetch()} />
+                : metro.isPending ? <div className="flex justify-center py-8" role="status"><Spinner /><span className="sr-only">Loading the metro map</span></div>
+                  : metro.data.lines.length === 0 ? <p className="text-sm text-gray-600 dark:text-gray-400">No published blueprints yet, so there is no line to draw.</p>
+                    : <MetroMap lines={metro.data.lines} canDryRun={access.can(PERMISSIONS.BLUEPRINT_VIEW)} onOpenJob={id => navigate(`/work/jobs/${id}`)} />}
+              {metro.data?.truncated && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Only the most recent open jobs are drawn. Use the list below for the rest.</p>}
+            </section>
+          )}
+        </div>
+      )}
 
       <form role="search" className="mb-4 flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); reset(() => setQ(search.trim())) }}>
         <div className="flex min-w-[10rem] flex-col gap-1">

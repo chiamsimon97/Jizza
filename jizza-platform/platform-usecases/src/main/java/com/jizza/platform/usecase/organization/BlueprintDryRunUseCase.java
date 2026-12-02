@@ -3,6 +3,7 @@ package com.jizza.platform.usecase.organization;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jizza.engine.api.authz.Access;
+import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.blueprint.Assigner;
 import com.jizza.engine.api.blueprint.BlueprintCodec;
 import com.jizza.engine.api.blueprint.BlueprintGraph;
@@ -11,11 +12,13 @@ import com.jizza.engine.api.blueprint.BlueprintStore.Blueprint;
 import com.jizza.engine.api.blueprint.BlueprintStore.Version;
 import com.jizza.engine.api.blueprint.Field;
 import com.jizza.engine.api.blueprint.JobEngine;
+import com.jizza.engine.api.blueprint.JobStore;
 import com.jizza.engine.api.blueprint.NodeKind;
 import com.jizza.engine.api.blueprint.Target;
 import com.jizza.engine.api.blueprint.WorkCalendar;
 import com.jizza.engine.api.blueprint.WorkingClock;
 import com.jizza.engine.api.error.ConflictException;
+import com.jizza.engine.api.error.PermissionDeniedException;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.organization.OrgRecords.Profile;
 import com.jizza.engine.api.organization.OrgRecords.Seat;
@@ -58,9 +61,11 @@ public class BlueprintDryRunUseCase {
   private final OrgAssignerSnapshots snapshots;
   private final OrgClockService clocks;
   private final OrgGuard guard;
+  private final JobStore jobs;
 
   public BlueprintDryRunUseCase(BlueprintUseCase blueprints, BlueprintStore store, OrgStore org, OrgAccess access, JobEngine engine,
-                                Assigner assigner, OrgAssignerSnapshots snapshots, OrgClockService clocks, OrgGuard guard) {
+                                Assigner assigner, OrgAssignerSnapshots snapshots, OrgClockService clocks, OrgGuard guard, JobStore jobs) {
+    this.jobs = jobs;
     this.blueprints = blueprints;
     this.store = store;
     this.org = org;
@@ -101,16 +106,22 @@ public class BlueprintDryRunUseCase {
     if (view == null) throw new ConflictException("There is nothing to run yet: draw the route first.");
     String priority = in == null || in.priority() == null || in.priority().isBlank() ? "normal" : in.priority().toLowerCase(java.util.Locale.ROOT);
     if (!Set.of("low", "normal", "high", "urgent").contains(priority)) throw new ValidationException("Priority is low, normal, high or urgent.");
+    ObjectNode overrides = in != null && in.returns() != null && in.returns().isObject() ? (ObjectNode) in.returns() : Json.obj();
+    var mine = access.snapshot(ws).seatsHeldBy(ctx.userId());
+    return play(ws, detail.summary().id(), detail.summary().name(), useDraft ? "draft" : "v" + detail.summary().currentVersion(), view,
+        priority, in == null ? null : in.startValues(), overrides, ctx.userId(), mine.isEmpty() ? null : mine.get(0).id());
+  }
+
+  /** One pretend job along a version, as the given poster. Writes nothing. */
+  private Result play(UUID ws, UUID bpId, String name, String versionLabel, BlueprintUseCase.VersionView view, String priority,
+                      JsonNode startValues, ObjectNode overrides, UUID poster, UUID posterSeat) {
     BlueprintGraph graph = BlueprintCodec.graph(view.graph());
     List<Field> startForm = BlueprintCodec.fields(view.startForm());
     ObjectNode values = samples(ws, startForm);
-    if (in != null && in.startValues() != null && in.startValues().isObject()) values.setAll((ObjectNode) in.startValues());
-    ObjectNode overrides = in != null && in.returns() != null && in.returns().isObject() ? (ObjectNode) in.returns() : Json.obj();
-    Sim sim = new Sim(ws, ctx.userId(), priority, overrides);
-    sim.poster = ctx.userId();
-    var mine = access.snapshot(ws).seatsHeldBy(ctx.userId());
-    sim.posterSeat = mine.isEmpty() ? null : mine.get(0).id();
-    UUID bpId = detail.summary().id();
+    if (startValues != null && startValues.isObject()) values.setAll((ObjectNode) startValues);
+    Sim sim = new Sim(ws, poster, priority, overrides);
+    sim.poster = poster;
+    sim.posterSeat = posterSeat;
     List<Step> steps = new ArrayList<>();
     ObjectNode record = values.deepCopy();
     Map<String, String> producedBy = new LinkedHashMap<>();
@@ -121,7 +132,7 @@ public class BlueprintDryRunUseCase {
       coverage.add(new Coverage(f.key(), f.label(), f.required(), covered, producedBy.getOrDefault(f.key(), covered ? "the start form" : null)));
     }
     var estimate = clocks.routeEstimate(ws, graph, priority);
-    return new Result(detail.summary().name(), useDraft ? "draft" : "v" + detail.summary().currentVersion(), steps, coverage,
+    return new Result(name, versionLabel, steps, coverage,
         WorkingClock.workingDays(estimate.length(), clocks.calendar(ws)), estimate.path(), sim.notes, complete);
   }
 
@@ -261,6 +272,92 @@ public class BlueprintDryRunUseCase {
       case TEXT_LIST -> Json.toNode(List.of("Sample"));
       default -> null;
     };
+  }
+
+  // ── Replay ────────────────────────────────────────────────────────────────
+
+  static final int REPLAY_JOBS = 30;
+
+  public record ReplayStage(String stage, String who, Double hours) {}
+
+  public record ReplayJob(UUID jobId, String number, String title, String priority, List<ReplayStage> actual, List<ReplayStage> replayed,
+                          boolean differs, List<String> differences) {}
+
+  public record ReplayResult(String blueprint, int jobs, int differing, List<ReplayJob> items, List<String> notes) {}
+
+  /**
+   * Runs the draft over the start values of up to the last 30 finished jobs of the blueprint that the caller may see, and
+   * sets who would have got each stage and the time its clocks allow beside what really happened. It is a read-only
+   * transaction: it writes no row and sends nothing. A confidential job is replayed only for people on it.
+   */
+  @Transactional(readOnly = true)
+  public ReplayResult replay(Access who, UUID id) {
+    var detail = blueprints.get(who, id);
+    var ctx = guard.enabled(who);
+    UUID ws = ctx.workspaceId();
+    if (!detail.summary().canEdit()) throw new PermissionDeniedException(Permissions.BLUEPRINT_DESIGN, "org");
+    var draft = detail.draft();
+    if (draft == null) throw new ConflictException("There is no draft to replay. Change the blueprint first.");
+    var visible = access.visibleJobs(who, "j");
+    List<JobStore.Job> finished = jobs.list(ws, visible.sql(), visible.params(), new JobStore.Filter("done", id, false, ctx.userId(), null, 100, 0));
+    WorkCalendar calendar = clocks.calendar(ws);
+    List<ReplayJob> items = new ArrayList<>();
+    int left = 0;
+    for (JobStore.Job job : finished) {
+      if (items.size() >= REPLAY_JOBS) break;
+      if (job.confidential() && !onJob(ws, job, ctx.userId())) {
+        left++;
+        continue;
+      }
+      List<ReplayStage> actual = new ArrayList<>();
+      for (JobStore.Run r : jobs.runs(ws, job.id())) {
+        if (!"done".equals(r.status()) || r.doneAt() == null) continue;
+        actual.add(new ReplayStage(r.nodeLabel(), r.assigneeName(), WorkingClock.elapsedWorking(r.enteredAt(), r.doneAt(), calendar).toMinutes() / 60.0));
+      }
+      List<ReplayStage> replayed = new ArrayList<>();
+      try {
+        Result r = play(ws, id, detail.summary().name(), "draft", draft, job.priority(), job.startValues(), Json.obj(), job.postedByUserId(), job.postedFromSeatId());
+        for (Step step : r.steps()) {
+          if (!"stage".equals(step.kind()) && !"gate".equals(step.kind())) continue;
+          replayed.add(new ReplayStage(step.name(), step.assignee(), step.workingHours()));
+        }
+      } catch (RuntimeException e) {
+        items.add(new ReplayJob(job.id(), job.numberText(), job.title(), job.priority(), actual, List.of(), true,
+            List.of("This job could not be replayed on the draft.")));
+        continue;
+      }
+      List<String> differences = differences(actual, replayed);
+      items.add(new ReplayJob(job.id(), job.numberText(), job.title(), job.priority(), actual, replayed, !differences.isEmpty(), differences));
+    }
+    List<String> notes = new ArrayList<>();
+    notes.add("The replay uses today's seats and the draft's route and clocks. It writes nothing and sends nothing.");
+    if (left > 0) notes.add(left + " confidential " + (left == 1 ? "job was" : "jobs were") + " left out: they are replayed only for the people on them.");
+    if (items.isEmpty()) notes.add("There are no finished jobs of this blueprint that you can see yet.");
+    return new ReplayResult(detail.summary().name(), items.size(), (int) items.stream().filter(ReplayJob::differs).count(), items, notes);
+  }
+
+  private boolean onJob(UUID ws, JobStore.Job job, UUID user) {
+    if (user.equals(job.postedByUserId())) return true;
+    for (JobStore.Participant p : jobs.participants(ws, job.id())) if (user.equals(p.userId())) return true;
+    for (JobStore.Run r : jobs.runs(ws, job.id())) if (user.equals(r.assigneeUserId())) return true;
+    return false;
+  }
+
+  static List<String> differences(List<ReplayStage> actual, List<ReplayStage> replayed) {
+    List<String> out = new ArrayList<>();
+    Map<String, ReplayStage> then = new LinkedHashMap<>();
+    for (ReplayStage s : actual) then.putIfAbsent(s.stage(), s);
+    Map<String, ReplayStage> now = new LinkedHashMap<>();
+    for (ReplayStage s : replayed) now.putIfAbsent(s.stage(), s);
+    for (var e : now.entrySet()) {
+      ReplayStage before = then.get(e.getKey());
+      if (before == null) out.add(e.getKey() + " would be added to the route.");
+      else if (before.who() != null && e.getValue().who() != null && !before.who().equals(e.getValue().who())) {
+        out.add(e.getKey() + ": " + before.who() + " then, " + e.getValue().who() + " now.");
+      }
+    }
+    for (String stage : then.keySet()) if (!now.containsKey(stage)) out.add(stage + " would no longer be reached.");
+    return out;
   }
 
   // ── Health check ──────────────────────────────────────────────────────────

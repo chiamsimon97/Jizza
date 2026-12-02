@@ -18,6 +18,7 @@ import { BlueprintBoard } from '@/organization/components/blueprint/BlueprintBoa
 import { CheckStrip } from '@/organization/components/blueprint/CheckStrip'
 import { DetailsCard, PREFIX_OK, type BlueprintDetails } from '@/organization/components/blueprint/DetailsCard'
 import { DryRunSection } from '@/organization/components/blueprint/DryRunSection'
+import { ReplaySection } from '@/organization/components/blueprint/ReplaySection'
 import { HealthWarnings } from '@/organization/components/blueprint/HealthWarnings'
 import { RouteList } from '@/organization/components/blueprint/RouteList'
 import { StepPanel } from '@/organization/components/blueprint/StepPanel'
@@ -285,6 +286,10 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
       beforeRun={canEdit ? saver.flush : undefined} />
   )
 
+  const replay = canEdit
+    ? <ReplaySection blueprintId={id} version={value} beforeRun={saver.flush} />
+    : null
+
   const repeats = summary.currentVersion !== null
     ? <RepeatsCard blueprintId={id} startForm={detail.published?.startForm ?? []} published />
     : null
@@ -333,6 +338,7 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
           )}
       </div>
       {dryRun}
+      {replay}
       {team && (
         <div className="grid gap-4 lg:grid-cols-2">
           <UsedByCard uses={teamUses.uses} loading={teamUses.loading} error={teamUses.error} onRetry={teamUses.retry} />

@@ -65,6 +65,9 @@ class OrgSwitchedOffE2eTest extends E2eSupport {
     assertThat(owner.post("/api/me/org-work/" + UUID.randomUUID() + "/jobs", Map.of()).status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/jobs/" + UUID.randomUUID() + "/to-blueprint", Map.of()).status()).isEqualTo(404);
     assertThat(owner.post("/api/organization/jobs/" + UUID.randomUUID() + "/stages/" + UUID.randomUUID() + "/pass-on", Map.of()).status()).isEqualTo(404);
+    assertThat(owner.get("/api/organization/panel").status()).isEqualTo(404);
+    assertThat(owner.get("/api/organization/insights").status()).isEqualTo(404);
+    assertThat(owner.post("/api/organization/blueprints/" + UUID.randomUUID() + "/replay", Map.of()).status()).isEqualTo(404);
     assertThat(owner.get("/api/organization/listing").status()).as("the public listing is unaffected").isNotEqualTo(404);
     assertThat(owner.get("/api/organization/agent-templates").status()).isNotEqualTo(404);
 

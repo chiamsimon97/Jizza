@@ -93,6 +93,12 @@ public class OrganizationBlueprintController {
     return dryRuns.dryRun(CurrentWorkspace.access(), id, r);
   }
 
+  /** The draft over the start values of recent finished jobs, beside what really happened. Writes nothing, sends nothing. */
+  @PostMapping("/{id}/replay")
+  public BlueprintDryRunUseCase.ReplayResult replay(@PathVariable UUID id) {
+    return dryRuns.replay(CurrentWorkspace.access(), id);
+  }
+
   @GetMapping("/{id}/health")
   public List<BlueprintDryRunUseCase.Warning> health(@PathVariable UUID id) {
     return dryRuns.health(CurrentWorkspace.access(), id);
