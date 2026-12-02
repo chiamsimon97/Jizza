@@ -81,6 +81,8 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
   const failedStep = open && n.kind === 'INSTRUCTION_REQUIRED' && isFailedStep(n)
   const defaultChoice = failedStep ? defaultChoiceOf(n) : null
   const canStopRun = open && n.kind === 'INSTRUCTION_REQUIRED' && !!n.runId
+  // A gate of Organization Blueprints: a decline needs a reason (the server refuses one without).
+  const reasonRequired = n.kind === 'PERMISSION_REQUEST' && n.context?.reasonRequired === true
   const canAlwaysAllow = open && n.kind === 'PERMISSION_REQUEST' && !!tool && !!n.sourceAgentId
   // A browser asking mid-step (a CAPTCHA, a code, a hand-over) has its own card and buttons.
   const deviceHelp = useMemo(() => n.kind === 'PERMISSION_REQUEST' ? deviceHelpOf(n) : null, [n])
@@ -299,7 +301,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
             {open && n.kind !== 'INSTRUCTION_REQUIRED' && mode === 'declining' && (
               <div className="mt-3 space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3 dark:border-red-900/50 dark:bg-red-500/5">
                 <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                  {n.kind === 'WORKFLOW_REVIEW' ? 'What should change?' : 'Why not? (optional, Jizza will see this)'}
+                  {n.kind === 'WORKFLOW_REVIEW' ? 'What should change?' : reasonRequired ? 'Give a reason so the team can fix it.' : 'Why not? (optional, Jizza will see this)'}
                 </label>
                 <textarea
                   autoFocus
@@ -312,7 +314,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
                 <div className="flex justify-end gap-2">
                   <Button size="sm" variant="ghost" onClick={() => { setMode('idle'); setText('') }}>Cancel</Button>
                   <Button size="sm" variant="danger" loading={busy === 'decline'}
-                    disabled={n.kind === 'WORKFLOW_REVIEW' && !text.trim()}
+                    disabled={(n.kind === 'WORKFLOW_REVIEW' || reasonRequired) && !text.trim()}
                     onClick={() => void run('decline', () => actions.decline(n, text.trim()))}>
                     {n.kind === 'WORKFLOW_REVIEW' ? 'Send back for changes' : 'Decline'}
                   </Button>

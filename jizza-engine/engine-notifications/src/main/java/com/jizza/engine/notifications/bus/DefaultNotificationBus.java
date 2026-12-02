@@ -59,6 +59,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultNotificationBus implements NotificationBus {
 
+  /** What a decline without a reason is told, on the web and on the phones alike. */
+  public static final String REASON_REQUIRED = "Give a reason so the team can fix it.";
+
+
   private static final Logger log = LoggerFactory.getLogger(DefaultNotificationBus.class);
 
   private final NotificationRepository notifications;
@@ -209,6 +213,11 @@ public class DefaultNotificationBus implements NotificationBus {
     if (help != null && help.isObject()) return answerDeviceHelp(entity, help, answer);
     boolean approved = answer.kind() == Answer.Kind.APPROVE;
     if (approved) requireFilledIn(entity, answer.inputs());
+    // An item marked reasonRequired (a gate of Organization Blueprints) can't be declined without a reason.
+    if (!approved && entity.getContext() != null && entity.getContext().path("reasonRequired").asBoolean(false)
+        && blankToNull(answer.feedback()) == null) {
+      throw new ValidationException(REASON_REQUIRED);
+    }
     entity.setStatus(approved ? NotificationStatus.APPROVED : NotificationStatus.DENIED);
     entity.setAnsweredAt(Instant.now());
     entity.setResponseNote(approved ? null : blankToNull(answer.feedback()));
