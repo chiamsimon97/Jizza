@@ -102,7 +102,9 @@ public class DefaultPermissionEvaluator implements PermissionEvaluator {
         .filter(i -> !i.expired(now)).count();
     return new AuthorizationSnapshot(userId, email, platformRole, activeSummary, role, permissions,
         assignable, memberships.stream().map(Membership::summary).collect(Collectors.toList()),
-        pending, catalog.version(), publicOnes(memberships));
+        pending, catalog.version(), publicOnes(memberships),
+        directory.ownedBy(userId, WorkspaceType.ORGANIZATION).isEmpty(),
+        directory.ownedBy(userId, WorkspaceType.FAMILY).isEmpty());
   }
 
   @Override

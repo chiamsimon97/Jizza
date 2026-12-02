@@ -155,6 +155,8 @@ GET    /api/auth/invitations/{token} (public: the email and organization a sign-
 GET    /api/me/context               POST   /api/me/active-workspace  (switch account; new cookie)
 GET    /api/me/invitations           POST   /api/me/invitations/{id}/accept  decline
 POST   /api/workspaces               DELETE /api/workspaces/current/membership  (create / leave)
+POST   /api/workspaces/families      (create a Family)
+POST   /api/workspaces/current/ownership    (owner hands the account to an Admin; then they can leave)
 GET    /api/workspaces/current/members      PATCH/DELETE …/members/{memberId}
 GET    /api/workspaces/current/invitations  POST …/invitations   POST …/invitations/{id}/revoke
 GET    /api/permissions              (labels from security/permissions.json)
@@ -210,6 +212,13 @@ POST   /api/webhooks/{token}         GET/POST /api/webhook-endpoints
 GET    /api/data/export              DELETE /api/data?confirm=DELETE%20EVERYTHING
 GET    /actuator/health  info  metrics  prometheus
 ```
+
+A person owns at most one Organization and at most one Family (409 `organization-exists` /
+`family-exists`, held in the database by `workspaces_one_owned_per_kind`, V109). They can still be
+an Admin, Developer or User of other people's organizations. The owner can't leave (409
+`owner-cannot-leave`) until they transfer ownership to an Admin, which makes them an Admin. People
+who owned several before this rule keep them all; only their oldest of each kind counts in the
+database, and they can't create another while they own one.
 
 Everything except `/api/auth/{register,login,mfa/verify,recover,invitations/*}`, `/api/oauth/callback`,
 `/api/webhooks/**` and the health endpoints requires a session. High-risk routes — connecting a

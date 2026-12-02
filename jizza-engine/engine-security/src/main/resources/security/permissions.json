@@ -93,6 +93,16 @@
     "permittedAccountTypes": ["organization", "family"],
     "permittedRoles": ["owner", "admin"]
   },
+  {
+    "name": "members_transfer_ownership",
+    "label": "Transfer ownership",
+    "description": "Make an Admin the owner. You become an Admin and can then leave.",
+    "category": "read_and_write",
+    "module": "members",
+    "dependencies": ["members_view"],
+    "permittedAccountTypes": ["organization", "family"],
+    "permittedRoles": ["owner"]
+  },
   // ========== MEMBERS PERMISSIONS END ==========
 
   // ========== GUARDRAILS PERMISSIONS START ==========

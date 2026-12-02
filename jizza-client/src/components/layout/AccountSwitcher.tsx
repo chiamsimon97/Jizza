@@ -5,6 +5,7 @@ import { Building2, Check, Globe, House, Inbox, Plus, User, type LucideIcon } fr
 import { workspacesApi } from '@/api/workspaces'
 import { CONTEXT_KEY, useAuthorization } from '@/auth/useAuthorization'
 import { useSwitchAccount } from '@/auth/useSwitchAccount'
+import { canCreateAccount } from '@/lib/account'
 import { ROLE_LABELS } from '@/lib/permissions'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -53,8 +54,8 @@ export function accountDescription(snapshot: AuthorizationSnapshot): string {
 export type CreateKind = 'organization' | 'family'
 
 /**
- * The person's accounts with a switch for each, Pending requests, Create organization (flow D) and
- * Create a Family (offered while the person owns no Family).
+ * The person's accounts with a switch for each, Pending requests, Create organization (flow D,
+ * offered while the person owns no Organization) and Create a Family (while they own no Family).
  * Shown in the account menu at the bottom of the left menu and on Settings › General.
  */
 export function AccountChoices({ inMenu = false, onNavigate, onCreate }: {
@@ -72,7 +73,9 @@ export function AccountChoices({ inMenu = false, onNavigate, onCreate }: {
   const publicIds = new Set(snapshot.publicWorkspaceIds ?? [])
   const role = inMenu ? 'menuitem' : undefined
   const itemClass = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800'
-  const ownsFamily = snapshot.workspaces.some(w => w.type === 'FAMILY' && w.role === 'OWNER')
+  // A person owns at most one Organization and one Family; they can still join other people's.
+  const canCreateOrganization = canCreateAccount(snapshot, 'organization')
+  const canCreateFamily = canCreateAccount(snapshot, 'family')
 
   function choose(w: WorkspaceSummary) {
     onNavigate?.()
@@ -100,11 +103,13 @@ export function AccountChoices({ inMenu = false, onNavigate, onCreate }: {
         <Inbox className="h-4 w-4 shrink-0 text-gray-400" />
         Pending requests ({pending})
       </Link>
-      <button role={role} onClick={() => onCreate('organization')} className={itemClass}>
-        <Plus className="h-4 w-4 shrink-0 text-gray-400" />
-        Create organization
-      </button>
-      {!ownsFamily && (
+      {canCreateOrganization && (
+        <button role={role} onClick={() => onCreate('organization')} className={itemClass}>
+          <Plus className="h-4 w-4 shrink-0 text-gray-400" />
+          Create organization
+        </button>
+      )}
+      {canCreateFamily && (
         <button role={role} onClick={() => onCreate('family')} className={itemClass}>
           <House className="h-4 w-4 shrink-0 text-gray-400" />
           Create a Family

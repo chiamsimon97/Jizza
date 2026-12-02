@@ -26,8 +26,8 @@ In an Organization account the menu shows Notifications, Discover and **Organiza
 
 Press the account at the bottom of the left menu (Personal, or your organization's name). The menu that opens has:
 
-- **Accounts**: switch between your Individual account and your organizations, see Pending requests, or Create organization. The same list is on Settings › General.
-- **Settings**: General (theme, accounts and who is signed in), Security, AI models, Devices, Connectors and Guardrails.
+- **Accounts**: switch between your Individual account and your organizations, see Pending requests, or Create organization. You can own one organization and one Family, and still join other people's organizations; Create organization and Create a Family disappear once you own one. The same list is on Settings › General.
+- **Settings**: opens over the page you're on, with General (theme, accounts and who is signed in), Security, AI models, Devices, Connectors and Guardrails down its left side. Close it, or press Esc, to carry on where you were.
 - **Get help**: these guides.
 - **Theme**: Light, Dark or Sunset.
 - **Sign out**.

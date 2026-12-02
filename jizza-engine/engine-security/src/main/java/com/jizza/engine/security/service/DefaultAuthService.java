@@ -150,7 +150,14 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     UUID startIn = transactions.execute(status -> {
       UUID personal = workspaces.personalWorkspaceOf(userId);
       UUID start = personal;
-      if (orgName != null) start = workspaces.createOrganization(userId, orgName).id();
+      if (orgName != null) {
+        // A person owns at most one Organization. A new account owns none yet, and storage
+        // refuses a second anyway; this says so plainly if that ever changes.
+        if (!workspaces.ownedBy(userId, com.jizza.engine.api.enums.WorkspaceType.ORGANIZATION).isEmpty()) {
+          throw com.jizza.engine.api.error.OwnershipLimitException.organizationExists();
+        }
+        start = workspaces.createOrganization(userId, orgName).id();
+      }
       workspaces.rememberActiveWorkspace(userId, start);
       workspaces.linkPendingInvitations(email, userId);
       return start;

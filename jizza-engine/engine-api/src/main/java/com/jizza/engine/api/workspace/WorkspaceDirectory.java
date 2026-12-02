@@ -22,14 +22,33 @@ public interface WorkspaceDirectory {
   /** The person's personal workspace, created on the spot if somehow missing. */
   UUID personalWorkspaceOf(UUID userId);
 
-  /** Creates an organization with {@code ownerUserId} as its owner. */
+  /**
+   * Creates an organization with {@code ownerUserId} as its owner. It counts against that owner,
+   * and storage refuses a second one: a person owns at most one Organization.
+   */
   Workspace createOrganization(UUID ownerUserId, String name);
 
-  /** Creates a Family with {@code ownerUserId} as its owner (spec 4.4). */
+  /**
+   * Creates the platform's Public organization. It is held by the Super Admin but is not theirs, so
+   * it does not count toward the one Organization they may own.
+   */
+  Workspace createPlatformOrganization(UUID ownerUserId, String name);
+
+  /** Creates a Family with {@code ownerUserId} as its owner (spec 4.4). At most one per owner. */
   Workspace createFamily(UUID ownerUserId, String name);
 
-  /** The Family this person created, if any: a person owns at most one. */
-  Optional<Workspace> familyOwnedBy(UUID userId);
+  /**
+   * The Organizations or Families ({@code type}) this person is the owner of, oldest first, leaving
+   * out the Public organization. More than one only for people who had several before the
+   * one-per-owner rule.
+   */
+  List<Workspace> ownedBy(UUID userId, WorkspaceType type);
+
+  /**
+   * Makes {@code toUserId}, already a member, the owner of {@code workspaceId} and
+   * {@code fromUserId}, the owner now, an Admin. The account counts against its new owner.
+   */
+  void transferOwnership(UUID workspaceId, UUID fromUserId, UUID toUserId);
 
   /**
    * True when both are active members of one workspace of type Family (spec 4.4). Vita's sharing

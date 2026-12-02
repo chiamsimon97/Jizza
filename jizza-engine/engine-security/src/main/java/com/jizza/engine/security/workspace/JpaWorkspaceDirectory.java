@@ -6,6 +6,7 @@ import com.jizza.engine.api.enums.PlatformRole;
 import com.jizza.engine.api.enums.WorkspaceRole;
 import com.jizza.engine.api.enums.WorkspaceType;
 import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.OwnershipLimitException;
 import com.jizza.engine.api.workspace.Invitation;
 import com.jizza.engine.api.workspace.Membership;
 import com.jizza.engine.api.workspace.WorkspaceDirectory;
@@ -22,6 +23,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,6 +67,12 @@ public class JpaWorkspaceDirectory implements WorkspaceDirectory {
   @Override
   @Transactional
   public Workspace createOrganization(UUID ownerUserId, String name) {
+    return createOwned(WorkspaceType.ORGANIZATION, ownerUserId, name);
+  }
+
+  @Override
+  @Transactional
+  public Workspace createPlatformOrganization(UUID ownerUserId, String name) {
     WorkspaceEntity w = create(WorkspaceType.ORGANIZATION, name, ownerUserId);
     addMember(w.getId(), ownerUserId, WorkspaceRole.OWNER);
     return toWorkspace(w);
@@ -73,15 +81,58 @@ public class JpaWorkspaceDirectory implements WorkspaceDirectory {
   @Override
   @Transactional
   public Workspace createFamily(UUID ownerUserId, String name) {
-    WorkspaceEntity w = create(WorkspaceType.FAMILY, name, ownerUserId);
+    return createOwned(WorkspaceType.FAMILY, ownerUserId, name);
+  }
+
+  private Workspace createOwned(WorkspaceType type, UUID ownerUserId, String name) {
+    WorkspaceEntity w = create(type, name, ownerUserId);
     addMember(w.getId(), ownerUserId, WorkspaceRole.OWNER);
+    claim(w.getId(), ownerUserId, () -> type == WorkspaceType.FAMILY
+        ? OwnershipLimitException.familyExists() : OwnershipLimitException.organizationExists());
     return toWorkspace(w);
   }
 
   @Override
   @Transactional(readOnly = true)
-  public Optional<Workspace> familyOwnedBy(UUID userId) {
-    return workspaces.findFirstByCreatedByUserIdAndType(userId, WorkspaceType.FAMILY).map(JpaWorkspaceDirectory::toWorkspace);
+  public List<Workspace> ownedBy(UUID userId, WorkspaceType type) {
+    if (userId == null || type == null) return List.of();
+    return workspaces.findOwnedIds(userId, dbName(type)).stream()
+        .map(workspaces::findById).flatMap(Optional::stream)
+        .map(JpaWorkspaceDirectory::toWorkspace).toList();
+  }
+
+  @Override
+  @Transactional
+  public void transferOwnership(UUID workspaceId, UUID fromUserId, UUID toUserId) {
+    WorkspaceEntity w = workspaces.findById(workspaceId)
+        .orElseThrow(() -> new NotFoundException("Account", workspaceId));
+    WorkspaceMemberEntity from = members.findByWorkspaceIdAndUserId(workspaceId, fromUserId)
+        .orElseThrow(() -> new NotFoundException("Member", fromUserId));
+    WorkspaceMemberEntity to = members.findByWorkspaceIdAndUserId(workspaceId, toUserId)
+        .orElseThrow(() -> new NotFoundException("Member", toUserId));
+    // One owner per account (V12): the old owner steps down before the new one steps up.
+    from.setRole(WorkspaceRole.ADMIN);
+    members.saveAndFlush(from);
+    to.setRole(WorkspaceRole.OWNER);
+    members.saveAndFlush(to);
+    claim(workspaceId, toUserId,
+        () -> OwnershipLimitException.recipientOwnsOne(w.getType() == WorkspaceType.FAMILY));
+    workspaces.reclaimRemaining(fromUserId, dbName(w.getType()));
+  }
+
+  /** Counts the account against its owner; storage refuses a second of the same type (V109). */
+  private void claim(UUID workspaceId, UUID ownerUserId,
+                     java.util.function.Supplier<OwnershipLimitException> refusal) {
+    try {
+      workspaces.claimOwnership(workspaceId, ownerUserId);
+      workspaces.flush();
+    } catch (DataIntegrityViolationException e) {
+      throw refusal.get();
+    }
+  }
+
+  private static String dbName(WorkspaceType type) {
+    return type.name().toLowerCase(java.util.Locale.ROOT);
   }
 
   @Override

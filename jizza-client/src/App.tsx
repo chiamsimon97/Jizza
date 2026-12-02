@@ -1,4 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { isSettingsPath } from '@/components/layout/navigation'
+import { SettingsDialogProvider, useSettingsBackdrop, useSettingsDialog } from '@/pages/settings/settingsDialog'
 import { AppShell } from '@/components/layout/AppShell'
 import { EnrollmentRoute, ProtectedRoute } from '@/components/layout/ProtectedRoute'
 import { LoginPage } from '@/pages/LoginPage'
@@ -61,141 +63,170 @@ import { JobPage } from '@/organization/screens/JobPage'
 import { PostJob } from '@/organization/screens/PostJob'
 
 export default function App() {
+  const { routesLocation, state } = useSettingsBackdrop()
   return (
-    <Routes>
-      {/* Public */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/mfa" element={<MfaPage />} />
-      <Route path="/recover" element={<RecoverPage />} />
-      {/* Opened by a phone that scanned the login page's QR; it checks the sign-in itself. */}
-      <Route path="/smart-sign-in" element={<SmartSignInApprovePage />} />
-      {/* A published form's link: anyone can fill it in, signed in or not. */}
-      <Route path="/f/:token" element={<PublicFormPage />} />
+    <SettingsDialogProvider value={state}>
+      <Routes location={routesLocation}>
+        {/* Public */}
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/mfa" element={<MfaPage />} />
+        <Route path="/recover" element={<RecoverPage />} />
+        {/* Opened by a phone that scanned the login page's QR; it checks the sign-in itself. */}
+        <Route path="/smart-sign-in" element={<SmartSignInApprovePage />} />
+        {/* A published form's link: anyone can fill it in, signed in or not. */}
+        <Route path="/f/:token" element={<PublicFormPage />} />
 
-      <Route element={<EnrollmentRoute />}>
-        <Route path="/setup-2fa" element={<SetupTwoStepPage />} />
-      </Route>
+        <Route element={<EnrollmentRoute />}>
+          <Route path="/setup-2fa" element={<SetupTwoStepPage />} />
+        </Route>
 
-      {/* Protected */}
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppShell />}>
-          {/* The Individual account's own modules; an Organization account goes to its home. Similar
-              pages share one menu entry (HubLayout shows their tabs); each keeps its own address. */}
-          <Route element={<PersonalOnly />}>
-            <Route path="/chat" element={<ChatPage />} />
-            <Route path="/my-medicines" element={<MyMedicinesPage />} />
-            {/* Conversations live in the chat workspace's left column now. */}
-            <Route path="/conversations" element={<Navigate to="/chat" replace />} />
-            <Route element={<HubLayout hub="agents" />}>
-              <Route path="/agents" element={<AgentsPage />} />
-              <Route path="/memory" element={<CosmosView />} />
-              <Route path="/memory/accounts" element={<WhoseMemory />} />
-              <Route path="/memory/:agentId" element={<CosmosView />} />
-            </Route>
-            <Route path="/agents/new" element={<NewAgentPage />} />
-            <Route path="/agents/:agentId" element={<AgentDetailPage />} />
-            <Route path="/tasks/:tab?" element={<TasksPage />} />
-            <Route path="/build" element={<Navigate to="/workflows" replace />} />
-            <Route element={<HubLayout hub="build" />}>
-              <Route path="/workflows" element={<WorkflowsPage />} />
-              <Route path="/recordings" element={<RecordingsPage />} />
-              <Route path="/forms" element={<FormsPage />} />
-              <Route path="/functions/:functionId?" element={<FunctionsPage />} />
-              <Route path="/procedures" element={<ProceduresPage />} />
-            </Route>
-            <Route path="/forms/:formId" element={<FormBuilderPage />} />
-            <Route path="/autonomy" element={<Navigate to="/guardrails" replace />} />
-            {/* Activity, Run history and Usage switch with their own strip (MonitorTabs). */}
-            <Route path="/activity" element={<ActivityPage />} />
-            <Route path="/runs" element={<RunHistoryPage />} />
-            <Route path="/usage" element={<UsagePage />} />
-          </Route>
-
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/help/:slug?" element={<HelpPage />} />
-          <Route path="/invitations" element={<InvitationsPage />} />
-          <Route path="/discover" element={<DiscoverPage />} />
-          <Route path="/discover/:orgId" element={<DiscoverProfilePage />} />
-          <Route element={<HubLayout hub="platform" />}>
-            <Route path="/admin/listings" element={<ListingReviewsPage />} />
-            <Route path="/admin/accounts" element={<RegisteredAccountsPage />} />
-          </Route>
-          <Route element={<HubLayout hub="organization" />}>
-            <Route element={<RequirePermission permission={PERMISSIONS.LISTING_MANAGE} />}>
-              <Route path="/organization/listing" element={<PublicListingPage />} />
-            </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.MEMBERS_VIEW} />}>
-              <Route path="/members" element={<MembersPage />} />
-            </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.AGENT_TEMPLATE_MANAGE} />}>
-              <Route path="/organization/agent-templates" element={<OrganizationAgentTemplatesPage />} />
-            </Route>
-          </Route>
-          {/* Organization Blueprints: Work. Jobs are open to every member; what they see and do comes from OrgAccess. */}
-          <Route element={<BlueprintsGate />}>
-            <Route element={<HubLayout hub="work" />}>
-              <Route path="/work" element={<Navigate to="/work/panel" replace />} />
-              <Route path="/work/panel" element={<Jobs panel />} />
-              <Route path="/work/jobs" element={<Jobs />} />
-              <Route path="/work/jobs/:id" element={<JobPage />} />
-              <Route path="/work/post" element={<PostJob />} />
-            </Route>
-          </Route>
-          {/* Organization Blueprints: People. Not there while the switch is off or the account has not turned it on. */}
-          <Route element={<BlueprintsGate />}>
-            <Route element={<HubLayout hub="people" />}>
-              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see the org chart" />}>
-                <Route path="/people/chart" element={<OrgChart />} />
+        {/* Protected */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<ShellWithSettings />}>
+            {/* The Individual account's own modules; an Organization account goes to its home. Similar
+                pages share one menu entry (HubLayout shows their tabs); each keeps its own address. */}
+            <Route element={<PersonalOnly />}>
+              <Route path="/chat" element={<ChatPage />} />
+              <Route path="/my-medicines" element={<MyMedicinesPage />} />
+              {/* Conversations live in the chat workspace's left column now. */}
+              <Route path="/conversations" element={<Navigate to="/chat" replace />} />
+              <Route element={<HubLayout hub="agents" />}>
+                <Route path="/agents" element={<AgentsPage />} />
+                <Route path="/memory" element={<CosmosView />} />
+                <Route path="/memory/accounts" element={<WhoseMemory />} />
+                <Route path="/memory/:agentId" element={<CosmosView />} />
               </Route>
-              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
-                <Route path="/people/access" element={<Positions />} />
+              <Route path="/agents/new" element={<NewAgentPage />} />
+              <Route path="/agents/:agentId" element={<AgentDetailPage />} />
+              <Route path="/tasks/:tab?" element={<TasksPage />} />
+              <Route path="/build" element={<Navigate to="/workflows" replace />} />
+              <Route element={<HubLayout hub="build" />}>
+                <Route path="/workflows" element={<WorkflowsPage />} />
+                <Route path="/recordings" element={<RecordingsPage />} />
+                <Route path="/forms" element={<FormsPage />} />
+                <Route path="/functions/:functionId?" element={<FunctionsPage />} />
+                <Route path="/procedures" element={<ProceduresPage />} />
+              </Route>
+              <Route path="/forms/:formId" element={<FormBuilderPage />} />
+              <Route path="/autonomy" element={<Navigate to="/guardrails" replace />} />
+              {/* Activity, Run history and Usage switch with their own strip (MonitorTabs). */}
+              <Route path="/activity" element={<ActivityPage />} />
+              <Route path="/runs" element={<RunHistoryPage />} />
+              <Route path="/usage" element={<UsagePage />} />
+            </Route>
+
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/help/:slug?" element={<HelpPage />} />
+            <Route path="/invitations" element={<InvitationsPage />} />
+            <Route path="/discover" element={<DiscoverPage />} />
+            <Route path="/discover/:orgId" element={<DiscoverProfilePage />} />
+            <Route element={<HubLayout hub="platform" />}>
+              <Route path="/admin/listings" element={<ListingReviewsPage />} />
+              <Route path="/admin/accounts" element={<RegisteredAccountsPage />} />
+            </Route>
+            <Route element={<HubLayout hub="organization" />}>
+              <Route element={<RequirePermission permission={PERMISSIONS.LISTING_MANAGE} />}>
+                <Route path="/organization/listing" element={<PublicListingPage />} />
+              </Route>
+              <Route element={<RequirePermission permission={PERMISSIONS.MEMBERS_VIEW} />}>
+                <Route path="/members" element={<MembersPage />} />
+              </Route>
+              <Route element={<RequirePermission permission={PERMISSIONS.AGENT_TEMPLATE_MANAGE} />}>
+                <Route path="/organization/agent-templates" element={<OrganizationAgentTemplatesPage />} />
               </Route>
             </Route>
-          </Route>
-          {/* Organization Blueprints: the blueprints and their designer. */}
-          <Route element={<BlueprintsGate />}>
-            <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
-              <Route path="/blueprints" element={<Blueprints />} />
-              <Route path="/blueprints/:id" element={<Designer />} />
+            {/* Organization Blueprints: Work. Jobs are open to every member; what they see and do comes from OrgAccess. */}
+            <Route element={<BlueprintsGate />}>
+              <Route element={<HubLayout hub="work" />}>
+                <Route path="/work" element={<Navigate to="/work/panel" replace />} />
+                <Route path="/work/panel" element={<Jobs panel />} />
+                <Route path="/work/jobs" element={<Jobs />} />
+                <Route path="/work/jobs/:id" element={<JobPage />} />
+                <Route path="/work/post" element={<PostJob />} />
+              </Route>
             </Route>
-            <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
-              <Route path="/blueprints/templates" element={<Templates />} />
+            {/* Organization Blueprints: People. Not there while the switch is off or the account has not turned it on. */}
+            <Route element={<BlueprintsGate />}>
+              <Route element={<HubLayout hub="people" />}>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see the org chart" />}>
+                  <Route path="/people/chart" element={<OrgChart />} />
+                </Route>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
+                  <Route path="/people/access" element={<Positions />} />
+                </Route>
+              </Route>
             </Route>
-          </Route>
-          <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
-            <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
-            <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
-          </Route>
-          <Route path="/connections" element={<Navigate to="/connectors" replace />} />
-
-          {/* Settings, opened from the account menu at the bottom of the left menu. */}
-          <Route element={<SettingsLayout />}>
-            <Route path="/settings/general" element={<GeneralSettingsPage />} />
-            <Route path="/settings/security" element={<SecurityPage />} />
-            <Route path="/settings/ai-models" element={<AiModelsPage />} />
-            <Route element={<RequirePermission permission={PERMISSIONS.DEVICE_VIEW} />}>
-              <Route path="/settings/devices" element={<DevicesPage />} />
+            {/* Organization Blueprints: the blueprints and their designer. */}
+            <Route element={<BlueprintsGate />}>
+              <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
+                <Route path="/blueprints" element={<Blueprints />} />
+                <Route path="/blueprints/:id" element={<Designer />} />
+              </Route>
+              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
+                <Route path="/blueprints/templates" element={<Templates />} />
+              </Route>
             </Route>
             <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
-              <Route path="/connectors" element={<ConnectorsPage />} />
+              <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
+              <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
             </Route>
-            <Route element={<PersonalOnly />}>
-              <Route path="/guardrails" element={<GuardrailsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.GUARDRAILS_VIEW} />}>
-              <Route path="/organization/guardrails" element={<OrganizationGuardrailsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.ORG_SETTINGS_MANAGE} />}>
-              <Route path="/settings/blueprints" element={<BlueprintsSettings />} />
-              <Route path="/settings/whose-memory" element={<WhoseMemory />} />
-            </Route>
+            <Route path="/connections" element={<Navigate to="/connectors" replace />} />
+
+            {/* Settings opens as a dialog over the page behind (SettingsOverlay); here its addresses
+                show no page of their own. */}
+            <Route path="/settings/*" element={null} />
+            <Route path="/connectors" element={null} />
+            <Route path="/guardrails" element={null} />
+            <Route path="/organization/guardrails" element={null} />
           </Route>
-          <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/chat" replace />} />
+      </Routes>
+    </SettingsDialogProvider>
+  )
+}
+
+/** The app's frame, with the Settings dialog over the page while the address is a Settings section. */
+function ShellWithSettings() {
+  return (
+    <>
+      <AppShell />
+      <SettingsOverlay />
+    </>
+  )
+}
+
+/** Settings' sections, at the real address, inside the dialog. */
+function SettingsOverlay() {
+  const { location } = useSettingsDialog()
+  if (!isSettingsPath(location.pathname)) return null
+  return (
+    <Routes location={location}>
+      <Route element={<SettingsLayout />}>
+        <Route path="/settings/general" element={<GeneralSettingsPage />} />
+        <Route path="/settings/security" element={<SecurityPage />} />
+        <Route path="/settings/ai-models" element={<AiModelsPage />} />
+        <Route element={<RequirePermission permission={PERMISSIONS.DEVICE_VIEW} />}>
+          <Route path="/settings/devices" element={<DevicesPage />} />
+        </Route>
+        <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
+          <Route path="/connectors" element={<ConnectorsPage />} />
+        </Route>
+        <Route element={<PersonalOnly />}>
+          <Route path="/guardrails" element={<GuardrailsPage />} />
+        </Route>
+        <Route element={<RequirePermission permission={PERMISSIONS.GUARDRAILS_VIEW} />}>
+          <Route path="/organization/guardrails" element={<OrganizationGuardrailsPage />} />
+        </Route>
+        <Route element={<RequirePermission permission={PERMISSIONS.ORG_SETTINGS_MANAGE} />}>
+          <Route path="/settings/blueprints" element={<BlueprintsSettings />} />
+          <Route path="/settings/whose-memory" element={<WhoseMemory />} />
         </Route>
       </Route>
-
-      <Route path="*" element={<Navigate to="/chat" replace />} />
+      <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
+      <Route path="/settings/*" element={<Navigate to="/settings/general" replace />} />
     </Routes>
   )
 }

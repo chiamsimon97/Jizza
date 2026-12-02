@@ -6,7 +6,7 @@ import java.util.Set;
 
 /**
  * Who may give which role to whom inside a workspace. Ownership is never handed out here (transfer
- * is a separate, future flow), nobody changes their own role, and an admin cannot touch another
+ * is its own flow, MembershipUseCase.transferOwnership), nobody changes their own role, and an admin cannot touch another
  * admin or the owner.
  */
 public final class RoleAssignmentPolicy {

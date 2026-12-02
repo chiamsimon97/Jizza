@@ -20,7 +20,7 @@ const GRANTS: Record<WorkspaceType, Record<WorkspaceRole, string[]>> = {
   },
   ORGANIZATION: {
     OWNER: ['connector_view', 'connector_create', 'connector_modify', 'connector_delete',
-      'members_view', 'members_invite', 'members_modify', 'members_remove',
+      'members_view', 'members_invite', 'members_modify', 'members_remove', 'members_transfer_ownership',
       'guardrails_view', 'guardrails_lock', 'listing_manage'],
     ADMIN: ['connector_view', 'connector_create', 'connector_modify', 'connector_delete',
       'members_view', 'members_invite', 'members_modify', 'members_remove',
@@ -29,13 +29,24 @@ const GRANTS: Record<WorkspaceType, Record<WorkspaceRole, string[]>> = {
       'guardrails_view'],
     USER: ['members_view', 'guardrails_view'],
   },
-  FAMILY: { OWNER: FAMILY_MEMBERS, ADMIN: FAMILY_MEMBERS, DEVELOPER: [], USER: ['members_view'] },
+  FAMILY: { OWNER: [...FAMILY_MEMBERS, 'members_transfer_ownership'], ADMIN: FAMILY_MEMBERS, DEVELOPER: [], USER: ['members_view'] },
 }
 
 export function makeSnapshot(
   type: WorkspaceType = 'PERSONAL',
   role: WorkspaceRole = 'OWNER',
   overrides: Partial<AuthorizationSnapshot> = {},
+): AuthorizationSnapshot {
+  const snapshot = buildSnapshot(type, role, overrides)
+  // What the server says about creating accounts follows the account list unless a test sets it.
+  const owns = (t: WorkspaceType) => snapshot.workspaces.some(w => w.type === t && w.role === 'OWNER')
+  return { canCreateOrganization: !owns('ORGANIZATION'), canCreateFamily: !owns('FAMILY'), ...snapshot }
+}
+
+function buildSnapshot(
+  type: WorkspaceType,
+  role: WorkspaceRole,
+  overrides: Partial<AuthorizationSnapshot>,
 ): AuthorizationSnapshot {
   const active = type === 'PERSONAL' ? PERSONAL : type === 'FAMILY' ? { ...RAOS, role } : { ...ACME, role }
   const family = type === 'FAMILY'

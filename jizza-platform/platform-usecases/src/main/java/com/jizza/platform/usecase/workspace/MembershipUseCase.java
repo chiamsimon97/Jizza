@@ -10,6 +10,7 @@ import com.jizza.engine.api.enums.WorkspaceRole;
 import com.jizza.engine.api.enums.WorkspaceType;
 import com.jizza.engine.api.error.JizzaException;
 import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.OwnershipLimitException;
 import com.jizza.engine.api.error.PermissionDeniedException;
 import com.jizza.engine.api.error.RateLimitedException;
 import com.jizza.engine.api.error.ValidationException;
@@ -221,6 +222,49 @@ public class MembershipUseCase {
     notify(target.userId(), "You were removed from " + target.workspaceName() + ".");
     events.publishEvent(new MembershipChanged(access.workspaceId(), target.userId(),
         MembershipChanged.Kind.REMOVED));
+  }
+
+  /**
+   * Hands the account to one of its Admins: they become the owner and the caller, the owner until
+   * now, becomes an Admin and may then leave. Only the actual owner may do this (not the super
+   * admin acting with owner rights), only to an active Admin, and never to someone who already
+   * owns an account of this kind.
+   */
+  @Transactional
+  public Membership transferOwnership(Access access, UUID memberId) {
+    var workspace = organization(access);
+    directory.membership(access.workspaceId(), access.userId())
+        .filter(Membership::active)
+        .filter(m -> m.role() == WorkspaceRole.OWNER)
+        .orElseThrow(() -> new PermissionDeniedException("members_transfer_ownership", "members"));
+    Membership target = memberOf(access, memberId);
+    if (target.userId().equals(access.userId())) {
+      throw new ValidationException("You already own " + workspace.name() + ".");
+    }
+    if (target.role() != WorkspaceRole.ADMIN || !target.active()) {
+      throw new JizzaException(HttpStatus.CONFLICT, "transfer-needs-admin",
+          "Ownership goes to an Admin",
+          "Ownership can only go to an Admin. Make " + target.email() + " an Admin first.");
+    }
+    if (!directory.ownedBy(target.userId(), workspace.type()).isEmpty()) {
+      throw OwnershipLimitException.recipientOwnsOne(workspace.type() == WorkspaceType.FAMILY);
+    }
+    directory.transferOwnership(access.workspaceId(), access.userId(), target.userId());
+
+    var detail = Json.obj().put("workspaceId", access.workspaceId().toString())
+        .put("fromUserId", access.userId().toString()).put("toUserId", target.userId().toString());
+    audit.record(access.userId(), ActorType.USER, access.userId(), "member.ownership_transferred",
+        target.email(), detail);
+    audit.record(target.userId(), ActorType.USER, access.userId(), "member.ownership_transferred",
+        target.email(), detail);
+    String from = directory.emailOf(access.userId()).orElse("The owner");
+    notify(target.userId(), from + " made you the owner of " + workspace.name()
+        + ". They are an Admin now.");
+    events.publishEvent(new MembershipChanged(access.workspaceId(), target.userId(),
+        MembershipChanged.Kind.ROLE_CHANGED));
+    events.publishEvent(new MembershipChanged(access.workspaceId(), access.userId(),
+        MembershipChanged.Kind.ROLE_CHANGED));
+    return directory.member(memberId).orElseThrow();
   }
 
   // ── The invited person's side ─────────────────────────────────────────────
