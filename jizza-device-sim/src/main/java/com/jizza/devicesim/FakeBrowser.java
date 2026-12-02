@@ -22,6 +22,7 @@ public final class FakeBrowser {
   private String url = "about:blank";
   private String session;
   private Element failedCandidate;
+  private boolean failNextCheck;
   private final List<ObjectNode> scriptedSteps = new ArrayList<>();
   /** The action handlers by {@code action@version}, so a batch can run them in turn. */
   private final Map<String, java.util.function.Function<JsonNode, JsonNode>> actions =
@@ -45,6 +46,12 @@ public final class FakeBrowser {
   /** Makes the next element lookup fail with one suggested locator, which is never acted on. */
   public FakeBrowser failNextLookup(Element candidate) {
     this.failedCandidate = candidate;
+    return this;
+  }
+
+  /** Makes the next {@code browser.assert} fail whatever the page shows. */
+  public FakeBrowser failNextCheck() {
+    this.failNextCheck = true;
     return this;
   }
 
@@ -110,6 +117,9 @@ public final class FakeBrowser {
       return object().put("typed", true);
     });
     handle("browser.exists@1", this::exists);
+    handle("browser.assert@1", this::check);
+    handle("browser.handleDialog@1", in -> object().put("armed", !"off".equals(in.path("answer").asText()))
+        .put("frames", 1));
     handle("browser.switchTo@1", in -> pageDetails());
     handle("browser.refresh@1", in -> pageDetails());
     handle("browser.getSelectors@1", this::selectors);
@@ -118,7 +128,7 @@ public final class FakeBrowser {
     handle("browser.forward@1", in -> pageDetails().put("moved", false));
     handle("browser.back@1", in -> pageDetails().put("moved", false));
     handle("browser.close@1", in -> {
-      session = null;
+      if (!"tab".equals(in.path("what").asText())) session = null;
       return object().put("closed", true);
     });
     handle("browser.wait@1", in -> object().put("waitedMs", in.path("ms").asInt(0)));
@@ -319,6 +329,84 @@ public final class FakeBrowser {
     }
   }
 
+  /**
+   * Checks the scripted page as the extension does, without waiting: an element that is not
+   * there fails the check (never element_not_found), and a soft check reports passed=false.
+   */
+  private JsonNode check(JsonNode in) {
+    String check = in.path("check").asText();
+    String want = in.path("text").asText("");
+    Element element = "url".equals(check) || "title".equals(check) ? null : locate(in);
+    String actual;
+    boolean passed;
+    switch (check) {
+      case "url" -> {
+        actual = url;
+        passed = compare(actual, want, in);
+      }
+      case "title" -> {
+        actual = page(url).title;
+        passed = compare(actual, want, in);
+      }
+      case "gone" -> {
+        actual = element == null ? "" : element.text;
+        passed = element == null;
+      }
+      case "shown" -> {
+        actual = element == null ? "" : element.text;
+        passed = element != null;
+      }
+      case "text" -> {
+        actual = element == null ? "" : element.text;
+        passed = element != null && compare(actual, want, in);
+      }
+      case "value" -> {
+        if (element != null && "password".equals(element.role)) {
+          ObjectNode error = object();
+          error.putObject("error").put("kind", "bad_input").put("url", url)
+              .put("detail", "A password field's value is never read");
+          throw new SimDevice.Failure("failed", "A password field's value is never read", error);
+        }
+        actual = element == null ? "" : element.value;
+        passed = element != null && compare(actual, want, in);
+      }
+      case "checked", "unchecked" -> {
+        actual = element == null ? "" : element.checked ? "checked" : "unchecked";
+        passed = element != null && element.checked == "checked".equals(check);
+      }
+      default -> throw new SimDevice.Failure("bad_input", "Unknown check " + check);
+    }
+    if (failNextCheck) {
+      failNextCheck = false;
+      passed = false;
+    }
+    String shown = actual.length() > 500 ? actual.substring(0, 500) : actual;
+    int waited = passed ? 0 : in.path("timeoutMs").asInt(5000);
+    ObjectNode out = object().put("passed", passed).put("actual", shown).put("waitedMs", waited);
+    if (passed || in.path("soft").asBoolean(false)) return out;
+    String message = in.path("message").asText("").isBlank()
+        ? element == null && !"url".equals(check) && !"title".equals(check) && !"gone".equals(check)
+            ? "Expected " + in.path("element").path("label").asText("the element") + " to be shown"
+            : "Expected the page to show \"" + want + "\", the page shows \"" + shown + "\""
+        : in.path("message").asText();
+    out.putObject("error").put("kind", "check_failed").put("detail", message).put("url", url);
+    throw new SimDevice.Failure("failed", message, out);
+  }
+
+  private static boolean compare(String actual, String want, JsonNode in) {
+    String have = actual.strip().replaceAll("\\s+", " ");
+    String expected = want.strip().replaceAll("\\s+", " ");
+    boolean ignoreCase = in.path("ignoreCase").asBoolean(false);
+    return switch (in.path("match").asText("contains")) {
+      case "equals" -> ignoreCase ? have.equalsIgnoreCase(expected) : have.equals(expected);
+      case "matches" -> java.util.regex.Pattern.compile(expected,
+          ignoreCase ? java.util.regex.Pattern.CASE_INSENSITIVE : 0).matcher(have).find();
+      default -> ignoreCase
+          ? have.toLowerCase(java.util.Locale.ROOT).contains(expected.toLowerCase(java.util.Locale.ROOT))
+          : have.contains(expected);
+    };
+  }
+
   private JsonNode selectors(JsonNode in) {
     Element element = in.has("element") ? find(in) : firstElement();
     ObjectNode bundle = bundle(element);
@@ -384,16 +472,9 @@ public final class FakeBrowser {
       candidates.add(suggestion.put("score", 0.9).put("text", candidate.text));
       throw new SimDevice.Failure("failed", "Could not find " + candidate.label, error);
     }
+    Element located = locate(in);
+    if (located != null) return located;
     JsonNode strategies = in.path("element").path("strategies");
-    for (JsonNode strategy : strategies) {
-      for (Element element : page(url).elements) {
-        String by = strategy.path("by").asText();
-        if ("role".equals(by) && element.role.equals(strategy.path("role").asText())
-            && element.name.equals(strategy.path("name").asText())) return element;
-        if ("label".equals(by) && element.label.equals(strategy.path("value").asText())) return element;
-        if ("text".equals(by) && element.text.equals(strategy.path("value").asText())) return element;
-      }
-    }
     // As the extension does: elements of the same kind become suggestions, never acted on.
     ObjectNode error = object().put("kind", "element_not_found")
         .put("detail", "No scripted element matched").put("url", url);
@@ -414,6 +495,19 @@ public final class FakeBrowser {
     if (candidates.isEmpty()) error.remove("candidates");
     throw new SimDevice.Failure("failed", "Could not find the scripted element",
         object().set("error", error));
+  }
+
+  private Element locate(JsonNode in) {
+    for (JsonNode strategy : in.path("element").path("strategies")) {
+      for (Element element : page(url).elements) {
+        String by = strategy.path("by").asText();
+        if ("role".equals(by) && element.role.equals(strategy.path("role").asText())
+            && element.name.equals(strategy.path("name").asText())) return element;
+        if ("label".equals(by) && element.label.equals(strategy.path("value").asText())) return element;
+        if ("text".equals(by) && element.text.equals(strategy.path("value").asText())) return element;
+      }
+    }
+    return null;
   }
 
   private Element firstElement() {

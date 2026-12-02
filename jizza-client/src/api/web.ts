@@ -51,7 +51,9 @@ export interface RecordedStepData {
     irreversible?: boolean
     /** A read text taken as a number, amount, date or by a pattern (its value output). */
     readAs?: ReadAsRule
-    poll?: PollRule }
+    poll?: PollRule
+    /** The pop-up a "browser.handleDialog" step answers, as the page showed it while recording. */
+    dialog?: { type?: 'alert' | 'confirm' | 'prompt'; message?: string } }
 }
 
 export interface ReadAsRule { as: 'text' | 'number' | 'money' | 'date' | 'pattern'; pattern?: string; format?: string }

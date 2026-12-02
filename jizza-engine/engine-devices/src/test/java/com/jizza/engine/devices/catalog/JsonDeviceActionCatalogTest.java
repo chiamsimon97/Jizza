@@ -211,6 +211,33 @@ class JsonDeviceActionCatalogTest {
   }
 
   @Test
+  void assertChecksThePageAndCanBeSoft() {
+    DeviceActionSpec check = action("browser.assert@1");
+    assertThat(check.title()).isEqualTo("Check the page shows");
+    assertThat(check.actionType().name()).isEqualTo("READ");
+    assertThat(check.platforms()).containsExactly("browser");
+    assertThat(check.conditions()).containsExactly("site");
+    assertThat(check.defaultTimeoutSec()).isEqualTo(150);
+    JsonNode in = check.input();
+    assertEnum(in, "check", "shown", "gone", "text", "value", "checked", "unchecked", "url", "title");
+    assertEnum(in, "match", "contains", "equals", "matches");
+    assertRef(in, "element", "locatorBundle");
+    assertDefault(in, "timeoutMs", 5000);
+    assertThat(in.path("properties").path("soft").path("default").asBoolean()).isFalse();
+    assertThat(in.path("properties").path("text").path("maxLength").asInt()).isEqualTo(2000);
+    assertThat(in.path("properties").path("message").path("maxLength").asInt()).isEqualTo(300);
+    assertThat(in.path("required")).extracting(JsonNode::asText).containsExactly("check");
+    assertObjectProperties(check.output(), "passed", "actual", "waitedMs");
+    assertThat(check.output().path("required")).extracting(JsonNode::asText)
+        .containsExactly("passed", "waitedMs");
+    assertThat(ToolSchemaValidator.validate(in,
+        Json.obj().put("check", "url").put("text", "/orders")).valid()).isTrue();
+    assertThat(ToolSchemaValidator.validate(in,
+        Json.obj().put("check", "somewhere")).valid()).isFalse();
+    assertThat(action("browser.sendKeys@1").description()).contains("ControlOrMeta");
+  }
+
+  @Test
   void resolvedBrowserSchemasRejectMissingChoicesBadUrlsAndEmptyLocators() {
     DeviceActionSpec setText = action("browser.setText@1");
     var emptyLocator = Json.obj();

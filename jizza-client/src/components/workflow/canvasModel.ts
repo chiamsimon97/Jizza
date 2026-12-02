@@ -120,6 +120,7 @@ export const WEB_PALETTE: PaletteEntry[] = [
   web('Press a key', 'browser.sendKeys'),
   web('Type text key by key', 'browser.typeInto'),
   web('Check it is on the page', 'browser.exists'),
+  web('Check the page shows', 'browser.assert'),
   web('Switch to', 'browser.switchTo'),
   web('Refresh page', 'browser.refresh'),
   web('Get element selectors', 'browser.getSelectors'),
@@ -128,9 +129,13 @@ export const WEB_PALETTE: PaletteEntry[] = [
   web('Go back a page', 'browser.back'),
   web('Close browser', 'browser.close'),
   web('Wait', 'browser.wait'),
+  web('Wait until the page answers', 'browser.waitFor'),
   web('Screenshot', 'browser.screenshot'),
+  web('Upload a file', 'browser.uploadFile'),
+  web('Download a file', 'browser.download'),
   web('Answer browser pop-ups', 'browser.handleDialog'),
   web('Drag this onto that', 'browser.dragDrop'),
+  web('Tap on a picture', 'browser.tapPoints'),
   web('Fill several fields', 'browser.fillForm'),
   {
     ...web('Fill a whole form', 'browser.fillLayer'),
@@ -165,15 +170,37 @@ export const WEB_ELEMENT_ACTIONS = new Set([
   'browser.dragDrop', 'browser.setDate', 'browser.checkItems', 'browser.clickItem', 'browser.listItems',
   'browser.pickDate', 'browser.chooseOption', 'browser.selectOption', 'browser.listOptions',
   'browser.tableRow', 'browser.addTags', 'browser.pickDateRange', 'browser.pickSlot',
-  'browser.setRichText', 'browser.answerGrid', 'browser.siteFills',
+  'browser.setRichText', 'browser.answerGrid', 'browser.siteFills', 'browser.uploadFile', 'browser.tapPoints',
 ])
 
 /** Actions that can use an element, including those where it is an optional targeting mode. */
 export const WEB_ELEMENT_INPUT_ACTIONS = new Set([
   ...WEB_ELEMENT_ACTIONS,
   'browser.selectRadio', 'browser.getRadio', 'browser.scroll', 'browser.sendKeys', 'browser.switchTo',
-  'browser.getSelectors', 'browser.wait', 'browser.screenshot', 'browser.alwaysClose',
+  'browser.getSelectors', 'browser.wait', 'browser.screenshot', 'browser.alwaysClose', 'browser.download',
+  'browser.assert',
 ])
+
+/** What "Check the page shows" can check. The page's address and title need no element. */
+export const ASSERT_CHECKS: Array<{ value: string; label: string }> = [
+  { value: 'shown', label: 'Is shown' },
+  { value: 'gone', label: 'Is gone' },
+  { value: 'text', label: 'Text' },
+  { value: 'value', label: 'Field value' },
+  { value: 'checked', label: 'Is ticked' },
+  { value: 'unchecked', label: 'Is not ticked' },
+  { value: 'url', label: 'Page address' },
+  { value: 'title', label: 'Page title' },
+]
+export const ASSERT_PAGE_CHECKS = new Set(['url', 'title'])
+/** Checks that compare what the page shows with an expected text. */
+export const ASSERT_TEXT_CHECKS = new Set(['text', 'value', 'url', 'title'])
+
+/** Whether a web step needs an element: always for some actions, and for a check of an element. */
+export function webStepNeedsElement(action: string, inputs: Record<string, unknown>): boolean {
+  if (action === 'browser.assert') return !ASSERT_PAGE_CHECKS.has(typeof inputs.check === 'string' ? inputs.check : '')
+  return WEB_ELEMENT_ACTIONS.has(action)
+}
 
 /** The palette's steps, grouped by what they do. Start is added once, automatically. */
 export const PALETTE_GROUPS: Array<{ title: string; icon?: 'globe'; entries: PaletteEntry[] }> = [
@@ -622,9 +649,10 @@ export function fieldIssues(n: CanvasNode, name = `"${n.label}"`): FieldIssue[] 
   if (n.type === 'ORG_JOB' && !text(n.config.action)) add('action', `${name} needs what to do with the job.`)
   if (n.type === 'MCP_TOOL' && !text(n.config.serverId)) add('serverId', `${name} needs an MCP server.`)
   if (n.type === 'DEVICE_ACTION' && !text(n.config.action)) add('action', `${name} needs an action to run on the device.`)
-  if (n.type === 'DEVICE_ACTION' && n.config.preset === 'web' && WEB_ELEMENT_ACTIONS.has(text(n.config.action))) {
-    const inputs = n.config.inputs && typeof n.config.inputs === 'object' && !Array.isArray(n.config.inputs)
-      ? n.config.inputs as Record<string, unknown> : {}
+  const webInputs = n.config.inputs && typeof n.config.inputs === 'object' && !Array.isArray(n.config.inputs)
+    ? n.config.inputs as Record<string, unknown> : {}
+  if (n.type === 'DEVICE_ACTION' && n.config.preset === 'web' && webStepNeedsElement(text(n.config.action), webInputs)) {
+    const inputs = webInputs
     const element = inputs.element
     const template = typeof element === 'string' && /^\{\{(?:(?!\{\{|}})[\s\S])+}}$/.test(element.trim())
     const bundle = element && typeof element === 'object' && !Array.isArray(element) ? element as Record<string, unknown> : {}

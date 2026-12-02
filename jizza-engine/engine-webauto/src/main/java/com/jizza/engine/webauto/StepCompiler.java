@@ -34,7 +34,10 @@ final class StepCompiler {
   static final String OPEN = "browser.open";
   static final String CLOSE = "browser.close";
   private static final Pattern FIELD = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
-  private static final Set<String> VALUE_FIELDS = Set.of("text", "value", "password", "secret");
+  private static final Set<String> VALUE_FIELDS = Set.of("text", "value", "password", "secret",
+      "promptText");
+  static final String ASSERT = "browser.assert";
+  static final String DIALOG = "browser.handleDialog";
 
   private StepCompiler() {}
 
@@ -190,7 +193,14 @@ final class StepCompiler {
       boolean sensitive = step.path("meta").path("sensitive").asBoolean(false);
       String secretRef = step.path("secretRef").asText("");
 
-      if (sensitive) {
+      if (sensitive && secretPrompt(step)) {
+        // A pop-up that asked for something secret: no saved login, its answer is a run input.
+        VALUE_FIELDS.forEach(stepInputs::remove);
+        if (!step.path("mappings").has("promptText")) {
+          throw new ValidationException("The answer to '" + label + "' looked secret, so it was "
+              + "not kept. Make it an input");
+        }
+      } else if (sensitive) {
         VALUE_FIELDS.forEach(stepInputs::remove);
         if (secretRef.isBlank()) {
           throw new ValidationException(web ? "Choose a saved login for the password step"
@@ -329,7 +339,9 @@ final class StepCompiler {
     }
 
     JsonNode last = lastAction(steps);
-    boolean closes = last != null && CLOSE.equals(last.path("action").asText());
+    // Closing one tab of several leaves the browser open, so the run still closes it.
+    boolean closes = last != null && CLOSE.equals(last.path("action").asText())
+        && !"tab".equals(last.path("input").path("what").asText());
     if (web && !inline && !closes) {
       String id = fresh("close", ids, placed);
       nodes.add(node(id, "DEVICE_ACTION", "Close browser",
@@ -514,6 +526,14 @@ final class StepCompiler {
       }
     }
     return out;
+  }
+
+  /** A pop-up answered with typed text that looked secret while recording. */
+  static boolean secretPrompt(JsonNode step) {
+    return DIALOG.equals(step.path("action").asText())
+        && step.path("meta").path("sensitive").asBoolean(false)
+        && !"dismiss".equals(step.path("input").path("answer").asText())
+        && !"off".equals(step.path("input").path("answer").asText());
   }
 
   private static JsonNode lastAction(List<JsonNode> steps) {

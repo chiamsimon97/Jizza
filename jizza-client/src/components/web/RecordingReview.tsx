@@ -9,7 +9,7 @@ import { WaitOutcomes } from './WaitOutcomes'
 import { ReadAsField } from './ReadAsField'
 import { FitPictureField } from './FitPictureField'
 import { KeepLookingField } from './KeepLookingField'
-import { conditionDepths, detailsInput, detailsOf, detailsProblem, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isPassword, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps } from './recordingModel'
+import { conditionDepths, detailsInput, detailsOf, detailsProblem, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isPassword, isSecretPrompt, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, stepSummary, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps } from './recordingModel'
 
 /** A login saved in the browser extension, as its device lists it. */
 export interface SavedLogin { id: string; name: string; description?: string | null }
@@ -120,6 +120,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
               : <span className="h-12 w-16 shrink-0 rounded-md bg-gray-100 dark:bg-gray-800" />}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100" title={s.step.label ?? s.step.action}>{i + 1}. {s.step.label ?? s.step.action}</p>
+              {stepSummary(s) && <p className="text-xs text-gray-600 dark:text-gray-300" data-testid="step-summary">{stepSummary(s)}</p>}
               {empty.has(s.seq) && <p className="text-xs text-amber-700 dark:text-amber-300">Nothing inside: left out when saved</p>}
               <p className="truncate text-[11px] text-gray-500">{s.step.meta?.url ?? s.step.meta?.window}</p>
               {s.step.action === 'browser.fillForm' && Array.isArray(s.step.input?.fields) && (
@@ -212,14 +213,14 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                 )}
                 {Object.entries(s.step.mappings ?? {}).map(([field, m]) => (
                   <Badge key={field}>input: {m.name}
-                    <button aria-label={`Stop "${m.name}" being an input`} disabled={busy}
+                    {!(isSecretPrompt(s) && field === 'promptText') && <button aria-label={`Stop "${m.name}" being an input`} disabled={busy}
                       title="Stop being an input: the recorded value is used as is"
                       className="ml-1 inline-flex align-middle opacity-60 hover:opacity-100"
                       onClick={() => {
                         const elsewhere = stepsUsingInput(recording.steps, m.name).filter(o => o.seq !== s.seq)
                         if (elsewhere.length > 0) setUnmapping({ step: s, field, name: m.name })
                         else edit(unmapOps([{ step: s, field }]), [{ op: 'map', seq: s.seq, field, input: { ...m } }])
-                      }}><X className="h-3 w-3" /></button>
+                      }}><X className="h-3 w-3" /></button>}
                   </Badge>
                 ))}
                 {isPassword(s) && (
@@ -417,7 +418,7 @@ function InputDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: (
             {TYPES.map(t => <option key={t}>{t}</option>)}
           </select>
         </label>
-        <p className="text-xs text-gray-500">Default: {current.value}</p>
+        <p className="text-xs text-gray-500">{current.value !== '' ? `Default: ${current.value}` : 'No default: each run asks for it.'}</p>
         {format && (type === 'date' || type === 'datetime') && (
           <p className="text-xs text-gray-500">The site writes it as {format}. Any date given is written that way.</p>
         )}

@@ -11,9 +11,54 @@ decides on the fly; each step is one you can see and change.
 
 ## Build with steps
 
-In the workflow builder open the **Web Automation** group: Open URL, Click, Set text, Get text,
-Extract table data and more. Each step with an element has **Pick on page**: Chrome opens, you
-click the element, and the step stores how to find it. **Test step** runs it once.
+In the workflow builder open the **Web Automation** group: Open URL, Click, Type text, Read text,
+Read a table, Check the page shows, Wait until the page answers, Upload a file, Download a file,
+Tap on a picture and more. Each step with an element has **Pick on page**: Chrome opens, you click
+the element, and the step stores how to find it. **Test step** runs it once.
+
+- **Upload a file** puts a file on the page: a run input of type File (chosen on each run) or a
+  file an earlier step downloaded. It can shrink a picture to the site's limits first.
+- **Download a file** clicks the element that downloads it, or fetches its address. The file is
+  kept with the run for later steps.
+- **Wait until the page answers** waits for the first of several outcomes (some text, an
+  element, part of the address) and says which one showed. Each outcome can carry on or stop the
+  run with a message.
+- **Tap on a picture** is for seat maps and the like: each run shows you a picture of the area
+  and the browser clicks where you tap.
+
+## Checks
+
+**Check the page shows** makes sure the page says what it should before the run goes on. Choose
+what to check: an element is shown or gone, its text, a field's value, a box is ticked or not,
+or the page's address or title. Text checks compare with **Contains**, **Equals** or **Matches
+pattern**, and can ignore case. The expected text can be a run input or an earlier step's value.
+
+The step keeps looking until the check passes or its time is up (5 seconds unless you change it),
+so it also works as a wait. When it fails:
+
+- **Stop the run** (the default): the run stops at the check with its message. It is never tried
+  again by itself, as the page would only say the same thing.
+- **Note it and go on**: the run carries on, and the step's `passed` output is false for a later
+  step, such as a Branch, to use.
+
+While recording, **Add check** in the side panel adds the same step, filled in with what the page
+shows then.
+
+## Dialogs, hover menus, keys and tabs
+
+The recorder keeps these as steps you can see and change:
+
+- **Pop-ups.** When a click opens an alert, a confirm or a prompt, the recording gets an "Answer
+  ... with OK" step just before that click, so the run answers it the same way. What you typed
+  into a prompt can be made an input. If it looked secret it is not kept, and each run asks for
+  it.
+- **Menus that open on hover.** Pointing at a menu and clicking one of its items records a "Point
+  at ..." step before the click, so the menu is open when the run clicks.
+- **Keys.** Keys pressed outside a text box (a site's own shortcuts, Space, Page Down, F-keys)
+  are recorded. A shortcut with Cmd on a Mac or Ctrl on a PC is kept as Ctrl or Cmd, so it works
+  on either.
+- **Tabs.** Closing a tab that is not the last one records a step that closes that tab; the rest
+  of the browser stays open.
 
 ## Record a task
 

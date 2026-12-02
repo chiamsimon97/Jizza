@@ -90,8 +90,10 @@ public class RecordingService implements Recordings, RecordingIntake {
   private static final Duration RECORD_TIMEOUT = Duration.ofMinutes(31);
   private static final Set<String> TYPES =
       Set.of("text", "number", "boolean", "date", "datetime", "list", "map", "file", "any");
-  private static final Set<String> VALUE_FIELDS = Set.of("text", "value", "password", "secret");
-  private static final Set<String> CHECKS = Set.of("browser.exists", "browser.getText");
+  private static final Set<String> VALUE_FIELDS = Set.of("text", "value", "password", "secret",
+      "promptText");
+  private static final Set<String> CHECKS = Set.of("browser.exists", "browser.getText",
+      StepCompiler.ASSERT);
   private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
 
   private final WebRecordingRepository recordings;
@@ -612,6 +614,14 @@ public class RecordingService implements Recordings, RecordingIntake {
     if (sensitive) {
       if (step.path("input").isObject()) VALUE_FIELDS.forEach(((ObjectNode) step.get("input"))::remove);
       step.putNull("secretRef");
+      if (StepCompiler.secretPrompt(step)) {
+        // A prompt that asked for something secret: its answer is never kept, so each run asks
+        // for it, as an input the person sees in review.
+        ObjectNode answer = step.putObject("mappings").putObject("promptText")
+            .put("name", "dialogAnswer").put("type", "text").put("required", true).put("default", "");
+        String asked = step.path("meta").path("dialog").path("message").asText("").strip();
+        if (!asked.isEmpty()) answer.put("label", asked.length() > MAX_TEXT ? asked.substring(0, MAX_TEXT) : asked);
+      }
     }
     if (Json.write(step).length() > MAX_STEP_CHARS) {
       log.info("Dropped an oversized step for recording {}", recording.getId());
@@ -1036,8 +1046,12 @@ public class RecordingService implements Recordings, RecordingIntake {
 
   private void map(Held target, EditOp op) {
     if (op.field() == null || op.field().isBlank()) throw new ValidationException("Choose a field");
-    if (target.node.path("meta").path("sensitive").asBoolean(false)) {
+    boolean secretAnswer = StepCompiler.secretPrompt(target.node) && "promptText".equals(op.field());
+    if (target.node.path("meta").path("sensitive").asBoolean(false) && !secretAnswer) {
       throw new ValidationException("A password can't become an input. Choose a saved login");
+    }
+    if (secretAnswer && op.input() == null) {
+      throw new ValidationException("The answer to this pop-up looked secret, so each run asks for it");
     }
     ObjectNode mappings = target.node.path("mappings").isObject()
         ? (ObjectNode) target.node.get("mappings") : target.node.putObject("mappings");
@@ -1053,7 +1067,7 @@ public class RecordingService implements Recordings, RecordingIntake {
     boolean entries = "list".equals(op.input().type()) && value != null && value.isArray()
         && "rows".equals(op.field());
     if (!entries && value != null && value.isArray() && value.size() == 1) value = value.get(0);
-    if (!entries && (value == null || value.isNull() || !value.isValueNode())) {
+    if (!entries && !secretAnswer && (value == null || value.isNull() || !value.isValueNode())) {
       throw new ValidationException("This step has no '" + op.field() + "' value to turn into an input");
     }
     String name = op.input().name() == null ? "" : op.input().name().strip();
@@ -1069,7 +1083,7 @@ public class RecordingService implements Recordings, RecordingIntake {
       if (format.length() > 40) throw new ValidationException("That date format is too long");
       mapping.put("format", format);
     }
-    if (op.input().mandatory()) {
+    if (op.input().mandatory() || secretAnswer) {
       // Mandatory: no recorded value stands in for it, so each run fills it in (on the run form
       // or on the step's card, which waits for it).
       mapping.put("required", true);
@@ -1240,7 +1254,7 @@ public class RecordingService implements Recordings, RecordingIntake {
   private void insertCheck(List<Held> held, EditOp op) {
     Check check = op.check();
     if (check == null || !CHECKS.contains(check.action())) {
-      throw new ValidationException("A check is Check if element exists or Get text");
+      throw new ValidationException("A check is Check the page shows, Check if element exists or Get text");
     }
     int after = -1;
     JsonNode element = null;
@@ -1258,9 +1272,14 @@ public class RecordingService implements Recordings, RecordingIntake {
     }
     int seq = held.stream().mapToInt(h -> h.entity.getSeq()).max().orElse(-1) + 1;
     ObjectNode step = Json.obj().put("seq", seq).put("action", check.action()).put("version", 1);
-    step.set("input", Json.obj().set("element", element.deepCopy()));
-    step.put("label", ("browser.exists".equals(check.action()) ? "Check that " : "Get text of ")
-        + label);
+    ObjectNode input = step.putObject("input");
+    input.set("element", element.deepCopy());
+    if (StepCompiler.ASSERT.equals(check.action())) input.put("check", "shown");
+    step.put("label", switch (check.action()) {
+      case "browser.exists" -> "Check that " + label;
+      case StepCompiler.ASSERT -> "Check that " + label + " is shown";
+      default -> "Get text of " + label;
+    });
     step.set("meta", Json.obj().put("sensitive", false));
     WebRecordingStepEntity entity = new WebRecordingStepEntity();
     entity.setRecordingId(held.get(after).entity.getRecordingId());

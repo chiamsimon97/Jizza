@@ -841,6 +841,143 @@ describe('CanvasInspector', () => {
     })
   })
 
+  describe('checks, files, outcomes and pictures', () => {
+    const respond = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const locator = { $ref: 'device-actions.json#/schemas/locatorBundle' }
+    const common = { session: { type: 'string' }, element: locator, timeoutMs: { type: 'integer' }, screenshotOnError: { type: 'boolean' } }
+    const spec = (action: string, input: Record<string, unknown>) => ({
+      action, version: 1, capability: 'browser', actionType: 'READ', title: action, description: '',
+      defaultTimeoutSec: 60, conditions: [], platforms: ['browser'], input, output: { type: 'object' },
+    })
+    const specs = [
+      spec('browser.assert', { type: 'object', required: ['check'], properties: { ...common,
+        check: { enum: ['shown', 'gone', 'text', 'value', 'checked', 'unchecked', 'url', 'title'] }, text: { type: 'string' },
+        match: { enum: ['contains', 'equals', 'matches'] }, ignoreCase: { type: 'boolean' }, soft: { type: 'boolean' },
+        message: { type: 'string' }, highlight: { type: 'boolean' } } }),
+      spec('browser.uploadFile', { type: 'object', required: ['element', 'file'], properties: { ...common,
+        file: { description: 'The file' }, transform: { type: 'object' } } }),
+      spec('browser.download', { type: 'object', properties: { ...common, url: { type: 'string' }, selector: { type: 'string' } } }),
+      spec('browser.waitFor', { type: 'object', required: ['outcomes'], properties: { session: { type: 'string' }, timeoutMs: { type: 'integer' },
+        reloadFirst: { type: 'boolean' }, outcomes: { type: 'array' } } }),
+      spec('browser.tapPoints', { type: 'object', required: ['element'], properties: { ...common, points: { type: 'array' } } }),
+    ]
+    const stub = () => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+      respond(String(input).includes('/api/devices/catalog') ? specs : [])))
+    const made = (action: string, start?: Record<string, unknown>, inputs?: Record<string, unknown>) => {
+      const step = addAfter(emptyGraph(), 'start', null, WEB_PALETTE.find(e => e.config?.action === action)!)
+      const graph = { ...step.graph, nodes: step.graph.nodes.map(n => n.type === 'TRIGGER' && start ? { ...n, config: { ...n.config, ...start } }
+        : n.id === step.id && inputs ? { ...n, config: { ...n.config, inputs } } : n) }
+      return { graph, id: step.id }
+    }
+    const savedInputs = async (onSave: ReturnType<typeof vi.fn>, id: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      return (onSave.mock.calls[0][0] as CanvasGraph).nodes.find(n => n.id === id)!.config
+    }
+
+    it('shows only the fields a check needs and saves a check that notes a failure and goes on', async () => {
+      queryClient.clear()
+      stub()
+      const { graph, id } = made('browser.assert')
+      const { onSave } = open(graph, id)
+      const check = await screen.findByRole('combobox', { name: 'What to check' })
+      expect(Array.from((check as HTMLSelectElement).options).map(o => o.textContent)).toEqual(['Choose…',
+        'Is shown', 'Is gone', 'Text', 'Field value', 'Is ticked', 'Is not ticked', 'Page address', 'Page title'])
+      fireEvent.change(check, { target: { value: 'shown' } })
+      expect(screen.getByText('No element selected')).toBeInTheDocument()
+      expect(screen.queryByText('Expected text')).toBeNull()
+      expect(screen.queryByRole('combobox', { name: 'Match' })).toBeNull()
+
+      fireEvent.change(check, { target: { value: 'text' } })
+      expect(screen.getByText('Expected text')).toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Match' })).toBeInTheDocument()
+      expect(screen.getByRole('checkbox', { name: 'Ignore case' })).toBeInTheDocument()
+
+      fireEvent.change(check, { target: { value: 'url' } })
+      expect(screen.queryByText('No element selected')).toBeNull()
+      type(screen.getByRole('textbox', { name: 'Expected page address' }), '/orders/')
+      fireEvent.change(screen.getByRole('combobox', { name: 'Match' }), { target: { value: 'matches' } })
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore case' }))
+      fireEvent.change(screen.getByRole('combobox', { name: 'If it fails' }), { target: { value: 'soft' } })
+      expect(screen.getByText(/passed output is false/)).toBeInTheDocument()
+      fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Not on the orders page' } })
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Keep looking for (seconds)' }), { target: { value: '8' } })
+      fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }))
+      expect(screen.queryByRole('textbox', { name: 'Timeout (milliseconds)' })).toBeNull()
+
+      const config = await savedInputs(onSave, id)
+      expect(config.inputs).toEqual({ check: 'url', text: '/orders/', match: 'matches', ignoreCase: true, soft: true,
+        message: 'Not on the orders page', timeoutMs: 8000 })
+      vi.unstubAllGlobals()
+    })
+
+    it('asks a text check for its expected text before it can be saved', async () => {
+      queryClient.clear()
+      stub()
+      const { graph, id } = made('browser.assert')
+      const onSave = vi.fn()
+      open(graph, id, onSave)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'What to check' }), { target: { value: 'title' } })
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      type(screen.getByRole('textbox', { name: 'Expected page title' }), 'Orders')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      vi.unstubAllGlobals()
+    })
+
+    it('uploads a file from a run input and fits a picture to the site', async () => {
+      queryClient.clear()
+      stub()
+      const box = { label: 'Photo', strategies: [{ by: 'css', value: '#photo' }] }
+      const { graph, id } = made('browser.uploadFile', { inputs: [{ name: 'photo', type: 'file' }] }, { element: box })
+      const { onSave } = open(graph, id)
+      const from = await screen.findByRole('combobox', { name: 'File from' })
+      fireEvent.change(from, { target: { value: '{{ input.photo }}' } })
+      expect(screen.getByText("Fit a picture to the site's limits")).toBeInTheDocument()
+      const config = await savedInputs(onSave, id)
+      expect(config.inputs).toEqual({ file: '{{ input.photo }}', element: box })
+      vi.unstubAllGlobals()
+    })
+
+    it('downloads by element or address, and taps on a picture shown at run time', async () => {
+      queryClient.clear()
+      stub()
+      const download = made('browser.download')
+      open(download.graph, download.id)
+      expect(await screen.findByText('File address (instead of an element)')).toBeInTheDocument()
+      expect(screen.queryByText('Selector')).toBeNull()
+      expect(screen.getByText('No element selected')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      document.body.innerHTML = ''
+
+      const tap = made('browser.tapPoints')
+      open(tap.graph, tap.id)
+      expect(await screen.findByText(/Each run shows you a picture of it/)).toBeInTheDocument()
+      expect(screen.queryByText('Points')).toBeNull()
+      vi.unstubAllGlobals()
+    })
+
+    it('waits for one of several outcomes and keeps what the run does with each beside them', async () => {
+      queryClient.clear()
+      stub()
+      const { graph, id } = made('browser.waitFor')
+      const { onSave } = open(graph, id)
+      expect(await screen.findByText('What can happen next')).toBeInTheDocument()
+      expect(screen.queryByText('Reload First')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /Add what else can happen/ }))
+      fireEvent.change(screen.getByLabelText('Outcome name'), { target: { value: 'Sold out' } })
+      fireEvent.change(screen.getByLabelText('Text the page shows'), { target: { value: 'No seats left' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+      fireEvent.change(await screen.findByRole('combobox', { name: 'When "Sold out" shows' }), { target: { value: 'stop' } })
+      const message = screen.getByLabelText('Message for "Sold out"')
+      fireEvent.change(message, { target: { value: 'Sold out today' } })
+      fireEvent.blur(message)
+      const config = await savedInputs(onSave, id)
+      expect(config.inputs).toEqual({ outcomes: [{ name: 'Sold out', text: 'No seats left' }] })
+      expect(config.onOutcome).toEqual({ 'Sold out': { then: 'stop', message: 'Sold out today' } })
+      vi.unstubAllGlobals()
+    })
+  })
+
   describe('Pick on page', () => {
     const clickSpec = {
       action: 'browser.click', version: 2, capability: 'browser', actionType: 'UPDATE', title: 'Click',

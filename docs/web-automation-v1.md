@@ -51,9 +51,10 @@ Every browser action takes these **common inputs** (merge them into each schema)
 | 10 | Select radio button | `browser.selectRadio@1` | UPDATE | `element` or `group` + `by` + `item` | `{selected}` |
 | 11 | Get radio button state | `browser.getRadio@1` | READ | `element` or `group` | `{checked?, selected?}` |
 | 12 | Scroll | `browser.scroll@1` | READ | `to`, `element`, `dx`, `dy`, `until`?, `maxScrolls` | `{scrollX, scrollY, atEnd}` |
-| 13 | Send hotkeys | `browser.sendKeys@1` | UPDATE | `keys`, `element`? | `{sent}` |
+| 13 | Send hotkeys | `browser.sendKeys@1` | UPDATE | `keys`, `element`?; a modifier may be `ControlOrMeta` (`ControlOrMeta+K`): Meta on a Mac, Control elsewhere. Literal `Control` and `Meta` still work | `{sent}` |
 | 14 | Type into | `browser.typeInto@1` ● | UPDATE | `text` or `secretRef`, `delayMs`, `clearFirst`, `pressEnter` | `{typed}` |
 | 15 | Check if element exists | `browser.exists@1` ● | READ | `visibleOnly`; `timeoutMs` defaults to 3000 | `{exists, count, visible}` |
+| – | Check the page shows | `browser.assert@1` | READ | `check`: `shown`\|`gone`\|`text`\|`value`\|`checked`\|`unchecked`\|`url`\|`title`; `element` for every check but `url` and `title`; `text` (1–2000, may be mapped) for `text`, `value`, `url`, `title`; `match`: `contains` (default)\|`equals`\|`matches` (a JavaScript regular expression without slashes, ≤ 500); `ignoreCase`; `timeoutMs` (default 5000: looks again until it passes or time is up); `soft`; `message` (≤ 300); browser only, `defaultTimeoutSec` 150 | `{passed, actual?, waitedMs}` |
 | 16 | Switch to | `browser.switchTo@1` | READ | `to`, `match`, `element` | `{tabId, url, title, frame?}` |
 | 17 | Refresh page | `browser.refresh@1` | READ | `hard`, `waitUntil` | `{url, title}` |
 | 18 | Get element selectors | `browser.getSelectors@1` | READ | `element`? | `{element, css, xpath, preview?, pagePreview?}` |
@@ -151,8 +152,19 @@ A failed action sends `result` `status: "failed"`, `code: "failed"` (or `timed_o
 
 `kind` ∈ `element_not_found`, `element_ambiguous`, `not_actionable`, `navigation_failed`,
 `no_session`, `site_not_allowed`, `frame_not_found`, `secret_missing`, `bad_input`,
-`page_crashed`. Include up to 5 `candidates` for `element_not_found`. Never put typed text or page
+`page_crashed`, `check_failed`. Include up to 5 `candidates` for `element_not_found`. Never put typed text or page
 HTML in `message`.
+
+`check_failed` is `browser.assert@1`'s: the check never passed in its time and `soft` is false.
+`message` is the step's `message`, or one such as `Expected the text of "Total" to contain
+"₹2,345", the page shows "₹2,400"`. Both sides are trimmed and runs of whitespace made one space
+before comparing; `text` compares the element's visible text, `value` a field's current value (a
+checkbox or radio uses `checked`/`unchecked`). An element that never appears fails `shown`,
+`text`, `value`, `checked` and `unchecked` with `check_failed`, not `element_not_found`, so no fix
+is proposed for a check; for `gone` an absent element passes. `value` on a password field fails with
+`bad_input` and is never read; `actual` (≤ 500 characters) never holds one. The server treats
+`check_failed` as permanent: it is never tried again by itself. A soft check that fails succeeds
+with `passed: false`, which later steps read as `{{ nodes.<id>.passed }}`.
 
 ### Locator bundle
 
@@ -354,6 +366,27 @@ recording:
   a secret saved on the PC (Credential Manager, `Jizza:<name>`) as its `secretRef`.
 - Recordings keep `kind = desktop` and the starting `app` (V39); there is no start URL. Saving
   compiles plain `DEVICE_ACTION` steps targeted at that PC: no Open URL or Close browser steps.
+
+### Recorded dialogs, hover menus, keys and tabs
+
+From recorder Phase 1 the extension also records, with actions already in the catalog:
+
+- `browser.handleDialog@1 {answer, times: "once", promptText?}` placed before the step that
+  opened the alert, confirm or prompt (sent with `after` = the seq of the step before that one,
+  or -1), labelled like `Answer "Delete this file?" with OK`, with `meta.dialog = {type, message}`.
+  `promptText` can be made an input in review (mapping path `promptText`). When the prompt looked
+  secret the step has `meta.sensitive: true` and no `promptText`; the server then maps
+  `promptText` to a mandatory input `dialogAnswer` (labelled with the prompt's message), asks no
+  saved login for it, and refuses to save without that input.
+- `browser.hover@1 {holdMs: 300}` on a menu opener, before the click on an item its hover showed
+  (label `Point at Products`).
+- `browser.sendKeys@1` for single keys outside text fields (letters, digits, Space when not on a
+  button or link, Backspace, Delete, PageUp/PageDown, Home, End, F1–F12, plus Enter, Escape, Tab
+  and arrows). Shortcuts are recorded with `ControlOrMeta` for Cmd on a Mac and Ctrl elsewhere.
+- `browser.close@1 {what: "tab"}` when the person closes a tab that is not the session's last.
+  A recording that ends with one still gets the closing `browser.close {what: "session"}`.
+- `browser.assert@1` from the side panel's **Add check**. Its `text` can be made an input
+  (mapping path `text`). Each compiles to an ordinary `DEVICE_ACTION` step.
 
 ### Guardrail types
 
