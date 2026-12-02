@@ -60,7 +60,9 @@ class DefaultConversationStore implements ConversationStore {
                when exists (select 1 from jobs b where b.conversation_id = c.id and b.status = 'awaiting_user')
                  or (last.role = 'assistant' and rtrim(last.content) like '%?') then 'waiting'
                else 'idle'
-             end as stage
+             end as stage,
+             exists (select 1 from jobs b where b.conversation_id = c.id and b.origin = 'schedule')
+               as scheduled
       from conversations c
       left join agents o on o.id = c.owner_agent_id
       left join agents j on c.kind = 'thread' and c.owner_agent_id is null
@@ -102,17 +104,18 @@ class DefaultConversationStore implements ConversationStore {
    * One query for the whole list: the latest message of each conversation is its preview. Search
    * matches the title or any message, by words ({@code simple} full-text, so names and amounts
    * match as typed) or by substring. Threads are reached from the chat they were opened in, so
-   * the list shows them only in search results.
+   * the list shows them only in search results, unless {@code threads} asks for them too.
    */
   @Override
   @Transactional(readOnly = true)
-  public List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query) {
+  public List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query,
+                                                boolean threads) {
     StringBuilder sql = new StringBuilder(ROW)
         .append(" where c.user_id = ? and c.message_count > 0 and c.archived_at is");
     sql.append(archived ? " not null" : " null");
     List<Object> args = new ArrayList<>(List.of(userId));
     boolean searching = query != null && !query.isBlank();
-    if (!searching) sql.append(" and c.kind = 'main'");
+    if (!searching && !threads) sql.append(" and c.kind = 'main'");
     if (searching) {
       String q = query.trim();
       sql.append("""
@@ -513,14 +516,15 @@ class DefaultConversationStore implements ConversationStore {
         rs.getObject("parent_id", UUID.class),
         leadId == null ? null
             : new ConversationSummaryDto.AgentRef(leadId, rs.getString("lead_key"), rs.getString("lead_name")),
-        rs.getString("topic"), rs.getBoolean("threads_enabled"), rs.getString("stage"));
+        rs.getString("topic"), rs.getBoolean("threads_enabled"), rs.getString("stage"),
+        rs.getBoolean("scheduled"));
   }
 
   private ConversationSummaryDto summary(ConversationEntity c, String preview) {
     return new ConversationSummaryDto(c.getId(), c.getTitle(), preview, c.getCreatedAt(),
         c.getLastMessageAt(), c.isPinned(), c.getArchivedAt() != null, c.getMessageCount(),
         c.getKind(), c.getParentId(), leadOf(c), c.getTopic(), c.isThreadsEnabled(),
-        c.getArchivedAt() != null ? ConversationSummaryDto.RESOLVED : ConversationSummaryDto.IDLE);
+        c.getArchivedAt() != null ? ConversationSummaryDto.RESOLVED : ConversationSummaryDto.IDLE, false);
   }
 
   private static String preview(String content) {
