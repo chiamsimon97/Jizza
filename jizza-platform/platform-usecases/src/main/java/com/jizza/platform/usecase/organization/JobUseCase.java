@@ -453,6 +453,7 @@ public class JobUseCase {
         l.recordChanged(record);
         store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(), "gate_decided", run.id(), Json.obj()
             .put("stage", run.nodeLabel()).put("decision", "approved").put("comment", note));
+        closeAsks(run);
         return true;
       }
       if (!d.equals("declined") && !d.equals("decline")) throw new ValidationException("Decide approved or declined.");
@@ -465,6 +466,7 @@ public class JobUseCase {
       returns.put(run.nodeId() + "_comment", note);
       sendBackFrom(l, run, target, note, "declined", () -> store.addEvent(l.ws(), l.job.id(), l.ctx.userId(), l.ctx.actorName(),
           "gate_decided", run.id(), Json.obj().put("stage", run.nodeLabel()).put("decision", "declined").put("comment", note)));
+      closeAsks(run);
       return false;
     });
   }
@@ -1040,7 +1042,8 @@ public class JobUseCase {
     if (a.userId() != null) {
       store.addParticipant(ws, l.job.id(), a.userId(), "assigned");
       String what = gate ? "Waiting for your decision: " : e.attempt() > 1 && again.isPresent() ? "Sent back to you: " : "Assigned to you: ";
-      tell(l, a.userId(), what + l.job.numberText() + " " + l.job.title() + " · " + node.name(), run);
+      if (gate) ask(l, a.userId(), what + l.job.numberText() + " " + l.job.title() + " · " + node.name(), run);
+      else tell(l, a.userId(), what + l.job.numberText() + " " + l.job.title() + " · " + node.name(), run);
       triggers.assigned(ws, l.job, run, a.userId());
     } else if (queue != null) {
       OrgSnapshot snapshot = l.snapshot();
@@ -1369,6 +1372,41 @@ public class JobUseCase {
           new NotificationContext(userId, body, detail, null, null, null, null)));
     } catch (RuntimeException e) {
       log.warn("Could not raise a job notification", e);
+    }
+  }
+
+  /** How long a gate's ask stays answerable in the inbox and on the phones; the job page can decide it at any time. */
+  static final java.time.Duration GATE_ASK_FOR = java.time.Duration.ofDays(30);
+
+  /**
+   * A gate waiting for one person is an item they can answer, on the web and from their phones (spec 06, Notifications):
+   * Approve, or Decline with a reason. {@code reasonRequired} tells every client that a decline needs one; the bus
+   * refuses one without. The answer comes back through {@link OrgGateAnswers}.
+   */
+  private void ask(Loaded l, UUID userId, String text, Run run) {
+    if (userId == null) return;
+    String body = l.job.confidential() ? "A confidential job in " + l.ctx.member().workspaceName() + " needs your decision." : text;
+    ObjectNode detail = Json.obj().put("kind", "org_job").put("workspaceId", l.ws().toString()).put("jobId", l.job.id().toString())
+        .put("stageRunId", run.id().toString()).put("gate", true).put("reasonRequired", true);
+    try {
+      notifications.ifAvailable(bus -> bus.raise(NotificationKind.PERMISSION_REQUEST, null,
+          new NotificationContext(userId, body, detail, null, null, null, GATE_ASK_FOR)));
+    } catch (RuntimeException e) {
+      log.warn("Could not raise a gate notification", e);
+    }
+  }
+
+  /** Once a gate is decided on the job page, its ask in the inbox and on the phones is filed away. */
+  private void closeAsks(Run run) {
+    if (run.assigneeUserId() == null) return;
+    String id = run.id().toString();
+    try {
+      notifications.ifAvailable(bus -> bus.list(run.assigneeUserId(), false).stream()
+          .filter(n -> n.open() && n.context() != null && n.context().path("gate").asBoolean(false)
+              && id.equals(n.context().path("stageRunId").asText(null)))
+          .forEach(n -> bus.closeOpen(n.id(), "Decided on the job page")));
+    } catch (RuntimeException e) {
+      log.warn("Could not close a gate notification", e);
     }
   }
 

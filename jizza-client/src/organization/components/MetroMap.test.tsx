@@ -73,7 +73,7 @@ describe('MetroMap', () => {
     expect(within(pm).getByRole('link', { name: /JOB-1/ })).toHaveAttribute('href', '/work/jobs/j1')
     expect(within(pm).getByRole('link', { name: /JOB-2/ })).toHaveTextContent('Past due, sent back')
     expect(within(phone).getByText('BA').closest('li')).toHaveTextContent('0 jobs')
-    expect(within(phone).getByRole('link', { name: /JOB-3/ })).toHaveTextContent('Confidential')
+    expect(within(phone).getByRole('link', { name: /JOB-3/ })).toHaveTextContent('Confidential, due soon')
     expect(phone.textContent).not.toContain('Job 3')
   })
 

@@ -278,6 +278,40 @@ class PhoneE2eTest extends E2eSupport {
   }
 
   @Test
+  void anItemThatNeedsAReasonCannotBeDeclinedFromThePhoneWithoutOne() throws Exception {
+    pairPhone();
+    UUID userId = users.findByEmailIgnoreCase(email).orElseThrow().getId();
+    UUID needsReason = bus.raise(NotificationKind.PERMISSION_REQUEST, null,
+        new NotificationContext(userId, "Waiting for your decision", Json.obj().put("reasonRequired", true),
+            null, null, null, null)).id();
+    UUID ordinary = bus.raise(NotificationKind.PERMISSION_REQUEST, null,
+        new NotificationContext(userId, "Pay Acme?", Json.obj().put("tool", "pay_supplier"), null, null, null, null)).id();
+
+    // The mark reaches the phone in the item's context, on the list it already reads.
+    JsonNode list = Json.read(get("/agent/v1/me/notifications").body());
+    JsonNode marked = null;
+    for (JsonNode n : list) if (needsReason.toString().equals(n.path("id").asText())) marked = n;
+    assertThat(marked).isNotNull();
+    assertThat(marked.path("context").path("reasonRequired").asBoolean()).isTrue();
+
+    String path = "/agent/v1/me/notifications/" + needsReason + "/answer";
+    String bare = Json.write(Map.of("kind", "DENY"));
+    var refused = post(path, bare, signedHeaders("POST", path, bare));
+    assertThat(refused.statusCode()).as(refused.body()).isEqualTo(400);
+    assertThat(refused.body()).contains("Give a reason so the team can fix it.");
+    String withReason = Json.write(Map.of("kind", "DENY", "feedback", "Wrong amount"));
+    var declined = post(path, withReason, signedHeaders("POST", path, withReason));
+    assertThat(declined.statusCode()).as(declined.body()).isEqualTo(200);
+    assertThat(Json.read(declined.body()).path("responseNote").asText()).isEqualTo("Wrong amount");
+
+    // An ordinary permission request is declined with no note, as before.
+    String other = "/agent/v1/me/notifications/" + ordinary + "/answer";
+    var plain = post(other, bare, signedHeaders("POST", other, bare));
+    assertThat(plain.statusCode()).as(plain.body()).isEqualTo(200);
+    assertThat(Json.read(plain.body()).path("status").asText()).isEqualTo("DENIED");
+  }
+
+  @Test
   void askAnswersFromTheOwnersFactsAndOnlyOffersCommandsItMay() throws Exception {
     pairPhone();
     model.reset();

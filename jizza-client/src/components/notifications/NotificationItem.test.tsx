@@ -275,3 +275,39 @@ describe('a step that allows going back', () => {
     expect(screen.queryByTestId('go-back')).toBeNull()
   })
 })
+
+describe('a gate of Organization Blueprints', () => {
+  const GATE = {
+    id: 'g1', kind: 'PERMISSION_REQUEST', status: 'UNREAD', createdAt: '2026-12-02T10:00:00Z', body: 'Waiting for your decision: ENG-1 · QA',
+    context: { kind: 'org_job', gate: true, reasonRequired: true, jobId: 'j1', stageRunId: 'r1', workspaceId: 'w1' },
+  } as unknown as NotificationDto
+  const ORDINARY = { ...GATE, id: 'p1', context: { tool: 'pay_supplier' } } as unknown as NotificationDto
+
+  function show(n: NotificationDto, inbox: InboxActions) {
+    render(
+      <MemoryRouter>
+        <NotificationItem n={n} now={Date.parse('2026-12-02T10:01:00Z')} actions={inbox}
+          focused={false} onFocus={() => {}} command="decline" onCommandHandled={() => {}} />
+      </MemoryRouter>,
+    )
+  }
+
+  it('can be declined only with a reason', () => {
+    const inbox = actions()
+    show(GATE, inbox)
+    expect(screen.getByText('Give a reason so the team can fix it.')).toBeInTheDocument()
+    const decline = screen.getByRole('button', { name: 'Decline' })
+    expect(decline).toBeDisabled()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Timeout not handled' } })
+    expect(decline).toBeEnabled()
+    fireEvent.click(decline)
+    expect(inbox.decline).toHaveBeenCalledWith(GATE, 'Timeout not handled')
+  })
+
+  it('leaves an ordinary permission request declinable with no note', () => {
+    const inbox = actions()
+    show(ORDINARY, inbox)
+    expect(screen.queryByText('Give a reason so the team can fix it.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled()
+  })
+})

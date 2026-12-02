@@ -369,6 +369,13 @@ two minutes from its clock (401 `signature_expired`), one it has already seen fr
 | `DELETE /agent/v1/me/vita/connectors/{id}?personId=&types=&deleteData=` | empty | approve |
 | `POST /agent/v1/me/vita/ingest` | `{"personId","grantId","records"}` | approve |
 
+**A decline that needs a reason.** A `PERMISSION_REQUEST` whose `context.reasonRequired` is `true` (today: a
+gate of Organization Blueprints, with `context.kind` `org_job`, `gate` `true`, `jobId` and `stageRunId`) is
+refused with 400 when answered DENY with no `feedback`; the message is "Give a reason so the team can fix it."
+Apps keep Decline disabled until a reason is typed, and a quick answer from the notification shade opens the
+app instead of declining. Items without the mark are answered exactly as before. The push itself still carries
+only the item id.
+
 ### Vita: medicine reminders
 
 Only while the health switch (`JIZZA_HEALTH_ENABLED`) is on; otherwise these answer 404. Each calls

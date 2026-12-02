@@ -3,7 +3,9 @@ package com.jizza.app.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jizza.engine.api.blueprint.JobStore;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -37,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class OrgPanelE2eTest extends OrgJobsSupport {
 
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private JobStore jobStore;
 
   private String contractId;
   private String featureId;
@@ -269,5 +272,21 @@ class OrgPanelE2eTest extends OrgJobsSupport {
   void aReplayOfAnotherBlueprintOrAMissingOneIsRefusedNotFailed() {
     assertThat(acme.anita.post("/api/organization/blueprints/" + UUID.randomUUID() + "/replay", Map.of()).status()).isEqualTo(404);
     assertThat(acme.anita.post("/api/organization/blueprints/" + featureId + "/replay", Map.of()).status()).isEqualTo(409);
+  }
+
+  @Test
+  @Order(8)
+  void whenTheInsightsAreCutAtTheCapTheNewestStageRunsAreKeptNotTheOldest() {
+    UUID ws = jdbc.queryForObject("select workspace_id from org_job where id = ?::uuid", UUID.class, jobs.get("open"));
+    Instant since = Instant.now().minusSeconds(30L * 86_400);
+    String scope = "j.workspace_id = :ws";
+    List<JobStore.InsightRun> all = jobStore.insightRuns(ws, scope, Map.of("ws", ws), since, 1000);
+    assertThat(all).hasSizeGreaterThan(2);
+    Instant newest = all.stream().map(JobStore.InsightRun::enteredAt).max(Instant::compareTo).orElseThrow();
+    Instant oldest = all.stream().map(JobStore.InsightRun::enteredAt).min(Instant::compareTo).orElseThrow();
+    assertThat(newest).isAfter(oldest);
+    List<JobStore.InsightRun> cut = jobStore.insightRuns(ws, scope, Map.of("ws", ws), since, 1);
+    assertThat(cut).hasSize(1);
+    assertThat(cut.get(0).enteredAt()).isEqualTo(newest);
   }
 }

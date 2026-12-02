@@ -599,4 +599,64 @@ class OrgJobsE2eTest extends OrgJobsSupport {
     }
     return out;
   }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // A gate answered from the inbox or a phone (plan step 2.5)
+  // ══════════════════════════════════════════════════════════════════════════
+
+  private JsonNode gateAsk(ApiClient by, JsonNode gate) {
+    var list = by.get("/api/notifications");
+    assertThat(list.ok()).as(list.body()).isTrue();
+    for (JsonNode n : list.json()) {
+      if (gate.path("id").asText().equals(n.path("context").path("stageRunId").asText())) return n;
+    }
+    return null;
+  }
+
+  @Test
+  @Order(9)
+  void aGateIsAnAnswerableItemThatCannotBeDeclinedWithoutAReason() {
+    String id = toQa("Gate from the phone");
+    ApiClient ravi = who("Ravi Kumar");
+    claimFromJob(ravi, id, "review");
+    JsonNode qa = stage(handBack(ravi, id, "review", Map.of("review_summary", "ok")), "qa");
+    ApiClient divya = who("Divya Menon");
+    assertThat(divya.post("/api/auth/step-up", Map.of("password", AcmeApi.PASSWORD)).ok()).isTrue();
+
+    // The gate reaches Divya as a permission request marked as needing a reason; the phones read the same item.
+    JsonNode ask = gateAsk(divya, qa);
+    assertThat(ask).as("an item for the gate").isNotNull();
+    assertThat(ask.path("kind").asText()).isEqualTo("PERMISSION_REQUEST");
+    assertThat(ask.path("context").path("reasonRequired").asBoolean()).isTrue();
+    assertThat(ask.path("context").path("jobId").asText()).isEqualTo(id);
+    String answer = "/api/notifications/" + ask.path("id").asText() + "/answer";
+
+    // Declining with no reason is refused, and nothing moves.
+    var bare = divya.post(answer, Map.of("kind", "DENY"));
+    assertThat(bare.status()).as(bare.body()).isEqualTo(400);
+    assertThat(bare.body()).contains("Give a reason so the team can fix it.");
+    var blank = divya.post(answer, Map.of("kind", "DENY", "feedback", "   "));
+    assertThat(blank.status()).isEqualTo(400);
+    assertThat(stage(job(divya, id), "qa").path("status").asText()).isIn("waiting", "active");
+    assertThat(gateAsk(divya, qa).path("status").asText()).isIn("UNREAD", "READ");
+
+    // With a reason it is the gate's decline: the job goes back to Backend with that reason.
+    var declined = divya.post(answer, Map.of("kind", "DENY", "feedback", "Mandate retry missing"));
+    assertThat(declined.status()).as(declined.body()).isEqualTo(200);
+    JsonNode after = job(divya, id);
+    assertThat(stage(after, "qa").path("status").asText()).isEqualTo("sent_back");
+    assertThat(stage(after, "backend").path("attempt").asInt()).isEqualTo(2);
+    assertThat(after.toString()).contains("Mandate retry missing");
+
+    // The next round is approved from the job page: its item is filed away, not left waiting on the phones.
+    handBack(who("Meera Joshi"), id, "backend", Map.of());
+    JsonNode qa2 = stage(handBack(ravi, id, "review", Map.of("review_summary", "Retry added")), "qa");
+    JsonNode ask2 = gateAsk(divya, qa2);
+    assertThat(ask2).isNotNull();
+    act(divya, id, qa2, "decide", Map.of("decision", "approved"));
+    assertThat(gateAsk(divya, qa2).path("status").asText()).isEqualTo("EXPIRED");
+    // And an answer to an item whose gate has moved on cannot decide it again.
+    var late = divya.post("/api/notifications/" + ask2.path("id").asText() + "/answer", Map.of("kind", "APPROVE"));
+    assertThat(late.status()).isEqualTo(400);
+  }
 }

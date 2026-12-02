@@ -58,6 +58,18 @@ describe('layoutLine', () => {
     expect(l.links).toHaveLength(4)
   })
 
+  it('draws the line itself along the first lane, past the first and last stations', () => {
+    const y = 10 + METRO.STATION_Y
+    expect(l.track).toBe(`M${METRO.X0 - METRO.TRACK_END} ${y}H${METRO.X0 + 2 * METRO.DX + METRO.TRACK_END}`)
+  })
+
+  it('shows a line with one station as a short line, not a bare circle', () => {
+    const one = layoutLine(line([st('review')]), 0)
+    expect(one.links).toHaveLength(0)
+    expect(one.track).toBe(`M${METRO.X0 - METRO.TRACK_END} ${METRO.STATION_Y}H${METRO.X0 + METRO.TRACK_END}`)
+    expect(layoutLine(line([]), 0).track).toBeNull()
+  })
+
   it('does not draw a wire that goes back', () => {
     expect(layoutLine(line([st('a', ['b']), st('b', ['a'])]), 0).links).toHaveLength(1)
   })
@@ -92,7 +104,9 @@ describe('layoutMap', () => {
     const m = layoutMap([line([st('a', ['b']), st('b')]), line([st('x', ['y']), st('y', ['z']), st('z')])])
     expect(m.lines).toHaveLength(2)
     expect(m.lines[1].top).toBeGreaterThan(m.lines[0].top + m.lines[0].height - 1)
-    expect(m.width).toBe(METRO.X0 + 3 * METRO.DX)
+    expect(m.width).toBe(Math.max(METRO.MIN_WIDTH, METRO.X0 + 3 * METRO.DX))
+    const long = layoutMap([line(Array.from({ length: 6 }, (_, i) => st(`s${i}`, i < 5 ? [`s${i + 1}`] : [])))])
+    expect(long.width).toBe(METRO.X0 + 6 * METRO.DX)
     expect(m.height).toBeGreaterThan(m.lines[1].top + m.lines[1].height)
   })
 
@@ -100,6 +114,10 @@ describe('layoutMap', () => {
     const m = layoutMap([])
     expect(m.lines).toEqual([])
     expect(m.width).toBeGreaterThan(0)
+  })
+
+  it('is never narrower than the scroll box, so a short map starts at the left instead of being centred', () => {
+    expect(layoutMap([line([st('a')])]).width).toBe(METRO.MIN_WIDTH)
   })
 })
 
