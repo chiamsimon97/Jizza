@@ -340,6 +340,11 @@ public class BlueprintDryRunUseCase {
     if (user.equals(job.postedByUserId())) return true;
     for (JobStore.Participant p : jobs.participants(ws, job.id())) if (user.equals(p.userId())) return true;
     for (JobStore.Run r : jobs.runs(ws, job.id())) if (user.equals(r.assigneeUserId())) return true;
+    // Posted from a seat the person holds today: the same participant rule as JobVisibilitySql.participant.
+    if (job.postedFromSeatId() != null) {
+      Seat seat = access.snapshot(ws).seats().get(job.postedFromSeatId());
+      if (seat != null && user.equals(seat.holderUserId())) return true;
+    }
     return false;
   }
 

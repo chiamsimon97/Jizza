@@ -104,7 +104,7 @@ export function MetroMap({ lines, canDryRun = true, jobPath = id => `/work/jobs/
     <div>
       <MetroLegend lines={lines} />
       <div className="hidden overflow-x-auto md:block">
-        <svg role="group" aria-label="Metro map of live jobs" viewBox={`0 0 ${map.width} ${map.height}`} width={map.width} height={map.height} className="block min-w-[820px] max-w-none">
+        <svg role="group" aria-label="Metro map of live jobs" viewBox={`0 0 ${map.width} ${map.height}`} width={map.width} height={map.height} preserveAspectRatio="xMinYMin meet" className="block max-w-none">
           {map.lines.map((l, i) => {
             const stroke = LINE_STROKE[i % LINE_STROKE.length]
             const here = pretend?.blueprintId === l.blueprintId ? pretend.trail[pretend.at] : null
@@ -112,6 +112,7 @@ export function MetroMap({ lines, canDryRun = true, jobPath = id => `/work/jobs/
               <g key={l.blueprintId} role="group" aria-label={`${l.name}, ${l.jobs} open ${l.jobs === 1 ? 'job' : 'jobs'}`}>
                 <text x={10} y={l.y + 4} className="fill-gray-900 text-[12px] font-semibold dark:fill-gray-100">{l.name.length > 24 ? `${l.name.slice(0, 23)}…` : l.name}</text>
                 {l.version !== null && <text x={10} y={l.y + 18} className="fill-gray-500 text-[10px] dark:fill-gray-400">version {l.version}</text>}
+                {l.track && <path d={l.track} className={`${stroke} fill-none`} strokeWidth={6} strokeLinecap="round" />}
                 {l.links.map(k => <path key={`${k.from}>${k.to}`} d={k.d} className={`${stroke} fill-none`} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />)}
                 {l.stations.map(s => (
                   <g key={s.id} role="group" aria-label={`${s.label}, ${s.count} ${s.count === 1 ? 'job' : 'jobs'}${s.older ? ', a step of an older version' : ''}`}>
@@ -162,7 +163,7 @@ export function MetroMap({ lines, canDryRun = true, jobPath = id => `/work/jobs/
                           <Link to={jobPath(d.jobId)} className="inline-flex flex-wrap items-center gap-1.5 text-brand-700 hover:underline dark:text-brand-300">
                             <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white ${DOT_SWATCH[d.clock]}`} aria-hidden="true">{d.sentBack ? SENT_BACK_GLYPH : CLOCK_GLYPH[d.clock]}</span>
                             <span className="font-mono">{d.number}</span>
-                            <span className="text-xs text-gray-600 dark:text-gray-400">{d.confidential ? 'Confidential' : CLOCK_WORDS[d.clock]}{d.sentBack ? ', sent back' : ''}</span>
+                            <span className="text-xs text-gray-600 dark:text-gray-400">{d.confidential ? 'Confidential, ' : ''}{d.confidential ? CLOCK_WORDS[d.clock].toLowerCase() : CLOCK_WORDS[d.clock]}{d.sentBack ? ', sent back' : ''}</span>
                           </Link>
                         </li>
                       ))}

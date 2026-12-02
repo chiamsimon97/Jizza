@@ -177,7 +177,7 @@ public class JdbcJobStore implements JobStore {
     String sql = "select j.blueprint_id, r.node_id, r.node_label, r.status, r.attempt, r.entered_at, r.due_at, r.done_at "
         + "from org_stage_run r join org_job j on j.id = r.job_id where " + scopeSql
         + " and r.status not in ('skipped', 'cancelled') and (r.entered_at >= :since or r.status in ('waiting', 'queued', 'active')) "
-        + "order by r.entered_at limit :limit";
+        + "order by r.entered_at desc limit :limit";
     return named.query(sql, p, (rs, i) -> new InsightRun(rs.getObject("blueprint_id", UUID.class), rs.getString("node_id"),
         rs.getString("node_label"), rs.getString("status"), rs.getInt("attempt"), rs.getTimestamp("entered_at").toInstant(),
         rs.getTimestamp("due_at") == null ? null : rs.getTimestamp("due_at").toInstant(),

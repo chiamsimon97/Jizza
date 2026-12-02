@@ -2,7 +2,7 @@ import type { BpGraph } from '@/organization/blueprintTypes'
 import type { DotClock, PanelDot, PanelLine, PanelStation } from '@/organization/panelTypes'
 
 /** The map's measures, in SVG units. A line is drawn left to right; stations that run side by side stand one above the other. */
-export const METRO = { X0: 200, DX: 125, LANE_H: 118, TOP: 14, STATION_Y: 76, DOT_STEP: 24, DOTS_PER_ROW: 4, MAX_DOTS: 8 } as const
+export const METRO = { X0: 200, DX: 125, LANE_H: 118, TOP: 14, STATION_Y: 76, DOT_STEP: 24, DOTS_PER_ROW: 4, MAX_DOTS: 8, TRACK_END: 36, MIN_WIDTH: 820 } as const
 
 export interface PlacedDot extends PanelDot { cx: number; cy: number }
 
@@ -30,6 +30,8 @@ export interface PlacedLine {
   stations: PlacedStation[]
   /** One path for each wire between stations: along, then a step up or down for a station in another lane. */
   links: { from: string; to: string; d: string }[]
+  /** The line's own track along its first lane; null when it has no stations. */
+  track: string | null
   jobs: number
 }
 
@@ -127,9 +129,14 @@ export function layoutLine(line: PanelLine, top: number): PlacedLine {
       links.push({ from: s.id, to: n, d: s.y === to.y ? `M${s.x} ${s.y}H${to.x}` : `M${s.x} ${s.y}H${mid}V${to.y}H${to.x}` })
     }
   }
+  // The line itself: a track along the first lane from just before the first station to just past the last, so a line
+  // with one station still shows as a line.
+  const xs = placed.filter(s => s.lane === 0).map(s => s.x)
+  const y = top + METRO.STATION_Y
+  const track = xs.length === 0 ? null : `M${Math.min(...xs) - METRO.TRACK_END} ${y}H${Math.max(...xs) + METRO.TRACK_END}`
   return {
-    blueprintId: line.blueprintId, name: line.name, version: line.version, y: top + METRO.STATION_Y, top, height: laneCount * METRO.LANE_H + 8,
-    stations: placed, links, jobs: line.jobs.length,
+    blueprintId: line.blueprintId, name: line.name, version: line.version, y, top, height: laneCount * METRO.LANE_H + 8,
+    stations: placed, links, track, jobs: line.jobs.length,
   }
 }
 
@@ -144,13 +151,14 @@ export function layoutMap(lines: PanelLine[]): Placed {
     top += placed.height + 14
     for (const s of placed.stations) columns = Math.max(columns, s.column + 1)
   }
-  return { lines: out, width: METRO.X0 + columns * METRO.DX, height: top + 8 }
+  // At least MIN_WIDTH wide, so a short map starts at the left edge instead of being stretched or centred.
+  return { lines: out, width: Math.max(METRO.MIN_WIDTH, METRO.X0 + columns * METRO.DX), height: top + 8 }
 }
 
 // ── What a dot says ─────────────────────────────────────────────────────────
 
 export const CLOCK_WORDS: Record<DotClock, string> = { on_track: 'On track', due_soon: 'Due soon', past_due: 'Past due', none: 'No clock' }
-export const CLOCK_GLYPH: Record<DotClock, string> = { on_track: '✓', due_soon: '!', past_due: '×', none: '·' }
+export const CLOCK_GLYPH: Record<DotClock, string> = { on_track: '✓', due_soon: '!', past_due: '×', none: '–' }
 export const SENT_BACK_GLYPH = '↺'
 
 /** Icon and words together, for the legend and the readout: never colour alone. */
