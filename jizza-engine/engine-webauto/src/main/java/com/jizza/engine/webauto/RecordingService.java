@@ -188,7 +188,7 @@ public class RecordingService implements Recordings, RecordingIntake {
     WorkflowDto workflow = workflows.find(workflowId)
         .filter(w -> access.userId().equals(w.userId()))
         .orElseThrow(() -> new NotFoundException("Recording", workflowId));
-    RecordingGraph.Opened opened = RecordingGraph.open(workflow.graph());
+    RecordingGraph.Opened opened = RecordingGraph.open(workflow.graph(), childGraphs(access));
     DeviceDto device = devices.list(access.workspaceId(), access.userId()).stream()
         .filter(candidate -> candidate.id().equals(deviceId))
         .findFirst()
@@ -381,11 +381,13 @@ public class RecordingService implements Recordings, RecordingIntake {
     for (Held h : load(id)) if (!h.entity.isDeleted()) live.add(h.node);
     if (live.isEmpty()) throw new ValidationException("There are no steps to save");
 
-    ObjectNode graph = compile(recording, live, false);
     boolean asNew = request != null && Boolean.TRUE.equals(request.asNew());
     if (recording.getSourceWorkflowId() != null && !asNew) {
-      return saveEdit(access, recording, graph, name, request);
+      return saveEdit(access, recording, live, name, request);
     }
+    // The steps a loop repeats are saved first, as a workflow of their own, part of this one.
+    ObjectNode graph = compile(recording, live, false, name,
+        (childName, childGraph, each) -> newChild(access, childName, childGraph));
     WorkflowDto saved = workflows.save(new WorkflowDto(null, access.userId(), name,
         request == null ? null : request.description(), graph, null, null,
         WorkflowOrigin.RECORDED, WorkflowStatus.DRAFT, null, 1, null, null));
@@ -409,7 +411,7 @@ public class RecordingService implements Recordings, RecordingIntake {
   }
 
   /** Edit recording: the edited steps become a new version of the recording they came from. */
-  private SaveResult saveEdit(Access access, WebRecordingEntity recording, ObjectNode graph,
+  private SaveResult saveEdit(Access access, WebRecordingEntity recording, List<JsonNode> live,
                               String name, SaveRequest request) {
     WorkflowDto source = workflows.find(recording.getSourceWorkflowId())
         .filter(w -> access.userId().equals(w.userId()))
@@ -420,10 +422,33 @@ public class RecordingService implements Recordings, RecordingIntake {
           + source.status().name().toLowerCase().replace('_', ' ')
           + ", so changes to it go through review. Save it as a new recording instead");
     }
+    // A loop that was there keeps its workflow, which gets a new version; a new loop gets one.
+    List<UUID> before = com.jizza.engine.api.workflow.graph.RecordedLoops.children(source.graph());
+    List<UUID> kept = new ArrayList<>();
+    ObjectNode graph = compile(recording, live, false, name, (childName, childGraph, each) -> {
+      UUID old = uuid(each.path("meta").path("childId").asText(null));
+      WorkflowDto existing = old == null || !before.contains(old) || kept.contains(old) ? null
+          : workflows.find(old).filter(w -> access.userId().equals(w.userId())
+              && w.status() == WorkflowStatus.DRAFT
+              && com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(w.graph()))
+              .orElse(null);
+      if (existing == null) return newChild(access, childName, childGraph);
+      kept.add(existing.id());
+      WorkflowDto child = workflows.saveNewVersion(existing.id(), childGraph);
+      if (!childName.equals(child.name())) {
+        child = workflows.save(new WorkflowDto(child.id(), access.userId(), childName,
+            child.description(), child.graph(), child.inputSchema(), child.triggerConfig(),
+            child.origin(), child.status(), child.owningAgentId(), child.version(),
+            child.sourceTaskId(), null));
+      }
+      return new StepCompiler.Child(child.id(), child.name(), fingerprint(childGraph));
+    });
+    // A loop taken out takes the steps it repeated with it.
+    for (UUID gone : before) if (!kept.contains(gone)) workflows.delete(gone);
     try {
-      RecordingGraph.Opened before = RecordingGraph.open(source.graph());
-      RecordingGraph.keepOutputs(graph, before.outputs());
-      RecordingGraph.keepInputDetails(graph, before.inputs());
+      RecordingGraph.Opened before2 = RecordingGraph.open(source.graph(), childGraphs(access));
+      RecordingGraph.keepOutputs(graph, before2.outputs());
+      RecordingGraph.keepInputDetails(graph, before2.inputs());
       RecordingGraph.keepResultMessage(graph, source.graph());
       RecordingGraph.keepGroups(graph, source.graph());
     } catch (ValidationException e) {
@@ -445,6 +470,28 @@ public class RecordingService implements Recordings, RecordingIntake {
     publish(recording, null);
     return new SaveResult(saved.id(), saved.version(), true,
         LinkedWorkflows.find(saved, workflows.list(access.userId())));
+  }
+
+  /** The steps a loop repeats, saved as a draft that is part of the recording (never listed). */
+  private StepCompiler.Child newChild(Access access, String name, ObjectNode graph) {
+    WorkflowDto child = workflows.save(new WorkflowDto(null, access.userId(), name, null, graph,
+        null, null, WorkflowOrigin.RECORDED, WorkflowStatus.DRAFT, null, 1, null, null));
+    return new StepCompiler.Child(child.id(), child.name(), fingerprint(graph));
+  }
+
+  /** As the registry fingerprints a saved graph. */
+  private static String fingerprint(ObjectNode graph) {
+    return com.jizza.engine.api.workflow.graph.WorkflowGraph.from(graph).fingerprint();
+  }
+
+  /** The graphs of this person's workflows that a recording's loops run, by id. */
+  private java.util.function.Function<String, JsonNode> childGraphs(Access access) {
+    return id -> {
+      UUID child = uuid(id);
+      return child == null ? null : workflows.find(child)
+          .filter(w -> access.userId().equals(w.userId()))
+          .map(WorkflowDto::graph).orElse(null);
+    };
   }
 
   @Override
@@ -585,10 +632,13 @@ public class RecordingService implements Recordings, RecordingIntake {
   private void addStep(WebRecordingEntity recording, JsonNode raw, JsonNode after) {
     String prefix = KIND_DESKTOP.equals(recording.getKind()) ? "ui." : "browser.";
     String action = raw.path("action").asText("");
-    // Edit recording adds conditions around steps: "If … is shown" and its end.
+    // Conditions around steps ("Only if … is shown", "Only if "Fare" is at most 3000") and
+    // loops ("Repeat for each invoice"), each with its end.
     boolean condition = KIND_WEB.equals(recording.getKind())
-        && (StepCompiler.IF.equals(action) && raw.path("input").path("element").isObject()
-            || StepCompiler.END_IF.equals(action) || StepCompiler.ELSE.equals(action));
+        && (StepCompiler.IF.equals(action) && conditionInput(raw.path("input"))
+            || StepCompiler.END_IF.equals(action) || StepCompiler.ELSE.equals(action)
+            || StepCompiler.EACH.equals(action) && raw.path("input").path("list").path("element").isObject()
+            || StepCompiler.END_EACH.equals(action));
     if (!raw.isObject() || !raw.path("seq").isInt() || raw.path("seq").asInt() < 0
         || !(action.startsWith(prefix) || condition)
         || DESKTOP_RECORD_ACTION.equals(action) || RECORD_ACTION.equals(action)) {
@@ -608,7 +658,29 @@ public class RecordingService implements Recordings, RecordingIntake {
     // Node ids belong to the steps read back from a saved recording, never to a device's step.
     step.remove("nodeId");
     if (step.path("meta").isObject()) {
-      ((ObjectNode) step.get("meta")).remove(List.of("config", "branchId"));
+      ObjectNode meta = (ObjectNode) step.get("meta");
+      meta.remove(List.of("config", "branchId", "eachId", "childId"));
+      if (meta.path("tooLarge").asBoolean(false)) {
+        // Over the event limit even when slimmed: kept turned off, to be recorded again.
+        meta.put("tooLarge", true);
+        step.set("input", Json.obj());
+        step.put("disabled", true);
+      }
+      String variable = StepCompiler.variableOf(step);
+      if (meta.has("variable") && (variable == null || !NAME.matcher(variable).matches()
+          || variableTaken(recording.getId(), variable, -1))) {
+        log.info("Dropped a value name on a step of recording {}", recording.getId());
+        meta.remove("variable");
+      } else if (variable != null) {
+        meta.put("variable", variable);
+      }
+      if (meta.path("note").isTextual()) {
+        String note = meta.get("note").asText().strip();
+        if (note.isEmpty()) meta.remove("note");
+        else meta.put("note", note.length() > StepCompiler.MAX_NOTE ? note.substring(0, StepCompiler.MAX_NOTE) : note);
+      } else {
+        meta.remove("note");
+      }
     }
     boolean sensitive = step.path("meta").path("sensitive").asBoolean(false);
     if (sensitive) {
@@ -660,9 +732,9 @@ public class RecordingService implements Recordings, RecordingIntake {
 
   private void deviceEdit(WebRecordingEntity recording, JsonNode data) {
     String op = data.path("op").asText("");
-    // The side panel may delete, move, rename, and turn a typed value into an input (never a
-    // password: map refuses those). Choosing a saved login stays with the person in Jizza.
-    if (!Set.of("delete", "move", "relabel", "map", "update").contains(op)
+    // The side panel may delete, move, rename, note, and turn a typed value into an input (never
+    // a password: map refuses those). Choosing a saved login stays with the person in Jizza.
+    if (!Set.of("delete", "move", "relabel", "map", "update", "note").contains(op)
         || !data.path("seq").isInt()) {
       log.info("Dropped an unsupported recording edit for {}", recording.getId());
       return;
@@ -694,7 +766,7 @@ public class RecordingService implements Recordings, RecordingIntake {
       apply(held, new EditOp(op, data.get("seq").asInt(),
           data.path("toIndex").isInt() ? data.get("toIndex").asInt() : null,
           data.path("label").asText(null), data.path("field").asText(null), input, null, null,
-          data.get("patch")), false);
+          data.get("patch"), data.path("note").isTextual() ? data.get("note").asText() : null), false);
     } catch (RuntimeException e) {
       log.info("Dropped a recording edit for {}: {}", recording.getId(), e.getMessage());
       return;
@@ -745,12 +817,13 @@ public class RecordingService implements Recordings, RecordingIntake {
         target.changed = true;
       }
       case "removeField" -> removeField(target, op.toIndex());
-      case "map" -> map(target, op);
+      case "map" -> map(held, target, op);
+      case "note" -> note(target, op.note());
       case "secret" -> {
         if (!person) throw new ValidationException("Only the person chooses a saved login");
         secret(target, op.secretRef());
       }
-      case "update" -> update(target, op.patch());
+      case "update" -> update(held, target, op.patch());
       default -> throw new ValidationException("Unknown edit '" + op.op() + "'");
     }
   }
@@ -760,14 +833,15 @@ public class RecordingService implements Recordings, RecordingIntake {
    * element is not there), how long a step or a condition waits, what a condition looks for, a
    * new element for the step, or a new typed value.
    */
-  private void update(Held target, JsonNode patch) {
+  private void update(List<Held> held, Held target, JsonNode patch) {
     if (patch == null || !patch.isObject() || patch.isEmpty()) {
       throw new ValidationException("Say what to change");
     }
     String action = target.node.path("action").asText();
     boolean condition = StepCompiler.IF.equals(action);
     boolean control = condition || StepCompiler.END_IF.equals(action)
-        || StepCompiler.ELSE.equals(action) || StepCompiler.KEEP.equals(action);
+        || StepCompiler.ELSE.equals(action) || StepCompiler.KEEP.equals(action)
+        || StepCompiler.EACH.equals(action) || StepCompiler.END_EACH.equals(action);
     ObjectNode input = target.node.path("input").isObject() ? (ObjectNode) target.node.get("input")
         : target.node.putObject("input");
     for (var it = patch.fields(); it.hasNext(); ) {
@@ -778,6 +852,10 @@ public class RecordingService implements Recordings, RecordingIntake {
         case "disabled", "optional" -> {
           if (control) throw new ValidationException("A condition can't be " + field.getKey());
           if (!value.isBoolean()) throw new ValidationException(field.getKey() + " is on or off");
+          if ("disabled".equals(field.getKey()) && !value.asBoolean()
+              && target.node.path("meta").path("tooLarge").asBoolean(false)) {
+            throw new ValidationException("This step was too large to keep. Record it again");
+          }
           if (value.asBoolean()) target.node.put(field.getKey(), true);
           else target.node.remove(field.getKey());
         }
@@ -873,10 +951,42 @@ public class RecordingService implements Recordings, RecordingIntake {
           input.put("timeoutMs", value.asInt());
         }
         case "when" -> {
-          if (!condition || !Set.of("shown", "missing").contains(value.asText())) {
-            throw new ValidationException("A condition is 'shown' or 'missing'");
+          if (!condition || !Set.of("shown", "missing", StepCompiler.WHEN_CHECK).contains(value.asText())) {
+            throw new ValidationException("A condition is 'shown', 'missing' or 'check'");
+          }
+          if (StepCompiler.WHEN_CHECK.equals(value.asText()) && !input.path("check").isObject()
+              && !patch.path("check").isObject()) {
+            throw new ValidationException("Say what the condition checks");
           }
           input.put("when", value.asText());
+        }
+        case "check" -> {
+          // What a condition on the page checks: its text, a number, the page address.
+          if (!condition) throw new ValidationException("Only a condition checks what the page says");
+          if (Json.write(value).length() > MAX_STEP_CHARS / 2) {
+            throw new ValidationException("That check can't be used");
+          }
+          StepCompiler.checkCondition(value, target.node.path("label").asText(""));
+          ObjectNode check = Json.obj();
+          for (String key : List.of("check", "element", "text", "match", "ignoreCase", "compare", "number")) {
+            if (value.hasNonNull(key)) check.set(key, value.get(key).deepCopy());
+          }
+          input.set("check", check);
+          input.put("when", StepCompiler.WHEN_CHECK);
+          // A value the check no longer has can't stay an input or a value read earlier.
+          if (target.node.path("mappings") instanceof ObjectNode mappings) {
+            for (String key : List.of("check.text", "check.number")) {
+              if (StepCompiler.valueAt(input, key) == null) mappings.remove(key);
+            }
+          }
+        }
+        case "variable" -> variable(held, target, value);
+        case "max" -> {
+          if (!StepCompiler.EACH.equals(action)) throw new ValidationException("Only a loop has a most");
+          if (!value.isInt() || value.asInt() < 1 || value.asInt() > StepCompiler.MAX_EACH) {
+            throw new ValidationException("A loop goes through 1 to " + StepCompiler.MAX_EACH + " items");
+          }
+          input.put("max", value.asInt());
         }
         case "element" -> {
           if (!value.isObject() || Json.write(value).length() > MAX_STEP_CHARS / 2) {
@@ -892,7 +1002,7 @@ public class RecordingService implements Recordings, RecordingIntake {
           JsonNode now = StepCompiler.valueAt(input, path);
           boolean typed = path.matches("fields\\.\\d{1,3}\\.value")
               || Set.of("text", "value", "url", "keys", "query", "item", "within.item", "date",
-                  "state").contains(path);
+                  "state", "check.text", "check.number").contains(path);
           if (!typed || now == null || !now.isValueNode()) {
             throw new ValidationException("This step has no '" + path + "' value to change");
           }
@@ -1044,7 +1154,7 @@ public class RecordingService implements Recordings, RecordingIntake {
     held.forEach(h -> h.changed = true);
   }
 
-  private void map(Held target, EditOp op) {
+  private void map(List<Held> held, Held target, EditOp op) {
     if (op.field() == null || op.field().isBlank()) throw new ValidationException("Choose a field");
     boolean secretAnswer = StepCompiler.secretPrompt(target.node) && "promptText".equals(op.field());
     if (target.node.path("meta").path("sensitive").asBoolean(false) && !secretAnswer) {
@@ -1061,6 +1171,10 @@ public class RecordingService implements Recordings, RecordingIntake {
       return;
     }
     JsonNode value = StepCompiler.valueAt(target.node.path("input"), op.field());
+    if (op.input().from() != null && !op.input().from().isNull()) {
+      mapFromVariable(held, target, op, mappings, value);
+      return;
+    }
     // A dropdown's one chosen item (items: ["Sleeper"]) is a value too; runs turn the mapped
     // text back into a list.
     // The entries of a repeated section (one per passenger) are one list input as they are.
@@ -1099,6 +1213,134 @@ public class RecordingService implements Recordings, RecordingIntake {
     describe(mapping, op.input());
     mappings.set(op.field(), mapping);
     target.changed = true;
+  }
+
+  /**
+   * A field that takes a value read earlier in the recording ("A value read earlier"): no input,
+   * the step uses what the named read step found on this run.
+   */
+  private void mapFromVariable(List<Held> held, Held target, EditOp op, ObjectNode mappings,
+                               JsonNode value) {
+    JsonNode from = op.input().from();
+    String variable = from.path("variable").asText("").strip();
+    String key = from.path("key").asText("text");
+    if (!StepCompiler.VARIABLE_KEYS.contains(key)) {
+      throw new ValidationException("A value read earlier is used as its text or its value");
+    }
+    if (value != null && value.isArray() && value.size() == 1) value = value.get(0);
+    if (value == null || !value.isValueNode()) {
+      throw new ValidationException("This step has no '" + op.field() + "' value to take from a value read earlier");
+    }
+    boolean earlier = false;
+    for (Held h : held) {
+      if (h == target) break;
+      if (!h.entity.isDeleted() && variable.equals(StepCompiler.variableOf(h.node))) earlier = true;
+    }
+    if (!earlier) throw new ValidationException("Choose a value read before this step");
+    ObjectNode mapping = Json.obj();
+    mapping.putObject("from").put("variable", variable).put("key", key);
+    mappings.set(op.field(), mapping);
+    target.changed = true;
+  }
+
+  /**
+   * A name for the value a "Read text" step reads, so later steps can use it; empty takes it
+   * away. Renaming it renames it where later steps use it; one still in use is not taken away.
+   */
+  private void variable(List<Held> held, Held target, JsonNode value) {
+    if (!StepCompiler.READS_TEXT.contains(target.node.path("action").asText())) {
+      throw new ValidationException("Only a step that reads text can name its value");
+    }
+    if (!value.isTextual()) throw new ValidationException("A value's name is text");
+    String name = value.asText().strip();
+    ObjectNode meta = target.node.path("meta").isObject() ? (ObjectNode) target.node.get("meta")
+        : target.node.putObject("meta");
+    String old = StepCompiler.variableOf(target.node);
+    if (name.isEmpty()) {
+      if (old != null && usedBy(held, old)) {
+        throw new ValidationException("'" + old + "' is used by a later step. Change that step first");
+      }
+      meta.remove("variable");
+      target.changed = true;
+      return;
+    }
+    if (!NAME.matcher(name).matches() || Set.of("start", "end").contains(name)) {
+      throw new ValidationException("A value's name uses letters, numbers and underscores, and "
+          + "starts with a letter");
+    }
+    if (variableTaken(held, name, target)) {
+      throw new ValidationException("Another step already reads a value named '" + name + "'");
+    }
+    meta.put("variable", name);
+    if (old != null && !old.equals(name)) {
+      for (Held h : held) {
+        if (!(h.node.path("mappings") instanceof ObjectNode mappings)) continue;
+        for (JsonNode mapping : mappings) {
+          if (mapping.path("from") instanceof ObjectNode f && old.equals(f.path("variable").asText())) {
+            f.put("variable", name);
+            h.changed = true;
+          }
+        }
+      }
+    }
+    target.changed = true;
+  }
+
+  private static boolean usedBy(List<Held> held, String variable) {
+    for (Held h : held) {
+      if (h.entity.isDeleted()) continue;
+      for (JsonNode mapping : h.node.path("mappings")) {
+        if (variable.equals(mapping.path("from").path("variable").asText(null))) return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean variableTaken(List<Held> held, String name, Held except) {
+    for (Held h : held) {
+      if (h != except && !h.entity.isDeleted() && name.equals(StepCompiler.variableOf(h.node))) return true;
+    }
+    return false;
+  }
+
+  /** Whether a step already stored for the recording reads a value named {@code name}. */
+  private boolean variableTaken(UUID recordingId, String name, int exceptSeq) {
+    for (Held h : load(recordingId)) {
+      if (h.entity.getSeq() != exceptSeq && !h.entity.isDeleted()
+          && name.equals(StepCompiler.variableOf(h.node))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Why the step is there, in the person's words; empty takes it away. */
+  private void note(Held target, String note) {
+    String action = target.node.path("action").asText();
+    if (StepCompiler.ELSE.equals(action) || StepCompiler.END_IF.equals(action)
+        || StepCompiler.END_EACH.equals(action)) {
+      throw new ValidationException("This step can't have a note");
+    }
+    String text = note == null ? "" : note.strip();
+    if (text.length() > StepCompiler.MAX_NOTE) {
+      throw new ValidationException("A note can be at most " + StepCompiler.MAX_NOTE + " characters");
+    }
+    ObjectNode meta = target.node.path("meta").isObject() ? (ObjectNode) target.node.get("meta")
+        : target.node.putObject("meta");
+    if (text.isEmpty()) meta.remove("note");
+    else meta.put("note", text);
+    target.changed = true;
+  }
+
+  /** The input of a condition the browser may send: an element to look for, or a check. */
+  private static boolean conditionInput(JsonNode input) {
+    if (!StepCompiler.WHEN_CHECK.equals(input.path("when").asText())) {
+      return input.path("element").isObject();
+    }
+    JsonNode check = input.path("check");
+    String kind = check.path("check").asText("");
+    return check.isObject() && StepCompiler.ASSERT_CHECKS.contains(kind)
+        && (StepCompiler.PAGE_CHECKS.contains(kind) || check.path("element").isObject());
   }
 
   static final int MAX_OPTIONS = 500;
@@ -1374,8 +1616,14 @@ public class RecordingService implements Recordings, RecordingIntake {
 
   private static ObjectNode compile(WebRecordingEntity recording, List<JsonNode> live,
                                     boolean inline) {
+    return compile(recording, live, inline, null, null);
+  }
+
+  private static ObjectNode compile(WebRecordingEntity recording, List<JsonNode> live,
+                                    boolean inline, String name, StepCompiler.Children children) {
     if (!KIND_DESKTOP.equals(recording.getKind())) {
-      return StepCompiler.compile(recording.getStartUrl(), live, inline);
+      return inline ? StepCompiler.compile(recording.getStartUrl(), live, true)
+          : StepCompiler.compile(recording.getStartUrl(), live, name, children);
     }
     if (recording.getDeviceId() == null) {
       throw new ValidationException("The PC this was recorded on has been removed");

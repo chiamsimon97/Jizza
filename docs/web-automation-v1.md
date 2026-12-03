@@ -50,11 +50,11 @@ Every browser action takes these **common inputs** (merge them into each schema)
 | 9 | Extract table data | `browser.extractTable@1` ● | READ | `headerRow`, `columns`?, `maxRows`, `nextPage`?, `maxPages`, `as` | `{columns, rows, rowCount, pages, file?}` |
 | 10 | Select radio button | `browser.selectRadio@1` | UPDATE | `element` or `group` + `by` + `item` | `{selected}` |
 | 11 | Get radio button state | `browser.getRadio@1` | READ | `element` or `group` | `{checked?, selected?}` |
-| 12 | Scroll | `browser.scroll@1` | READ | `to`, `element`, `dx`, `dy`, `until`?, `maxScrolls` | `{scrollX, scrollY, atEnd}` |
+| 12 | Scroll | `browser.scroll@1` | READ | `to`, `element`, `dx`, `dy`, `until`?, `maxScrolls`, `untilEnd` (default false; with `to: "bottom"`: scroll to the bottom, wait `pauseMs` (default 800), repeat until the page or element stops growing and stays at the end, at most `maxScrolls` rounds), `pauseMs` | `{scrollX, scrollY, atEnd, rounds?}` |
 | 13 | Send hotkeys | `browser.sendKeys@1` | UPDATE | `keys`, `element`?; a modifier may be `ControlOrMeta` (`ControlOrMeta+K`): Meta on a Mac, Control elsewhere. Literal `Control` and `Meta` still work | `{sent}` |
 | 14 | Type into | `browser.typeInto@1` ● | UPDATE | `text` or `secretRef`, `delayMs`, `clearFirst`, `pressEnter` | `{typed}` |
 | 15 | Check if element exists | `browser.exists@1` ● | READ | `visibleOnly`; `timeoutMs` defaults to 3000 | `{exists, count, visible}` |
-| – | Check the page shows | `browser.assert@1` | READ | `check`: `shown`\|`gone`\|`text`\|`value`\|`checked`\|`unchecked`\|`url`\|`title`; `element` for every check but `url` and `title`; `text` (1–2000, may be mapped) for `text`, `value`, `url`, `title`; `match`: `contains` (default)\|`equals`\|`matches` (a JavaScript regular expression without slashes, ≤ 500); `ignoreCase`; `timeoutMs` (default 5000: looks again until it passes or time is up); `soft`; `message` (≤ 300); browser only, `defaultTimeoutSec` 150 | `{passed, actual?, waitedMs}` |
+| – | Check the page shows | `browser.assert@1` | READ | `check`: `shown`\|`gone`\|`text`\|`value`\|`checked`\|`unchecked`\|`url`\|`title`\|`number`; `element` for every check but `url` and `title`; for `number`, `compare`: `lt`\|`lte`\|`eq`\|`gte`\|`gt` and `number` (a number, or a numeric string or `{{ }}` template rendered first), compared with the first number in the element's text (a field: its value); `text` (1–2000, may be mapped) for `text`, `value`, `url`, `title`; `match`: `contains` (default)\|`equals`\|`matches` (a JavaScript regular expression without slashes, ≤ 500); `ignoreCase`; `timeoutMs` (default 5000: looks again until it passes or time is up); `soft`; `message` (≤ 300); browser only, `defaultTimeoutSec` 150 | `{passed, actual?, waitedMs, value?}` (`value`: the number read, for `number`) |
 | 16 | Switch to | `browser.switchTo@1` | READ | `to`, `match`, `element` | `{tabId, url, title, frame?}` |
 | 17 | Refresh page | `browser.refresh@1` | READ | `hard`, `waitUntil` | `{url, title}` |
 | 18 | Get element selectors | `browser.getSelectors@1` | READ | `element`? | `{element, css, xpath, preview?, pagePreview?}` |
@@ -420,3 +420,60 @@ steps.
   Automation, with the same approval card and choice at run time.
 - A workflow's inputs, as chat sees them, include every `{{ input.name }}` its steps read, so a run
   started from chat can pass the movie and date the person named.
+
+### Recorder Phase 2: value conditions, named values, loops, scroll, notes
+
+Agreed with `jizza-agent-browser` 0.40.0. All of it compiles to ordinary steps; nothing is decided
+at run time.
+
+- **Number check.** `browser.assert@1` `check: "number"` reads the first number in the element's
+  text: currency signs and words and spaces are ignored; `,` is a thousands separator unless the
+  number has no `.` and ends in `,d` or `,dd` (then it is the decimal point); `.` is the decimal
+  point; a leading `-` or `−` makes it negative. No number in the text: the check does not pass.
+  `WorkflowValidator` requires `compare`, `number` and `element`.
+- **Value conditions.** `flow.if { when: "check", check: { check, element?, text?, match?,
+  ignoreCase?, compare?, number? }, timeoutMs }` (default 3000, at most 60000; the element lives
+  inside `check`) compiles to `browser.assert@1` with the check's inputs plus `soft: true` and
+  `timeoutMs`, config `ifCheck: true`, then a `BRANCH` on `nodes.<id>.passed == true` with config
+  `{recordedIf: true, when: "check"}`. `check.text` and `check.number` can be mapped. Review's
+  update patch takes `when: "check"` and `check`.
+- **Named values.** A `browser.getText` step with `meta.variable` (`[A-Za-z][A-Za-z0-9_]{0,63}`,
+  unique, not `start` or `end`) compiles to a node whose id is the name (config `variable`), and
+  its End output takes the name. A mapping `{ from: { variable, key: "text" | "value" } }`
+  compiles to `{{ nodes.<variable>.<key> }}` and adds no run input; the field's recorded value is
+  kept in `config.recorded` for Edit recording. Review: update patch `variable` ("" removes it;
+  renaming follows its uses), and `map` with `input: { from }`. A name clashing with another
+  node id, or used before it is read, is refused.
+- **Loops.** `flow.each { list: { itemCss, titleCss?, element, within? }, max (1–200, default
+  50), loadMore?, inputName (default "item") }` … `flow.endEach`, one level only. Saving puts the
+  steps between in a child workflow (saved first, in the same transaction, origin `RECORDED`,
+  `DRAFT`, not in the library): `TRIGGER { recordedEach: true, inputs: inputName (text,
+  required), index (number), every recording input the steps use }` → the steps → `END`, with no
+  `browser.open` or `browser.close` (it runs in the parent's browser session, which `ChildRuns`
+  passes on). The recording gets `browser.listItems@1 { element, itemCss, titleCss?, within?,
+  max, loadMore? }` (config `eachList: true`) and `FOR_EACH { workflowId, workflowName, items:
+  "nodes.<list>.items", inputExpr: "{'<inputName>': item.label, 'index': index, '<input>':
+  input.<input>, …}", concurrency: 1, maxItems, continueOnError: false, recordedEach: true,
+  inputName, childFingerprint }`, and an End output listing each item's results when the steps
+  read anything. Inside, a `browser.clickItem` whose `itemCss` is the loop's gets `item: "{{
+  input.<inputName> }}"` and `by: "text"`. A value read before the loop can't be used inside it,
+  nor one read inside after it. `RecordingGraph` reads it back (with the child's steps) as
+  `flow.each` (`meta.childId`, `meta.eachId`) … `flow.endEach`; saving an edit gives both a new
+  version, and a loop taken out deletes its child.
+- **The child is part of the recording.** `RecordedLoops` (engine-api) marks it: the workflow
+  list (`GET /api/workflows`) and the chat workspace's list leave it out, deleting the recording deletes it, and
+  `SagaWorkflowEngine.startChild` lets it run whenever the recording's run may, as long as its
+  graph fingerprint is the `childFingerprint` the recording's For each step was saved with (so
+  approving or enabling the recording covers exactly those steps; a change to them alone is not
+  covered).
+- **Infinite scroll.** `browser.scroll@1` `untilEnd`, `pauseMs`, output `rounds`. The recorder
+  records `{ to: "bottom", untilEnd: true, maxScrolls: 20 }`, labelled "Scroll down until nothing
+  more loads".
+- **Notes.** `meta.note` (≤ 500) on any step, from `browser.recording.edit { op: "note", seq,
+  note }` ("" clears) or review's `EditOp { op: "note", note }`. It is copied to the node's
+  `config.note` (the builder's Note field) and read back.
+- **Oversized steps.** A step still over the event limit is sent with `input: {}`, `meta.tooLarge:
+  true` and `disabled: true`. The server keeps it so (it can't be turned on), compiles it as a
+  turned-off node (`config.tooLarge`), and `WorkflowValidator` skips turned-off steps.
+- Edit recording's steps file also carries `note`, `variable` and `tooLarge` per step when set; a
+  field taken from a named value is sent with its recorded value, else as `{{ nodes.<name>.text }}`.

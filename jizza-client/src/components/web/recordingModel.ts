@@ -1,9 +1,10 @@
-import type { EditOp, RecordedStep, RecordingInput } from '@/api/web'
+import type { ConditionCheck, EditOp, NumberCompare, RecordedStep, RecordingInput } from '@/api/web'
 
 /** Fields of a step that hold a typed value a person might want to change on each run.
  *  `item` and `within.item` are what a "Choose from a list" step chooses (the movie, and the
- *  theatre whose showtimes it chooses among). */
-const VALUE_FIELDS = ['text', 'url', 'value', 'keys', 'query', 'item', 'within.item', 'items', 'date', 'state', 'promptText'] as const
+ *  theatre whose showtimes it chooses among); `check.text` and `check.number` what a condition
+ *  on the page expects. */
+const VALUE_FIELDS = ['text', 'url', 'value', 'keys', 'query', 'item', 'within.item', 'items', 'date', 'state', 'promptText', 'check.text', 'check.number'] as const
 
 /** A field of a step's input, where `within.item` is field `item` of object `within`. */
 function valueAt(input: Record<string, unknown>, field: string): unknown {
@@ -47,7 +48,7 @@ export function mappableFields(s: RecordedStep): { field: string; value: string 
   })]
 }
 
-const FIELD_NAMES: Record<string, string> = { item: 'Item chosen', 'within.item': 'Chosen in', items: 'Option chosen', date: 'Date', state: 'Ticked or not', promptText: 'Answer typed' }
+const FIELD_NAMES: Record<string, string> = { item: 'Item chosen', 'within.item': 'Chosen in', items: 'Option chosen', date: 'Date', state: 'Ticked or not', promptText: 'Answer typed', 'check.text': 'Expected text', 'check.number': 'Number to compare with' }
 
 /** What a value of a step is called: a form field's label, or the names given to a marked list. */
 export function fieldName(s: RecordedStep, field: string): string {
@@ -69,6 +70,24 @@ const CHECK_WORDS: Record<string, string> = {
 }
 const MATCH_WORDS: Record<string, string> = { contains: 'contains', equals: 'is', matches: 'matches' }
 
+/** A number check's comparison in words: "is at most". */
+export const COMPARE_WORDS: Record<NumberCompare, string> = {
+  lt: 'is less than', lte: 'is at most', eq: 'is', gte: 'is at least', gt: 'is more than',
+}
+
+/** What a check looks at, in words: "the text of Fare contains "x"", "Fare is at most 3000". */
+export function checkInWords(check: Partial<ConditionCheck> & Record<string, unknown>): string {
+  const element = typeof (check.element as { label?: unknown } | undefined)?.label === 'string'
+    ? (check.element as { label: string }).label : 'the element'
+  const kind = String(check.check ?? '')
+  const how = MATCH_WORDS[String(check.match ?? 'contains')] ?? 'contains'
+  if (CHECK_WORDS[kind]) return `${element} ${CHECK_WORDS[kind]}`
+  if (kind === 'number') return `the number in ${element} ${COMPARE_WORDS[check.compare as NumberCompare] ?? 'is'} ${String(check.number ?? '')}`
+  if (kind === 'url') return `the page address ${how} "${check.text ?? ''}"`
+  if (kind === 'title') return `the page title ${how} "${check.text ?? ''}"`
+  return `the ${kind === 'value' ? 'value' : 'text'} of ${element} ${how} "${check.text ?? ''}"`
+}
+
 /** A key as the person presses it: ControlOrMeta is Ctrl, or Cmd on a Mac. */
 export const keysInWords = (keys: unknown): string =>
   (Array.isArray(keys) ? keys.map(String) : [String(keys ?? '')]).join(', ').replace(/ControlOrMeta/g, 'Ctrl (Cmd on a Mac)')
@@ -78,14 +97,22 @@ export function stepSummary(s: RecordedStep): string | undefined {
   const input = s.step.input ?? {}
   const element = typeof (input.element as { label?: unknown } | undefined)?.label === 'string' ? (input.element as { label: string }).label : 'the element'
   switch (s.step.action) {
-    case 'browser.assert': {
-      const check = String(input.check ?? '')
-      const how = MATCH_WORDS[String(input.match ?? 'contains')] ?? 'contains'
-      const what = CHECK_WORDS[check] ? `${element} ${CHECK_WORDS[check]}`
-        : check === 'url' ? `the page address ${how} "${input.text ?? ''}"`
-        : check === 'title' ? `the page title ${how} "${input.text ?? ''}"`
-        : `the ${check === 'value' ? 'value' : 'text'} of ${element} ${how} "${input.text ?? ''}"`
-      return `Checks that ${what}${input.soft === true ? '; if not, notes it and goes on' : '; if not, the run stops'}`
+    case 'browser.assert':
+      return `Checks that ${checkInWords(input)}${input.soft === true ? '; if not, notes it and goes on' : '; if not, the run stops'}`
+    case 'flow.if': {
+      const check = input.check as Record<string, unknown> | undefined
+      if (input.when !== 'check' || !check) return undefined
+      // A value read earlier is named, not shown as what was recorded.
+      const numberFrom = s.step.mappings?.['check.number']?.from
+      const textFrom = s.step.mappings?.['check.text']?.from
+      const what = checkInWords({ ...check,
+        ...(numberFrom ? { number: `the value "${numberFrom.variable}"` } : {}),
+        ...(textFrom ? { text: `{${textFrom.variable}}` } : {}) })
+      return `The steps inside run only if ${what}`
+    }
+    case 'flow.each': {
+      const list = s.step.meta?.list?.title ?? 'item'
+      return `Goes through the "${list}" list one item at a time, at most ${Number(input.max ?? 50)} items. Each run of the steps inside gets the item as ${String(input.inputName ?? 'item')}.`
     }
     case 'browser.handleDialog': {
       const dialog = s.step.meta?.dialog
@@ -154,10 +181,10 @@ export const isListChoice = (s: RecordedStep): boolean => s.step.action === 'bro
  */
 export function reusableOps(steps: RecordedStep[] | undefined): EditOp[] {
   const live = liveSteps(steps)
-  const used = new Set(live.flatMap(s => Object.values(s.step.mappings ?? {}).map(m => m.name)))
+  const used = new Set(live.flatMap(s => Object.values(s.step.mappings ?? {}).flatMap(m => m.name ? [m.name] : [])))
   const ops: EditOp[] = []
   for (const s of live) {
-    if (!isListChoice(s)) continue
+    if (!isListChoice(s) || choosesEachItem(live, s)) continue
     for (const { field, value } of mappableFields(s)) {
       if ((field !== 'item' && field !== 'within.item') || s.step.mappings?.[field]) continue
       const base = suggestInputName(s, field)
@@ -209,8 +236,8 @@ function pageKey(s: RecordedStep): string | null {
 export function pageArrangement(steps: RecordedStep[] | undefined):
   { order: number[]; moved: Set<number> } | { blocked: string } | null {
   const live = liveSteps(steps)
-  if (live.some(isCondition)) {
-    return { blocked: 'This recording has conditions, and Tidy up does not reorder those yet.' }
+  if (live.some(isCondition) || live.some(isLoop)) {
+    return { blocked: 'This recording has conditions or loops, and Tidy up does not reorder those yet.' }
   }
   const keys: string[] = []
   let last = ''
@@ -250,22 +277,74 @@ export function isCondition(step: RecordedStep): boolean {
   return step.step.action === 'flow.if' || step.step.action === 'flow.else' || step.step.action === 'flow.endIf'
 }
 
-/** How deep in conditions each step is: a condition's own steps are one deeper than it. */
+/** A loop's start (`flow.each`, "Repeat for each …") or its end (`flow.endEach`). */
+export function isLoop(step: RecordedStep): boolean {
+  return step.step.action === 'flow.each' || step.step.action === 'flow.endEach'
+}
+
+/** How deep in conditions and loops each step is: their own steps are one deeper than they are. */
 export function conditionDepths(steps: RecordedStep[]): number[] {
   let depth = 0
   return steps.map(s => {
-    if (s.step.action === 'flow.endIf') { depth = Math.max(0, depth - 1); return depth }
+    if (s.step.action === 'flow.endIf' || s.step.action === 'flow.endEach') { depth = Math.max(0, depth - 1); return depth }
     // "Otherwise" lines up with its condition; the steps after it are inside again.
     if (s.step.action === 'flow.else') return Math.max(0, depth - 1)
     const at = depth
-    if (s.step.action === 'flow.if') depth += 1
+    if (s.step.action === 'flow.if' || s.step.action === 'flow.each') depth += 1
     return at
   })
 }
 
+/** The loop (its `flow.each` step) a step is inside, if any. */
+export function loopOf(steps: RecordedStep[], s: RecordedStep): RecordedStep | undefined {
+  let open: RecordedStep | undefined
+  for (const step of steps) {
+    if (step.seq === s.seq) return open
+    if (step.step.action === 'flow.each') open = step
+    if (step.step.action === 'flow.endEach') open = undefined
+  }
+  return undefined
+}
+
+/** A list choice inside a loop over the same list: each run of the loop chooses its own item. */
+export function choosesEachItem(steps: RecordedStep[], s: RecordedStep): boolean {
+  if (!isListChoice(s)) return false
+  const loop = loopOf(steps, s)
+  const css = (loop?.step.input?.list as { itemCss?: unknown } | undefined)?.itemCss
+  return typeof css === 'string' && css !== '' && css === s.step.input?.itemCss
+}
+
+/** A value an earlier "Read text" step read under a name, that a step may use instead of an input. */
+export interface EarlierValue { variable: string; label: string; asValue: boolean }
+
 /**
- * Conditions a save leaves out because nothing is inside them (straight followed by their end, or
- * by an "Otherwise" with nothing under it), as the server's step compiler does. Their seqs.
+ * The named values read before a step, that it can use. Inside a loop, only those read in the same
+ * loop; outside, only those read outside any loop (as the server allows).
+ */
+export function earlierValues(steps: RecordedStep[], s: RecordedStep): EarlierValue[] {
+  const live = liveSteps(steps)
+  const here = loopOf(live, s)?.seq
+  const out: EarlierValue[] = []
+  for (const step of live) {
+    if (step.seq === s.seq) break
+    const variable = step.step.meta?.variable
+    if (step.step.action !== 'browser.getText' || !variable || loopOf(live, step)?.seq !== here) continue
+    out.push({ variable, label: step.step.label ?? variable, asValue: !!step.step.meta?.readAs && step.step.meta.readAs.as !== 'text' })
+  }
+  return out
+}
+
+/** Whether a name can name a value: letters, numbers and underscores, starting with a letter. */
+export const validValueName = (name: string): boolean => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) && name !== 'start' && name !== 'end'
+
+/** Other live steps that already read a value under this name. */
+export const valueNameTaken = (steps: RecordedStep[] | undefined, name: string, except: number): boolean =>
+  liveSteps(steps).some(s => s.seq !== except && s.step.meta?.variable === name)
+
+/**
+ * Conditions and loops a save leaves out because nothing is inside them (straight followed by
+ * their end, or by an "Otherwise" with nothing under it), as the server's step compiler does.
+ * Their seqs.
  */
 export function emptyConditions(steps: RecordedStep[]): number[] {
   const left = steps.map(s => ({ action: s.step.action, seq: s.seq }))
@@ -281,7 +360,7 @@ export function emptyConditions(steps: RecordedStep[]): number[] {
       if (action === 'flow.endIf') depth = Math.max(0, depth - 1)
       if (action === 'flow.else' && (depth === 0 || next === 'flow.endIf' || next === 'flow.else')) {
         left.splice(i, 1); removed = true
-      } else if (action === 'flow.if' && next === 'flow.endIf') {
+      } else if ((action === 'flow.if' && next === 'flow.endIf') || (action === 'flow.each' && next === 'flow.endEach')) {
         empty.push(left[i].seq); left.splice(i, 2); removed = true
       }
     }

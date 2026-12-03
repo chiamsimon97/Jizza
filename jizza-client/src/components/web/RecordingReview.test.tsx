@@ -163,4 +163,103 @@ describe('RecordingReview list choices', () => {
     render(<RecordingReview recording={recording} onEdit={vi.fn()} logins={[]} />)
     expect(screen.getByText(/No saved logins in this browser yet/)).toBeTruthy()
   })
+
+  describe('recorder Phase 2', () => {
+    const element = { label: 'Fare', strategies: [{ by: 'css', value: '#fare' }] }
+    const phase2: Recording = {
+      ...recording, steps: [
+        { seq: 1, position: 1, deleted: false, step: { action: 'browser.getText', label: 'Read Fare', input: { element }, meta: { variable: 'fare', readAs: { as: 'money' } } } },
+        { seq: 2, position: 2, deleted: false, step: { action: 'flow.if', label: 'Only if "Fare" is at most 3000',
+          input: { when: 'check', timeoutMs: 3000, check: { check: 'number', compare: 'lte', number: 3000, element } } } },
+        { seq: 3, position: 3, deleted: false, step: { action: 'browser.setText', label: 'Set Amount', input: { text: '2345' }, meta: { note: 'The site wants the fare again' } } },
+        { seq: 4, position: 4, deleted: false, step: { action: 'flow.endIf', label: 'End', input: {} } },
+        { seq: 5, position: 5, deleted: false, step: { action: 'flow.each', label: 'Repeat for each "Invoice"',
+          input: { list: { itemCss: 'li.inv', element }, max: 25, inputName: 'item' }, meta: { list: { title: 'Invoice' } } } },
+        { seq: 6, position: 6, deleted: false, step: { action: 'browser.clickItem', label: 'Choose Invoice "INV-1"', input: { itemCss: 'li.inv', item: 'INV-1', element } } },
+        { seq: 7, position: 7, deleted: false, step: { action: 'flow.endEach', label: 'End of loop', input: {} } },
+        { seq: 8, position: 8, deleted: false, step: { action: 'browser.fillForm', label: 'Fill Booking', input: {}, disabled: true, meta: { tooLarge: true } } },
+      ],
+    }
+
+    it('shows a loop as a block whose most items can be changed, and its list choice as each item', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={phase2} onEdit={onEdit} />)
+      expect(screen.getByText(/Goes through the "Invoice" list one item at a time, at most 25 items/)).toBeInTheDocument()
+      expect(screen.getByText('each item in turn')).toBeInTheDocument()
+      const steps = screen.getAllByRole('listitem')
+      const pick = steps.find(li => li.textContent?.includes('Choose Invoice'))!
+      expect(pick.style.marginLeft).toBe('1.25rem')
+      // Each item is chosen in turn, so it is not offered as an input.
+      expect(pick.querySelector('[aria-label="Make this an input"]')).toBeNull()
+      const most = screen.getByLabelText('Most items')
+      fireEvent.change(most, { target: { value: '40' } })
+      fireEvent.blur(most)
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'update', seq: 5, patch: { max: 40 } }])
+    })
+
+    it('shows a condition on a number and lets it be changed', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={phase2} onEdit={onEdit} />)
+      expect(screen.getByText('The steps inside run only if the number in Fare is at most 3000')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Change what it checks' }))
+      fireEvent.change(screen.getByLabelText('Compare'), { target: { value: 'lt' } })
+      fireEvent.change(screen.getByLabelText('Number'), { target: { value: '2500' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'update', seq: 2, patch: { check: { check: 'number', element, compare: 'lt', number: 2500 } } }])
+      fireEvent.click(screen.getByRole('button', { name: 'Change what it checks' }))
+      fireEvent.change(screen.getByLabelText('What it checks'), { target: { value: 'text' } })
+      fireEvent.change(screen.getByLabelText('Expected text'), { target: { value: 'AVAILABLE' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'update', seq: 2, patch: { check: { check: 'text', element, text: 'AVAILABLE', match: 'contains' } } }])
+    })
+
+    it('names the value a Read text step reads', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={phase2} onEdit={onEdit} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Named "fare"' }))
+      const name = screen.getByLabelText('Value name')
+      fireEvent.change(name, { target: { value: '2fare' } })
+      expect(screen.getByText('Use letters, numbers and underscores, starting with a letter')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled()
+      fireEvent.change(name, { target: { value: 'price' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'update', seq: 1, patch: { variable: 'price' } }])
+    })
+
+    it('takes a value from one read earlier instead of an input', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={phase2} onEdit={onEdit} />)
+      const amount = screen.getAllByRole('listitem').find(li => li.textContent?.includes('Set Amount'))!
+      fireEvent.click(amount.querySelector('[aria-label="Make this an input"]')!)
+      fireEvent.change(screen.getByLabelText('Where the value comes from'), { target: { value: 'earlier' } })
+      expect(screen.getByLabelText('Value read earlier')).toHaveValue('fare')
+      fireEvent.change(screen.getByLabelText('Use'), { target: { value: 'value' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Use this value' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'map', seq: 3, field: 'text', input: { from: { variable: 'fare', key: 'value' } } }])
+    })
+
+    it('shows a note under its step and edits it', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={phase2} onEdit={onEdit} />)
+      expect(screen.getByTestId('step-note')).toHaveTextContent('Note: The site wants the fare again')
+      fireEvent.click(screen.getByRole('button', { name: 'Edit note' }))
+      fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Asked twice' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'note', seq: 3, note: 'Asked twice' }])
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add a note' })[0])
+      fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Why: the fare' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'note', seq: 1, note: 'Why: the fare' }])
+    })
+
+    it('says a step was too large to keep and lets it be deleted', () => {
+      const onEdit = vi.fn()
+      render(<RecordingReview recording={{ ...phase2, sourceWorkflowId: 'w1' }} onEdit={onEdit} />)
+      const big = screen.getAllByRole('listitem').find(li => li.textContent?.includes('Fill Booking'))!
+      expect(big).toHaveTextContent('Too large to keep: record it again')
+      expect(big.querySelector('[aria-label="Turn step on"]')).toBeNull()
+      fireEvent.click(big.querySelector('[aria-label="Delete step"]')!)
+      expect(onEdit).toHaveBeenLastCalledWith([{ op: 'delete', seq: 8 }])
+    })
+  })
 })

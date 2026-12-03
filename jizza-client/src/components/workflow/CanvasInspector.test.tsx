@@ -851,7 +851,8 @@ describe('CanvasInspector', () => {
     })
     const specs = [
       spec('browser.assert', { type: 'object', required: ['check'], properties: { ...common,
-        check: { enum: ['shown', 'gone', 'text', 'value', 'checked', 'unchecked', 'url', 'title'] }, text: { type: 'string' },
+        check: { enum: ['shown', 'gone', 'text', 'value', 'checked', 'unchecked', 'url', 'title', 'number'] }, text: { type: 'string' },
+        compare: { enum: ['lt', 'lte', 'eq', 'gte', 'gt'] }, number: { oneOf: [{ type: 'number' }, { type: 'string' }] },
         match: { enum: ['contains', 'equals', 'matches'] }, ignoreCase: { type: 'boolean' }, soft: { type: 'boolean' },
         message: { type: 'string' }, highlight: { type: 'boolean' } } }),
       spec('browser.uploadFile', { type: 'object', required: ['element', 'file'], properties: { ...common,
@@ -860,6 +861,9 @@ describe('CanvasInspector', () => {
       spec('browser.waitFor', { type: 'object', required: ['outcomes'], properties: { session: { type: 'string' }, timeoutMs: { type: 'integer' },
         reloadFirst: { type: 'boolean' }, outcomes: { type: 'array' } } }),
       spec('browser.tapPoints', { type: 'object', required: ['element'], properties: { ...common, points: { type: 'array' } } }),
+      spec('browser.scroll', { type: 'object', required: ['to'], properties: { ...common,
+        to: { enum: ['top', 'bottom', 'element', 'by'] }, maxScrolls: { type: 'integer' },
+        untilEnd: { type: 'boolean' }, pauseMs: { type: 'integer' } } }),
     ]
     const stub = () => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
       respond(String(input).includes('/api/devices/catalog') ? specs : [])))
@@ -882,7 +886,7 @@ describe('CanvasInspector', () => {
       const { onSave } = open(graph, id)
       const check = await screen.findByRole('combobox', { name: 'What to check' })
       expect(Array.from((check as HTMLSelectElement).options).map(o => o.textContent)).toEqual(['Choose…',
-        'Is shown', 'Is gone', 'Text', 'Field value', 'Is ticked', 'Is not ticked', 'Page address', 'Page title'])
+        'Is shown', 'Is gone', 'Text', 'Field value', 'Is ticked', 'Is not ticked', 'Number', 'Page address', 'Page title'])
       fireEvent.change(check, { target: { value: 'shown' } })
       expect(screen.getByText('No element selected')).toBeInTheDocument()
       expect(screen.queryByText('Expected text')).toBeNull()
@@ -908,6 +912,56 @@ describe('CanvasInspector', () => {
       const config = await savedInputs(onSave, id)
       expect(config.inputs).toEqual({ check: 'url', text: '/orders/', match: 'matches', ignoreCase: true, soft: true,
         message: 'Not on the orders page', timeoutMs: 8000 })
+      vi.unstubAllGlobals()
+    })
+
+    it('checks a number the element shows against a number, which can be mapped', async () => {
+      queryClient.clear()
+      stub()
+      const fare = { label: 'Fare', strategies: [{ by: 'css', value: '#fare' }] }
+      const { graph, id } = made('browser.assert', undefined, { element: fare })
+      const onSave = vi.fn()
+      open(graph, id, onSave)
+      const check = await screen.findByRole('combobox', { name: 'What to check' })
+      fireEvent.change(check, { target: { value: 'number' } })
+      expect(screen.queryByText('Expected text')).toBeNull()
+      const compare = screen.getByRole('combobox', { name: 'Compare' })
+      expect(Array.from((compare as HTMLSelectElement).options).map(o => o.textContent)).toEqual(['Choose…',
+        'Less than', 'At most', 'Equal to', 'At least', 'More than'])
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      fireEvent.change(compare, { target: { value: 'lte' } })
+      type(screen.getByRole('textbox', { name: 'Number to compare with' }), '3000')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      const config = await savedInputs(onSave, id)
+      expect(config.inputs).toEqual({ element: fare, check: 'number', compare: 'lte', number: 3000 })
+
+      // Back to a text check, the number's fields go.
+      document.body.innerHTML = ''
+      const again = made('browser.assert', undefined, { element: fare, check: 'number', compare: 'lt', number: 5 })
+      const onSaveAgain = vi.fn()
+      open(again.graph, again.id, onSaveAgain)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'What to check' }), { target: { value: 'shown' } })
+      expect(screen.queryByRole('combobox', { name: 'Compare' })).toBeNull()
+      const shown = await savedInputs(onSaveAgain, again.id)
+      expect(shown.inputs).toEqual({ element: fare, check: 'shown' })
+      vi.unstubAllGlobals()
+    })
+
+    it('keeps scrolling until nothing more loads, offered only when scrolling to the bottom', async () => {
+      queryClient.clear()
+      stub()
+      const { graph, id } = made('browser.scroll')
+      const onSave = vi.fn()
+      open(graph, id, onSave)
+      const to = await screen.findByRole('combobox', { name: 'Scroll to' })
+      expect(screen.queryByRole('checkbox', { name: 'Keep scrolling until nothing more loads' })).toBeNull()
+      fireEvent.change(to, { target: { value: 'bottom' } })
+      const untilEnd = screen.getByRole('checkbox', { name: 'Keep scrolling until nothing more loads' })
+      expect(screen.queryByRole('spinbutton', { name: 'Wait after each scroll (milliseconds)' })).toBeNull()
+      fireEvent.click(untilEnd)
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Wait after each scroll (milliseconds)' }), { target: { value: '1200' } })
+      const config = await savedInputs(onSave, id)
+      expect(config.inputs).toMatchObject({ to: 'bottom', untilEnd: true, pauseMs: 1200 })
       vi.unstubAllGlobals()
     })
 

@@ -1,8 +1,9 @@
 # Web recorder: gap matrix against Claude and other recorders
 
-Status: **Phase 1 (G1–G6) built** on 2026-12-03, in this branch and in `jizza-agent-browser`
-0.39.0. Phases 2 and 3 are not started. The matrix below describes things as they stood
-**before** Phase 1; section 5 says what changed. Written against `Jizza` `release/M3_0_0`
+Status: **Phase 1 (G1–G6) built** on 2026-12-03 (`jizza-agent-browser` 0.39.0). **Phase 2 (G7–G10,
+G13) built** on the Jizza side on 2026-12-03, branch `feature/recorder-phase-2`, against
+`jizza-agent-browser` 0.40.0. Phase 3 is not started. The matrix below describes things as they
+stood **before** Phase 1; sections 5 and 6 say what changed. Written against `Jizza` `release/M3_0_0`
 (82d7fbb0) and `jizza-agent-browser` `main` (3653271, 0.38.0).
 
 The goal: a person can record any kind of web application, turn the recording into a workflow, and
@@ -194,6 +195,50 @@ Known limits (also in the extension's `OPEN_QUESTIONS.md`):
 - Chrome does not say who closed a tab, hence the 1.5 s rule.
 - `browser.assert` is not yet a yes/no check step with its own No path. A soft check's `passed`
   feeds a Branch instead.
+
+## 6. Phase 2: what was built
+
+Jizza side (server, builder, review). The extension side (capture, side panel, replay) is
+`jizza-agent-browser` 0.40.0, built to the same contract (`docs/web-automation-v1.md`, "Recorder
+Phase 2").
+
+| Gap | Action | Compiler and review | Builder | Engine | Tests |
+|---|---|---|---|---|---|
+| G7a Number check | `browser.assert@1` `check: "number"`, `compare`, `number`; output `value` | review summarises it ("the number in Fare is at most 3000") | **Number** in Check the page shows: how to compare, and the number (mappable) | validator needs `compare`, `number` and an element | catalog, validator, inspector |
+| G7b Value conditions | `flow.if { when: "check", check }` | soft `browser.assert` + Branch on `passed`; read back the same; **Change what it checks** in review; `check.text`/`check.number` mappable | – | the soft check's `passed` takes the branch | compiler, read-back, service, engine, review |
+| G2 Named values | `meta.variable` on Read text | node id is the name, End output named after it; **Name this value**; **A value read earlier** in Make this an input compiles to `{{ nodes.fare.text }}` | – | – | compiler (pinning, clash, order), read-back, service (format, uniqueness, rename), review |
+| G8 Loops | `flow.each` … `flow.endEach` | the steps inside are saved first as a child workflow (`RecordedLoops`), the recording reads the list and runs them per item; review shows the block indented with **At most** items | For each step shows the child by name | child runs in the parent's browser; runs unattended when the parent may and its fingerprint is the one pinned | compiler, read-back, service (save, edit), engine (per item, same session; unattended pin), delete cascade |
+| G9 Infinite scroll | `browser.scroll@1` `untilEnd`, `pauseMs`, output `rounds` | – | **Keep scrolling until nothing more loads** (for to bottom) | – | catalog, inspector |
+| G10 Notes | `meta.note` → `config.note` | **Add a note** / note under the step; side panel's note op accepted | the existing Note field | – | compiler, read-back, service, review |
+| G13 Oversized steps | `meta.tooLarge`, `disabled`, `input: {}` | kept turned off (can't be turned on), "Too large to keep: record it again", Delete | – | validator skips turned-off steps | compiler, service, engine validator, review |
+
+How the child workflow of a loop is kept part of the recording: its Start step carries
+`recordedEach: true` and the recording's For each step carries `recordedEach: true` and the
+child's `childFingerprint`. No column or migration was needed:
+
+- The workflow list (`GET /api/workflows`, so Recordings › Saved and the Workflows page) and the
+  chat workspace's list of workflows leave marked children out. The builder still opens one by id, and the For each step names it.
+- Deleting the recording (`DefaultWorkflowRegistry.delete`) deletes its marked children. Saving an
+  edit gives the existing child a new version, makes one for a new loop, and deletes the child of
+  a loop taken out.
+- Approval: rather than copying the recording's status to the child, `startChild` lets a child run
+  under the recording's run when the For each step is `recordedEach` and pins the child's current
+  graph fingerprint. Approving, enabling or allowing the recording unattended therefore covers
+  exactly the steps it was saved with, by every route (approval, turning it on, library
+  scheduling); a child changed on its own in the builder is refused until the recording is saved
+  again.
+
+Known limits:
+- One loop level; a value read before a loop can't be used inside it, nor one read inside it after
+  it (Phase 3). A condition that starts outside a loop must end outside it.
+- A loop is not offered for **Record steps here** (inline insertion into a workflow): save the
+  recording and run it as a step.
+- Paging with a Next button is not a loop of its own: `loadMore { rounds, button }` on the list
+  loads more before the loop starts.
+- Each item runs one after another (`concurrency: 1`) and the first item that fails stops the loop
+  (`continueOnError: false`); the For each step can be changed in the builder.
+- The child's Start lists the recording's inputs again; renaming an input in the builder on one
+  side only breaks the forward, so rename it by editing the recording.
 
 ## Sources
 

@@ -103,6 +103,61 @@ plumbing). The builder shows them as editable **Item/Card pattern (CSS)** fields
 runs `browser.listItems@1` as a test step on the chosen browser, so a theatre and then its
 showtimes are picked from what the page shows.
 
+## Conditions on what the page says
+
+A condition can depend on what the page says, not only on whether an element is there: **Only if
+"Status" says "AVAILABLE"**, **Only if the page address has "/results"**, **Only if "Fare" is at
+most 3000**. In review, **Change what it checks** sets the text it expects (contains or is
+exactly) or how a number compares (less than, at most, equal to, at least, more than). The
+expected text or number can be a run input or a value read earlier.
+
+A number is the first one the element shows: currency signs and spaces are ignored, "1,234.50"
+and "1.234,50" both read as one thousand two hundred and thirty-four and a half. When the
+condition does not hold, the steps inside are skipped (or the "Otherwise" steps run); it never
+stops the run. The builder's **Check the page shows** has the same **Number** check.
+
+## Named values
+
+**Read text** can read into a named value: in review, **Name this value** (or "Read text into a
+named value" in the side panel). A later step can then use it: in **Make this an input**, choose
+**A value read earlier** and pick it, as the text read or, when the step reads it as a number,
+money or date, as that value. No input is asked for. The workflow also returns the value under
+its name.
+
+Names use letters, numbers and underscores and are unique in the recording. Renaming one
+renames it where it is used; a name still in use can't be taken away.
+
+## Repeat for each item
+
+**Repeat for each "Invoice"** goes through a list on the page (rows, cards) one item at a time,
+running the steps inside for each, in the same browser. Mark the list, choose repeat, record the
+steps for the first item, then end the loop. Inside, choosing from the same list chooses each
+item in turn; any step can also use the item's name and its place.
+
+Review shows the loop as a block with its steps indented, and **At most** items (50 unless you
+change it, up to 200). A loop can't be inside another one yet, and a value read before the loop
+can't be used inside it yet.
+
+When saved, the steps inside become part of the recording, kept as a workflow of their own that
+the recording runs once per item. They are not listed separately: they run, and are deleted, with
+the recording, and they run unattended whenever the recording may, as long as they are the steps
+it was saved with.
+
+## Scroll until nothing more loads
+
+For pages that load more as you scroll, **Scroll** to the bottom with **Keep scrolling until
+nothing more loads**: it scrolls, waits (800 ms unless you change it) and scrolls again until the
+page stops growing, at most the number of scrolls set. The recorder records it that way when you
+scroll to the very end of a page that grew while you scrolled.
+
+## Notes
+
+Any step can carry a note saying why it is there: **Add a note** in the side panel (on the last
+step) or in review, and **Note** in the builder. Notes never change what a step does.
+
+A step too large to send while recording is kept, turned off, with the message **Too large to
+keep: record it again**. Delete it, and record that part again.
+
 ## When a page changes
 
 Sites change. When a step can no longer find its element, Chrome looks for elements that look like

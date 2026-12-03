@@ -36,6 +36,16 @@ final class EditSteps {
     ObjectNode mapped = Json.obj();
     for (Iterator<Map.Entry<String, JsonNode>> it = step.path("mappings").fields(); it.hasNext(); ) {
       Map.Entry<String, JsonNode> mapping = it.next();
+      JsonNode from = mapping.getValue().path("from");
+      if (from.isObject()) {
+        // A value read earlier: the step runs with what was recorded, else names the value.
+        JsonNode now = StepCompiler.valueAt(input, mapping.getKey());
+        if (now == null || !now.isValueNode() || now.asText("").isBlank()) {
+          set(input, mapping.getKey(), Json.mapper().getNodeFactory().textNode("{{ nodes."
+              + from.path("variable").asText("") + "." + from.path("key").asText("text") + " }}"));
+        }
+        continue;
+      }
       String name = mapping.getValue().path("name").asText("");
       mapped.put(mapping.getKey(), name);
       JsonNode value = testValues == null ? null : testValues.get(name);
@@ -52,6 +62,11 @@ final class EditSteps {
     }
     out.set("input", input);
     if (step.path("meta").path("list").isObject()) out.set("list", step.path("meta").get("list"));
+    if (step.path("meta").path("note").isTextual()) out.put("note", step.path("meta").get("note").asText());
+    if (step.path("meta").path("variable").isTextual()) {
+      out.put("variable", step.path("meta").get("variable").asText());
+    }
+    if (step.path("meta").path("tooLarge").asBoolean(false)) out.put("tooLarge", true);
     if (step.path("meta").path("preview").isTextual()) {
       out.put("preview", step.path("meta").get("preview").asText());
     }

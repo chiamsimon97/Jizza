@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecordedStep } from '@/api/web'
-import { conditionDepths, dependentListChoices, emptyConditions, fieldName, isCondition, hostOf, liveSteps, mappableFields, missingLogins, movesBetween, pageArrangement, reusableOps, siteAllowed, stepsUsingInput, suggestInputName, unmapOps } from './recordingModel'
+import { choosesEachItem, conditionDepths, dependentListChoices, earlierValues, emptyConditions, fieldName, isCondition, hostOf, liveSteps, mappableFields, missingLogins, movesBetween, pageArrangement, reusableOps, siteAllowed, stepsUsingInput, suggestInputName, unmapOps } from './recordingModel'
 
 const step = (seq: number, over: Partial<RecordedStep['step']> = {}, deleted = false, position = seq): RecordedStep =>
   ({ seq, position, deleted, step: { action: 'browser.setText', label: 'Set "Invoice number" to "INV-2041"', input: { text: 'INV-2041', clearFirst: true }, ...over } })
@@ -186,5 +186,28 @@ describe('dependentListChoices', () => {
     const steps = [list(1, 'Date'), list(2, 'Theatre', { title: 'Date', relation: 'after' })]
     expect(dependentListChoices(steps, steps[0]).map(s => s.seq)).toEqual([2])
     expect(dependentListChoices(steps, steps[1])).toEqual([])
+  })
+
+  it('indents a loop like a condition, leaves an empty one out, and offers only values read in the same place', () => {
+    const read = (seq: number, variable: string) => step(seq, { action: 'browser.getText', label: `Read ${variable}`, input: {}, meta: { variable } })
+    const steps = [
+      read(1, 'fare'),
+      step(2, { action: 'flow.each', label: 'Repeat for each', input: { list: { itemCss: 'li.inv' } } }),
+      step(3, { action: 'browser.clickItem', input: { itemCss: 'li.inv', item: 'INV-1' } }),
+      read(4, 'total'),
+      step(5),
+      step(6, { action: 'flow.endEach', input: {} }),
+      step(7),
+      step(8, { action: 'flow.each', input: {} }),
+      step(9, { action: 'flow.endEach', input: {} }),
+    ]
+    expect(conditionDepths(steps)).toEqual([0, 0, 1, 1, 1, 0, 0, 0, 0])
+    expect(emptyConditions(steps)).toEqual([8])
+    expect(choosesEachItem(steps, steps[2])).toBe(true)
+    expect(earlierValues(steps, steps[4]).map(v => v.variable)).toEqual(['total'])
+    expect(earlierValues(steps, steps[6]).map(v => v.variable)).toEqual(['fare'])
+    expect(mappableFields(step(10, { action: 'flow.if', input: { when: 'check', check: { check: 'number', number: 3000 } } })))
+      .toEqual([{ field: 'check.number', value: '3000' }])
+    expect(pageArrangement(steps)).toHaveProperty('blocked')
   })
 })

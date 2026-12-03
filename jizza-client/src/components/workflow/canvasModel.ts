@@ -189,12 +189,21 @@ export const ASSERT_CHECKS: Array<{ value: string; label: string }> = [
   { value: 'value', label: 'Field value' },
   { value: 'checked', label: 'Is ticked' },
   { value: 'unchecked', label: 'Is not ticked' },
+  { value: 'number', label: 'Number' },
   { value: 'url', label: 'Page address' },
   { value: 'title', label: 'Page title' },
 ]
 export const ASSERT_PAGE_CHECKS = new Set(['url', 'title'])
 /** Checks that compare what the page shows with an expected text. */
 export const ASSERT_TEXT_CHECKS = new Set(['text', 'value', 'url', 'title'])
+/** How a number check compares the first number the element shows with its number. */
+export const NUMBER_COMPARES: Array<{ value: string; label: string }> = [
+  { value: 'lt', label: 'Less than' },
+  { value: 'lte', label: 'At most' },
+  { value: 'eq', label: 'Equal to' },
+  { value: 'gte', label: 'At least' },
+  { value: 'gt', label: 'More than' },
+]
 
 /** Whether a web step needs an element: always for some actions, and for a check of an element. */
 export function webStepNeedsElement(action: string, inputs: Record<string, unknown>): boolean {

@@ -24,6 +24,10 @@ public final class FakeBrowser {
   private Element failedCandidate;
   private boolean failNextCheck;
   private final List<ObjectNode> scriptedSteps = new ArrayList<>();
+  /** The item each {@code browser.clickItem} chose, in order. */
+  private final List<String> clickedItems = new ArrayList<>();
+  /** How many more times the page grows when scrolled to its end ({@code untilEnd}). */
+  private int growsOnScroll;
   /** The action handlers by {@code action@version}, so a batch can run them in turn. */
   private final Map<String, java.util.function.Function<JsonNode, JsonNode>> actions =
       new LinkedHashMap<>();
@@ -47,6 +51,17 @@ public final class FakeBrowser {
   public FakeBrowser failNextLookup(Element candidate) {
     this.failedCandidate = candidate;
     return this;
+  }
+
+  /** The page loads more this many times when scrolled to its end, then stops growing. */
+  public FakeBrowser growsOnScroll(int times) {
+    this.growsOnScroll = Math.max(0, times);
+    return this;
+  }
+
+  /** The items chosen from lists so far ({@code browser.clickItem}), in order. */
+  public List<String> clickedItems() {
+    return List.copyOf(clickedItems);
   }
 
   /** Makes the next {@code browser.assert} fail whatever the page shows. */
@@ -109,7 +124,9 @@ public final class FakeBrowser {
     handle("browser.extractTable@1", this::extractTable);
     handle("browser.selectRadio@1", this::selectRadio);
     handle("browser.getRadio@1", this::getRadio);
-    handle("browser.scroll@1", in -> object().put("scrollX", 0).put("scrollY", 100).put("atEnd", false));
+    handle("browser.scroll@1", this::scroll);
+    handle("browser.listItems@1", this::listItems);
+    handle("browser.clickItem@1", this::clickItem);
     handle("browser.sendKeys@1", in -> object().put("sent", true));
     handle("browser.typeInto@1", in -> {
       Element element = find(in);
@@ -336,6 +353,7 @@ public final class FakeBrowser {
   private JsonNode check(JsonNode in) {
     String check = in.path("check").asText();
     String want = in.path("text").asText("");
+    Double read = null;
     Element element = "url".equals(check) || "title".equals(check) ? null : locate(in);
     String actual;
     boolean passed;
@@ -374,6 +392,14 @@ public final class FakeBrowser {
         actual = element == null ? "" : element.checked ? "checked" : "unchecked";
         passed = element != null && element.checked == "checked".equals(check);
       }
+      case "number" -> {
+        actual = element == null ? "" : element.value.isEmpty() ? element.text : element.value;
+        read = firstNumber(actual);
+        Double want2 = in.path("number").isNumber() ? Double.valueOf(in.path("number").asDouble())
+            : firstNumber(in.path("number").asText(""));
+        passed = read != null && want2 != null && compareNumbers(read, want2, in.path("compare").asText(""));
+        want = in.path("compare").asText("") + " " + in.path("number").asText();
+      }
       default -> throw new SimDevice.Failure("bad_input", "Unknown check " + check);
     }
     if (failNextCheck) {
@@ -383,6 +409,7 @@ public final class FakeBrowser {
     String shown = actual.length() > 500 ? actual.substring(0, 500) : actual;
     int waited = passed ? 0 : in.path("timeoutMs").asInt(5000);
     ObjectNode out = object().put("passed", passed).put("actual", shown).put("waitedMs", waited);
+    if (read != null) out.put("value", read);
     if (passed || in.path("soft").asBoolean(false)) return out;
     String message = in.path("message").asText("").isBlank()
         ? element == null && !"url".equals(check) && !"title".equals(check) && !"gone".equals(check)
@@ -391,6 +418,92 @@ public final class FakeBrowser {
         : in.path("message").asText();
     out.putObject("error").put("kind", "check_failed").put("detail", message).put("url", url);
     throw new SimDevice.Failure("failed", message, out);
+  }
+
+  private static boolean compareNumbers(double read, double want, String compare) {
+    return switch (compare) {
+      case "lt" -> read < want;
+      case "lte" -> read <= want;
+      case "eq" -> read == want;
+      case "gte" -> read >= want;
+      case "gt" -> read > want;
+      default -> throw new SimDevice.Failure("bad_input", "Say how to compare the number");
+    };
+  }
+
+  private static final java.util.regex.Pattern NUMBER =
+      java.util.regex.Pattern.compile("([-\u2212]?)\\s*(\\d(?:[\\d,. ]*\\d)?)");
+
+  /**
+   * The first number in a text, as the extension reads it: currency and spaces ignored, "," a
+   * thousands separator unless the number has no "." and ends in ",d" or ",dd", a leading minus.
+   */
+  static Double firstNumber(String text) {
+    java.util.regex.Matcher m = NUMBER.matcher(text == null ? "" : text);
+    if (!m.find()) return null;
+    String digits = m.group(2).replace(" ", "");
+    if (!digits.contains(".") && digits.matches(".*,\\d{1,2}")) {
+      int at = digits.lastIndexOf(',');
+      digits = digits.substring(0, at).replace(",", "") + "." + digits.substring(at + 1);
+    } else {
+      digits = digits.replace(",", "");
+    }
+    int dot = digits.indexOf('.');
+    if (dot >= 0 && digits.indexOf('.', dot + 1) >= 0) digits = digits.substring(0, digits.indexOf('.', dot + 1));
+    try {
+      double value = Double.parseDouble(digits);
+      return m.group(1).isEmpty() ? value : -value;
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  private JsonNode scroll(JsonNode in) {
+    requireSession(in);
+    if (!in.path("untilEnd").asBoolean(false) || !"bottom".equals(in.path("to").asText())) {
+      return object().put("scrollX", 0).put("scrollY", 100).put("atEnd", false);
+    }
+    int max = Math.max(1, in.path("maxScrolls").asInt(20));
+    int rounds = 0;
+    while (rounds < max) {
+      rounds++;
+      if (growsOnScroll == 0) break;
+      growsOnScroll--;
+    }
+    return object().put("scrollX", 0).put("scrollY", 1000 * rounds).put("atEnd", growsOnScroll == 0)
+        .put("rounds", rounds);
+  }
+
+  private JsonNode listItems(JsonNode in) {
+    Element element = find(in);
+    int max = Math.max(1, in.path("max").asInt(50));
+    ObjectNode out = object();
+    ArrayNode items = out.putArray("items");
+    for (int i = 0; i < element.items.size() && i < max; i++) {
+      items.addObject().put("index", i).put("label", element.items.get(i))
+          .put("text", element.items.get(i));
+    }
+    return out.put("count", items.size());
+  }
+
+  private JsonNode clickItem(JsonNode in) {
+    Element element = find(in);
+    String wanted = in.path("item").asText("");
+    int index = element.items.indexOf(wanted);
+    if (index < 0 && "index".equals(in.path("by").asText()) && wanted.matches("\\d+")) {
+      index = Integer.parseInt(wanted);
+      wanted = index < element.items.size() ? element.items.get(index) : wanted;
+    }
+    if (index < 0 || index >= element.items.size()) {
+      ObjectNode error = object();
+      error.putObject("error").put("kind", "element_not_found").put("url", url)
+          .put("detail", "No item \"" + wanted + "\" in the list");
+      throw new SimDevice.Failure("failed", "No item \"" + wanted + "\" in the list", error);
+    }
+    clickedItems.add(wanted);
+    ObjectNode out = object().put("clicked", true).put("navigated", false).put("url", url);
+    out.putObject("item").put("index", index).put("label", wanted).put("text", wanted);
+    return out;
   }
 
   private static boolean compare(String actual, String want, JsonNode in) {
@@ -574,6 +687,7 @@ public final class FakeBrowser {
     private String value = "";
     private boolean checked;
     private final List<Map<String, Object>> rows = new ArrayList<>();
+    private final List<String> items = new ArrayList<>();
 
     public Element(String label, String role, String name) {
       this.label = label;
@@ -585,5 +699,7 @@ public final class FakeBrowser {
     public Element value(String value) { this.value = value; return this; }
     public Element checked(boolean checked) { this.checked = checked; return this; }
     public Element row(Map<String, Object> row) { this.rows.add(Map.copyOf(row)); return this; }
+    /** The items of a list this element is one of, by name ({@code browser.listItems}). */
+    public Element items(String... labels) { this.items.addAll(List.of(labels)); return this; }
   }
 }

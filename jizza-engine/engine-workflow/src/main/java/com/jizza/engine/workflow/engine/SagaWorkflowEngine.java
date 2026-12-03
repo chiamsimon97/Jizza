@@ -273,7 +273,14 @@ public class SagaWorkflowEngine implements WorkflowEngine,
     boolean manual = parent.getTriggerSource() != null
         && parent.getTriggerSource().startsWith("manual");
     String trigger = (manual ? "manual:" : "") + "subworkflow:" + parentRunId;
-    return launch(workflow, workflow.getVersion(), input, trigger, context -> {
+    // The steps a recording repeats for each item are part of it: they run when the recording
+    // may, as long as they are still the steps it was saved with.
+    boolean partOfParent = workflows.findById(parent.getWorkflowId())
+        .flatMap(w -> graphFor(w, parent.getVersion()).node(parentNodeId))
+        .map(node -> com.jizza.engine.api.workflow.graph.RecordedLoops.covers(node, workflowId,
+            workflow.getGraphFingerprint()))
+        .orElse(false);
+    return launch(workflow, workflow.getVersion(), input, trigger, partOfParent, context -> {
       context.recordParent(parentRunId, parentNodeId, depth);
       RunContext.Browser browser = parentContext.browser();
       if (inheritBrowser && browser != null) {
@@ -304,6 +311,15 @@ public class SagaWorkflowEngine implements WorkflowEngine,
 
   private RunDto launch(WorkflowEntity workflow, int version, JsonNode input, String triggerSource,
                         Consumer<RunContext> setUp) {
+    return launch(workflow, version, input, triggerSource, false, setUp);
+  }
+
+  /**
+   * @param partOfParent a recording's repeated steps started by the recording's own For each
+   *                     step: allowed whenever the recording's run is
+   */
+  private RunDto launch(WorkflowEntity workflow, int version, JsonNode input, String triggerSource,
+                        boolean partOfParent, Consumer<RunContext> setUp) {
     WorkflowGraph graph = graphFor(workflow, version);
     validator.validate(graph);
 
@@ -311,7 +327,8 @@ public class SagaWorkflowEngine implements WorkflowEngine,
     // draft are how a user tests what they are building. The one other way is the user allowing a
     // library workflow to run on a schedule, which holds only for the steps they allowed it with.
     boolean manual = triggerSource != null && triggerSource.startsWith("manual");
-    if (!manual && workflow.getStatus() != com.jizza.engine.api.enums.WorkflowStatus.APPROVED
+    if (!manual && !partOfParent
+        && workflow.getStatus() != com.jizza.engine.api.enums.WorkflowStatus.APPROVED
         && !allowedUnattended(workflow, version, triggerSource)) {
       throw new ValidationException("Workflow '" + workflow.getName()
           + "' is not approved, so it cannot run unattended");

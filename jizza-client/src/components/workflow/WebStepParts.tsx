@@ -1,7 +1,7 @@
 import type { BrowserAgent, WaitOutcome } from '@/api/web'
 import { fieldClass } from '@/components/ui/SlideOver'
 import { WaitOutcomes } from '@/components/web/WaitOutcomes'
-import { ASSERT_CHECKS, ASSERT_PAGE_CHECKS, ASSERT_TEXT_CHECKS } from './canvasModel'
+import { ASSERT_CHECKS, ASSERT_PAGE_CHECKS, ASSERT_TEXT_CHECKS, NUMBER_COMPARES } from './canvasModel'
 import { ElementField, Labelled } from './CanvasInspector'
 import { MappedField, type MappingContext } from './MappedField'
 
@@ -10,7 +10,7 @@ type Inputs = Record<string, unknown>
 const EXPECTED: Record<string, string> = { text: 'Expected text', value: 'Expected value', url: 'Expected page address', title: 'Expected page title' }
 
 /** The inputs "Check the page shows" edits itself, so the step's other fields leave them out. */
-export const ASSERT_OWN_INPUTS = new Set(['check', 'text', 'match', 'ignoreCase', 'soft', 'message', 'timeoutMs'])
+export const ASSERT_OWN_INPUTS = new Set(['check', 'text', 'match', 'ignoreCase', 'soft', 'message', 'timeoutMs', 'compare', 'number'])
 
 /** "What to check": first, as it decides which of the other fields the check needs. */
 export function AssertCheckField({ inputs, missing, setInputs }: {
@@ -20,9 +20,11 @@ export function AssertCheckField({ inputs, missing, setInputs }: {
   return (
     <Labelled label="What to check" required missing={missing}>
       <select aria-label="What to check" className={fieldClass} value={check}
-        onChange={e => setInputs(ASSERT_TEXT_CHECKS.has(e.target.value)
-          ? { check: e.target.value || undefined }
-          : { check: e.target.value || undefined, text: undefined, match: undefined, ignoreCase: undefined })}>
+        onChange={e => setInputs({
+          check: e.target.value || undefined,
+          ...(ASSERT_TEXT_CHECKS.has(e.target.value) ? {} : { text: undefined, match: undefined, ignoreCase: undefined }),
+          ...(e.target.value === 'number' ? {} : { compare: undefined, number: undefined }),
+        })}>
         <option value="">Choose…</option>
         {ASSERT_CHECKS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
@@ -59,6 +61,22 @@ export function AssertFields({ inputs, mapping, isMissing, setInputs }: {
         </label>
       </div>
       {inputs.match === 'matches' && <p className="text-[11px] text-gray-500">A regular expression, without slashes, such as ^INV-\d+$.</p>}
+    </>}
+    {check === 'number' && <>
+      <Labelled label="The number shown is" required missing={isMissing('inputs.compare')}
+        hint="The first number in the element's text (a field: its value) is read; currency signs and thousands separators are ignored.">
+        <select aria-label="Compare" className={fieldClass} value={typeof inputs.compare === 'string' ? inputs.compare : ''}
+          onChange={e => setInputs({ compare: e.target.value || undefined })}>
+          <option value="">Choose…</option>
+          {NUMBER_COMPARES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+      </Labelled>
+      <Labelled group label="Number to compare with" required missing={isMissing('inputs.number')}
+        hint="Map it to compare with a run input or a number an earlier step read.">
+        <MappedField aria-label="Number to compare with" mode="template" context={mapping}
+          value={typeof inputs.number === 'number' ? String(inputs.number) : typeof inputs.number === 'string' ? inputs.number : ''}
+          onChange={v => setInputs({ number: v.trim() !== '' && !v.includes('{{') && Number.isFinite(Number(v)) ? Number(v) : v })} />
+      </Labelled>
     </>}
     {check && <>
       <Labelled label="If it fails"
