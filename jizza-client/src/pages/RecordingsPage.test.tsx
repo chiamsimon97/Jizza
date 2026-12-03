@@ -96,4 +96,53 @@ describe('RecordingsPage', () => {
     expect(await screen.findByText('Editing Download invoices')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Finish editing' })).toBeInTheDocument()
   })
+
+  it('imports a recording file and opens the review of the new draft', async () => {
+    vi.spyOn(webApi, 'listRecordings').mockResolvedValue([])
+    vi.spyOn(workflowsApi, 'list').mockResolvedValue([])
+    const draft = { id: 'r7', name: 'Find a train', status: 'review', deviceId: null, startUrl: 'https://rail.example.com', stepCount: 1, updatedAt: '2026-01-01T00:00:00Z',
+      imported: { from: 'devtools', skipped: ['Set the window size'] },
+      steps: [{ seq: 0, position: 0, deleted: false, step: { action: 'browser.click', label: 'Click "Search"', input: {}, meta: { imported: 'devtools' } } }] }
+    const imported = vi.spyOn(webApi, 'importRecording').mockResolvedValue(draft as never)
+    vi.spyOn(webApi, 'getRecording').mockResolvedValue(draft as never)
+    renderWithSnapshot(<RecordingsPage />, makeSnapshot())
+    await screen.findByText('No recordings yet')
+    const file = new File(['{"title":"Find a train","steps":[]}'], 'train.json', { type: 'application/json' })
+    fireEvent.change(screen.getByLabelText('Recording file'), { target: { files: [file] } })
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(file))
+    expect(await screen.findByRole('note', { name: 'Imported' })).toHaveTextContent(
+      'Imported from Chrome DevTools Recorder. Not imported: Set the window size.')
+    expect(screen.getByText('1. Click "Search"')).toBeInTheDocument()
+  })
+
+  it('refuses a file over 1 MB before sending it, and says why an import failed', async () => {
+    vi.spyOn(webApi, 'listRecordings').mockResolvedValue([])
+    vi.spyOn(workflowsApi, 'list').mockResolvedValue([])
+    const imported = vi.spyOn(webApi, 'importRecording').mockRejectedValue(new Error('This file is not JSON, so it can\'t be a recording'))
+    renderWithSnapshot(<RecordingsPage />, makeSnapshot())
+    await screen.findByText('No recordings yet')
+    const big = new File(['x'], 'big.json')
+    Object.defineProperty(big, 'size', { value: 1024 * 1024 + 1 })
+    fireEvent.change(screen.getByLabelText('Recording file'), { target: { files: [big] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('at most 1 MB')
+    expect(imported).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Recording file'), { target: { files: [new File(['nope'], 'bad.json')] } })
+    expect(await screen.findByText(/not JSON/)).toBeInTheDocument()
+  })
+
+  it('exports a saved recording as a file named after it', async () => {
+    vi.spyOn(webApi, 'listRecordings').mockResolvedValue([])
+    vi.spyOn(workflowsApi, 'list').mockResolvedValue([wf({ name: 'Pay: rent/bills' })])
+    const exported = vi.spyOn(webApi, 'exportRecording').mockResolvedValue(new Blob(['{}'], { type: 'application/json' }))
+    const createUrl = vi.fn(() => 'blob:recording')
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() })
+    let downloaded = ''
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { downloaded = this.download })
+    renderWithSnapshot(<RecordingsPage />, makeSnapshot())
+    fireEvent.click(await screen.findByRole('button', { name: 'Export Pay: rent/bills' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(exported).toHaveBeenCalledWith('w1')
+    expect(downloaded).toBe('Pay rent bills.jizza.json')
+    click.mockRestore()
+  })
 })

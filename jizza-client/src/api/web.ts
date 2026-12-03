@@ -61,7 +61,13 @@ export interface RecordedStepData {
     /** Too large to send while recording: kept turned off with no inputs, to record again. */
     tooLarge?: boolean
     /** Edit recording: the saved workflow a loop's steps were read from. */
-    childId?: string }
+    childId?: string
+    /** Made from a file: a Jizza recording file, or a Chrome DevTools Recorder recording. */
+    imported?: 'jizza' | 'devtools'
+    /** Imported: the name of the saved login the file's step used; one is chosen here. */
+    loginName?: string
+    /** Imported: the step typed that login's username (kept off until a login is chosen). */
+    loginField?: 'username' }
 }
 
 /** What a condition on the page checks, as "Check the page shows" takes it. */
@@ -120,11 +126,20 @@ export interface RecordedStep {
   deleted: boolean
 }
 
+/** A draft made from a file: where it came from, and what the file had that was not imported. */
+export interface RecordingImport {
+  from: 'jizza' | 'devtools'
+  /** A Jizza file's description of the recording. */
+  description?: string
+  skipped: string[]
+}
+
 export interface Recording {
   id: string
   name: string
   status: 'recording' | 'review' | 'saved' | 'discarded' | 'failed' | string
-  deviceId: string
+  /** Null for a draft made from a file: no browser recorded it. */
+  deviceId: string | null
   deviceName?: string
   /** Empty for a recording made in Windows apps. */
   startUrl?: string | null
@@ -139,6 +154,8 @@ export interface Recording {
   /** Edit recording: the saved recording these steps came from, and its version then. */
   sourceWorkflowId?: string | null
   sourceVersion?: number | null
+  /** Made from a file instead of a browser. */
+  imported?: RecordingImport | null
 }
 
 /** A workflow with steps that run a saved recording. */
@@ -207,6 +224,18 @@ export interface LocatorFix {
   createdAt: string
 }
 
+/** The largest recording file Jizza imports. */
+export const MAX_RECORDING_FILE = 1024 * 1024
+
+/** `Book a train ticket.jizza.json`: a recording's name as a file name, as the server names it. */
+export function recordingFileName(name: string): string {
+  let clean = Array.from(name, ch => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? ' ' : ch)).join('')
+    .replace(/\s+/g, ' ').trim().replace(/^\.+/, '').trim()
+  if (!clean) clean = 'recording'
+  if (clean.length > 100) clean = clean.slice(0, 100).trim()
+  return `${clean}.jizza.json`
+}
+
 export const webApi = {
   startRecording: (body: { deviceId: string; url: string; name: string }) => api.post<Recording>('/api/web/recordings', body),
   listRecordings: (status?: string[]) =>
@@ -224,6 +253,10 @@ export const webApi = {
   linkedWorkflows: (workflowId: string) => api.get<LinkedWorkflow[]>(`/api/web/recordings/linked/${workflowId}`),
   updateLinkedWorkflows: (workflowId: string, workflowIds: string[]) =>
     api.post<LinkedUpdate[]>(`/api/web/recordings/linked/${workflowId}/update`, { workflowIds }),
+  /** A saved recording as a file to share: its steps and inputs, nothing personal. */
+  exportRecording: (workflowId: string) => api.blob(`/api/web/recordings/export/${workflowId}`),
+  /** A recording file (Jizza's own or Chrome DevTools Recorder's, at most 1 MB) made into a draft to review. */
+  importRecording: (file: Blob) => api.postJsonFile<Recording>('/api/web/recordings/import', file),
   insertRecording: (id: string) =>
     api.post<{ nodes: unknown[]; edges: unknown[] }>(`/api/web/recordings/${id}/insert`, {}),
 

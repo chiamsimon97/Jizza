@@ -266,18 +266,20 @@ class StepCompilerPhase2Test {
   }
 
   @Test
-  void aLoopCannotBeNestedNorUseAValueReadBeforeIt() {
+  void aLoopCannotBeNestedNorAValueReadInsideItBeUsedAfterIt() {
     Saved saved = new Saved();
     JsonNode inner = step(EACH.toString().replace("\"seq\":10,", "\"seq\":12,"));
     assertThatThrownBy(() -> StepCompiler.compile("https://x.test",
         List.of(OPEN, EACH, PICK, inner, READ_TOTAL, END_EACH, END_EACH), "R", saved))
         .isInstanceOf(ValidationException.class).hasMessageContaining("inside another loop");
 
-    JsonNode usesFare = step(TYPE_FARE.toString().replace("\"seq\":2,", "\"seq\":12,"));
+    // A value read inside the loop is read once per item: it can't be used after the loop.
+    JsonNode readInside = step(READ_FARE.toString().replace("\"seq\":1,", "\"seq\":12,"));
+    JsonNode usesFareAfter = step(TYPE_FARE.toString().replace("\"seq\":2,", "\"seq\":16,"));
     assertThatThrownBy(() -> StepCompiler.compile("https://x.test",
-        List.of(OPEN, READ_FARE, EACH, PICK, usesFare, END_EACH), "R", saved))
+        List.of(OPEN, EACH, PICK, readInside, END_EACH, usesFareAfter), "R", saved))
         .isInstanceOf(ValidationException.class)
-        .hasMessage("A value read before the loop can't be used inside it yet");
+        .hasMessage("A value read inside the loop can't be used after it");
 
     // A loop can't be put into a workflow being built as steps.
     assertThatThrownBy(() -> StepCompiler.compile("https://x.test",

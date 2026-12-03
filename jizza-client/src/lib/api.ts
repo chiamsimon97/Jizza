@@ -116,6 +116,9 @@ export const api = {
   patch:  <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH',  body: body != null ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string, headers?: HeadersInit) => request<T>(path, { method: 'DELETE', headers }),
   upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form }),
+  /** A JSON file the person chose, sent as it is (the server checks its size and contents). */
+  postJsonFile: <T>(path: string, file: Blob) =>
+    request<T>(path, { method: 'POST', body: file, headers: { 'Content-Type': 'application/json' } }),
   /** Raw bytes, for files shown back to the user. */
   blob:   (path: string) => request<Blob>(path, { method: 'GET' }, 'blob'),
 }
