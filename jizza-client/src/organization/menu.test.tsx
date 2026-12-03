@@ -20,11 +20,11 @@ afterEach(() => vi.restoreAllMocks())
 describe('orgHubs', () => {
   it('lists Work, People and Blueprints', () => {
     expect(orgHubs().map(h => h.label)).toEqual(['Work', 'People', 'Blueprints'])
-    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Blueprint panel', '/work/panel'], ['Jobs', '/work/jobs']])
+    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Overview', '/work/panel'], ['All jobs', '/work/jobs']])
     expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
-      ['Org chart', '/people/chart'], ['Positions and access', '/people/access'], ['Members', '/members'],
+      ['Org chart', '/people/chart'], ['Job titles and access', '/people/access'], ['Members', '/members'],
     ])
-    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Templates', '/blueprints/templates']])
+    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Starter packs', '/blueprints/templates']])
   })
 })
 
@@ -43,7 +43,7 @@ describe('menuFor', () => {
     const work = (orgPermissions?: string[]) =>
       menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'work')?.tabs.map(t => t.label)
     expect(work(undefined)).toBeUndefined()
-    expect(work([])).toEqual(['Blueprint panel', 'Jobs'])
+    expect(work([])).toEqual(['Overview', 'All jobs'])
   })
 
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
@@ -56,14 +56,14 @@ describe('menuFor', () => {
   it('gives a Family account the same Blueprints entries, with Members under People (spec 2.12)', () => {
     const { main } = menuFor(makeSnapshot('FAMILY'), { blueprints: true, orgPermissions: ['org_tree_view', 'org_templates_install'] })
     expect(main.map(h => h.label)).toEqual(['Work', 'People', 'Blueprints', 'Inbox'])
-    expect(main[1].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Templates'])
+    expect(main[1].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Starter packs'])
   })
 
   it('adds People and moves Members under it while Blueprints is on', () => {
     const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
     expect(main.map(h => h.label)).toEqual(['Inbox', 'Work', 'People', 'Organization'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
     expect(main[3].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
 
@@ -75,13 +75,13 @@ describe('menuFor', () => {
       menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'people')?.tabs.map(t => t.label)
     expect(people()).toEqual(['Members'])
     expect(people([])).toEqual(['Members'])
-    expect(people(['org_tree_view'])).toEqual(['Org chart', 'Positions and access', 'Members'])
+    expect(people(['org_tree_view'])).toEqual(['Org chart', 'Job titles and access', 'Members'])
   })
 
   it('still takes Members from the session, which is an account role power', () => {
     const snapshot = { ...orgSnapshot('USER'), permissions: [] }
     const people = menuFor(snapshot, { blueprints: true, orgPermissions: ['org_tree_view'] }).main.find(h => h.id === 'people')
-    expect(people?.tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access'])
+    expect(people?.tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access'])
   })
 
   it('offers Settings > Blueprints only to a role that may manage it, and only when the server has it', () => {
@@ -163,7 +163,7 @@ describe('the People tabs', () => {
         </Route>
       </Routes>, orgSnapshot('OWNER'), '/members')
     const tabs = within(await screen.findByRole('navigation', { name: 'People' }))
-    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Positions and access', 'Members'])
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Job titles and access', 'Members'])
     expect(tabs.getByRole('link', { name: 'Members' })).toHaveAttribute('aria-current', 'page')
   })
 

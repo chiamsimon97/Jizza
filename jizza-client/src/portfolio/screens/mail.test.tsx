@@ -31,7 +31,7 @@ describe('Statements from your email', () => {
   it('points to Connectors when no mail connector is added', async () => {
     vi.spyOn(financeApi, 'mailSources').mockResolvedValue({ sources: [], servers: [], casSenders: 'camsonline.com kfintech.com' })
     render(<MailSources accounts={[savings]} people={people} onReview={() => {}} />, { wrapper: wrap() })
-    expect(await screen.findByRole('link', { name: 'Connectors' })).toHaveAttribute('href', '/connectors')
+    expect(await screen.findByRole('link', { name: 'Apps' })).toHaveAttribute('href', '/connectors')
   })
 
   it('adds a CAS source for me with the PAN password, and a bank one needs its sender', async () => {

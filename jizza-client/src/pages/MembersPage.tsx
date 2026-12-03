@@ -85,7 +85,7 @@ export function MembersPage() {
           : `Who belongs to ${orgName}, their roles, and the requests sent to join.`}
         actions={
           <Can permission={PERMISSIONS.MEMBERS_INVITE}>
-            <Button size="sm" onClick={() => { setNotice(''); setAdding(true) }}><UserPlus className="h-4 w-4" />Add member</Button>
+            <Button size="sm" onClick={() => { setNotice(''); setAdding(true) }}><UserPlus className="h-4 w-4" />Invite someone</Button>
           </Can>
         } />
 
@@ -481,7 +481,7 @@ function AddMemberDialog({ open, onClose, onSent }: { open: boolean; onClose: ()
   }
 
   return (
-    <Dialog open={open} onClose={close} title="Add member"
+    <Dialog open={open} onClose={close} title="Invite someone"
       description="They'll see the request the next time they sign in, and can accept or decline it.">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Input label="Email" type="email" required autoFocus autoComplete="off"

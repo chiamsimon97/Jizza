@@ -47,7 +47,7 @@ describe('Sidebar', () => {
     expect(menu.getByText('Accounts')).toBeInTheDocument()
     expect(menu.getByRole('menuitem', { name: /Acme/ })).toBeInTheDocument()
     expect(menu.getByRole('menuitem', { name: 'Create organization' })).toBeInTheDocument()
-    expect(menu.getByRole('menuitem', { name: /Pending requests/ })).toHaveAttribute('href', '/invitations')
+    expect(menu.getByRole('menuitem', { name: /Invitations/ })).toHaveAttribute('href', '/invitations')
   })
 
   it('groups an Organization Owner\'s pages under Organization', () => {

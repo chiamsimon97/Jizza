@@ -66,7 +66,7 @@ export const HUBS = {
   organization: hub('organization', 'Organization', Building2, [
     { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW },
     { to: '/organization/listing', label: 'Public listing', icon: Globe, permission: PERMISSIONS.LISTING_MANAGE },
-    { to: '/organization/agent-templates', label: 'Agent templates', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
+    { to: '/organization/agent-templates', label: 'Shared agents', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
   ]),
   work: WORK_HUB,
   people: PEOPLE_HUB,
@@ -133,8 +133,8 @@ const personalSettings: SettingsGroup[] = [
   {
     title: 'Automation',
     items: [
-      { to: '/connectors', label: 'Connectors', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
-      { to: '/guardrails', label: 'Guardrails', icon: Shield },
+      { to: '/connectors', label: 'Apps', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
+      { to: '/guardrails', label: 'Permissions', icon: Shield },
     ],
   },
 ]
@@ -152,8 +152,8 @@ const organizationSettings: SettingsGroup[] = [
   {
     title: 'Organization',
     items: [
-      { to: '/connectors', label: 'Connectors', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
-      { to: '/organization/guardrails', label: 'Guardrails', icon: Shield, permission: PERMISSIONS.GUARDRAILS_VIEW },
+      { to: '/connectors', label: 'Apps', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
+      { to: '/organization/guardrails', label: 'Organization limits', icon: Shield, permission: PERMISSIONS.GUARDRAILS_VIEW },
     ],
   },
 ]

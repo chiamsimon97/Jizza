@@ -63,24 +63,24 @@ export function DevicesPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={MonitorSmartphone} title="Agents"
+      <PageHeader icon={MonitorSmartphone} title="Devices"
         description="Computers and phones running the Jizza Agent app. Workflows and Jizza can run steps on them, within your guardrails."
-        actions={canPair && <Button size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />Create agent</Button>} />
+        actions={canPair && <Button size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />Add a device</Button>} />
       <div className="grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
         {isLoading && <Card padding="lg"><Spinner /></Card>}
-        {isError && <LoadError what="your agents" onRetry={() => refetch()} />}
+        {isError && <LoadError what="your devices" onRetry={() => refetch()} />}
         {devices && devices.length === 0 && (
-          <EmptyState icon={MonitorSmartphone} title="No agents yet"
+          <EmptyState icon={MonitorSmartphone} title="No devices yet"
             description="Install the Jizza Agent app on a computer or phone, then connect it here with an installation key."
-            action={canPair ? { label: 'Create agent', onClick: () => setCreating(true) } : undefined} />
+            action={canPair ? { label: 'Add a device', onClick: () => setCreating(true) } : undefined} />
         )}
         {devices && devices.length > 0 && (
           <Card padding="none">
             <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
               <div className="relative min-w-0 flex-1 sm:max-w-sm">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search agents here"
-                  aria-label="Search agents"
+                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search devices"
+                  aria-label="Search devices"
                   className="w-full rounded-lg border border-gray-300 bg-white py-1.5 pl-9 pr-3 text-sm dark:border-gray-700 dark:bg-gray-900" />
               </div>
               {notice && (
@@ -91,7 +91,7 @@ export function DevicesPage() {
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="text-xs font-medium text-gray-500">
                   <tr className="border-b border-gray-100 dark:border-gray-800">
-                    <th className="px-4 py-2.5 font-medium">Agent name</th>
+                    <th className="px-4 py-2.5 font-medium">Device</th>
                     <th className="px-4 py-2.5 font-medium">Last updated on</th>
                     <th className="px-4 py-2.5 font-medium">Enable / Disable</th>
                     <th className="px-4 py-2.5 font-medium">Host</th>
@@ -210,7 +210,7 @@ function AgentDetailsDialog({ device, onClose }: { device: Device; onClose: () =
   }
 
   return (
-    <Dialog open title="Agent details" onClose={onClose} size="lg">
+    <Dialog open title="Device details" onClose={onClose} size="lg">
       <dl className="divide-y divide-gray-50 dark:divide-gray-800/60">
         <DetailRow label="Agent name">{device.name}</DetailRow>
         <DetailRow label="Host name">
@@ -229,7 +229,7 @@ function AgentDetailsDialog({ device, onClose }: { device: Device; onClose: () =
         {device.tags.length > 0 && (
           <DetailRow label="Tags"><span className="flex flex-wrap gap-1">{device.tags.map(t => <Badge key={t}>{t}</Badge>)}</span></DetailRow>
         )}
-        <DetailRow label="Agent unregister">
+        <DetailRow label="Remove this device">
           <span className="font-normal text-gray-700 dark:text-gray-300">
             Unregister will disconnect the agent permanently. To proceed,{' '}
             <button type="button" className="text-brand-600 underline hover:text-brand-700 dark:text-brand-400" onClick={unregister}>click here</button>

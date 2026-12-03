@@ -14,18 +14,18 @@ const entry = (id: string, label: string, icon: LucideIcon, tabs: OrgEntry['tabs
 export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
   work: entry('work', 'Work', Briefcase, [
     // Anyone with a place in the organization may open Work; what they see in it is decided by OrgAccess.
-    { built: true, tab: { to: '/work/panel', label: 'Blueprint panel', icon: LayoutDashboard, org: true, also: ['/work/post'] } },
-    { built: true, tab: { to: '/work/jobs', label: 'Jobs', icon: ListChecks, org: true } },
+    { built: true, tab: { to: '/work/panel', label: 'Overview', icon: LayoutDashboard, org: true, also: ['/work/post'] } },
+    { built: true, tab: { to: '/work/jobs', label: 'All jobs', icon: ListChecks, org: true } },
   ]),
   people: entry('people', 'People', Network, [
     { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
-    { built: true, tab: { to: '/people/access', label: 'Positions and access', icon: KeyRound, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
+    { built: true, tab: { to: '/people/access', label: 'Job titles and access', icon: KeyRound, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
     // Members keeps its address and page; it moves under People while Blueprints is on.
     { built: true, tab: { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW } },
   ]),
   blueprints: entry('blueprints', 'Blueprints', Workflow, [
     { built: true, tab: { to: '/blueprints', label: 'Blueprints', icon: Workflow, permission: PERMISSIONS.BLUEPRINT_VIEW, org: true } },
-    { built: true, tab: { to: '/blueprints/templates', label: 'Templates', icon: LayoutTemplate, permission: PERMISSIONS.ORG_TEMPLATES_INSTALL, org: true } },
+    { built: true, tab: { to: '/blueprints/templates', label: 'Starter packs', icon: LayoutTemplate, permission: PERMISSIONS.ORG_TEMPLATES_INSTALL, org: true } },
   ]),
 }
 

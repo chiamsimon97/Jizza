@@ -23,7 +23,7 @@ describe('Connected brokers', () => {
   it('points to Connectors when no broker is added', async () => {
     vi.spyOn(financeApi, 'sources').mockResolvedValue({ sources: [], servers: [] })
     render(<ConnectedSources accounts={[demat]} onReview={() => {}} />, { wrapper: wrap() })
-    expect(await screen.findByRole('link', { name: 'Connectors' })).toHaveAttribute('href', '/connectors')
+    expect(await screen.findByRole('link', { name: 'Apps' })).toHaveAttribute('href', '/connectors')
   })
 
   it('links a broker to a demat account', async () => {

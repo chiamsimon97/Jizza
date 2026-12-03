@@ -167,12 +167,17 @@ export default function App() {
             </Route>
             {/* Organization Blueprints: the blueprints and their designer. */}
             <Route element={<BlueprintsGate />}>
-              <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
-                <Route path="/blueprints" element={<Blueprints />} />
-                <Route path="/blueprints/:id" element={<Designer />} />
+              {/* The list and the starter packs show the Blueprints tabs, like Work and People; the designer keeps the full page. */}
+              <Route element={<HubLayout hub="work" />}>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
+                  <Route path="/blueprints" element={<Blueprints />} />
+                </Route>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
+                  <Route path="/blueprints/templates" element={<Templates />} />
+                </Route>
               </Route>
-              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
-                <Route path="/blueprints/templates" element={<Templates />} />
+              <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
+                <Route path="/blueprints/:id" element={<Designer />} />
               </Route>
             </Route>
             <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>

@@ -61,7 +61,7 @@ export function GuardrailsPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={Shield} title="Guardrails"
+      <PageHeader icon={Shield} title="Permissions"
         description="Decide what each agent may do on its own, what it asks you first, and what it never does." />
 
       {isLoading && <div className="flex justify-center py-16"><Spinner /></div>}

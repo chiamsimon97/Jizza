@@ -45,7 +45,7 @@ export function ConnectorsPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={Plug} title="Connectors"
+      <PageHeader icon={Plug} title="Apps"
         description="Everything your agents can reach: services, MCP servers and your devices. Choose who may use each, and test it any time."
         actions={<Can permission={PERMISSIONS.CONNECTOR_CREATE}><Button size="sm" onClick={() => setTab('catalog')}><Plus className="h-4 w-4" />Add a connector</Button></Can>} />
 

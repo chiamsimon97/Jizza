@@ -142,7 +142,7 @@ describe('Connect', () => {
     vi.spyOn(vitaApi, 'mailSources').mockResolvedValue({ sources: [], servers: [] })
     renderTab('&view=connect')
     expect(await screen.findByText(/No mailbox is connected/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Connectors' })).toHaveAttribute('href', '/connectors')
+    expect(screen.getByRole('link', { name: 'Apps' })).toHaveAttribute('href', '/connectors')
   })
 
   it('adds a sender with a password and never shows the password again', async () => {

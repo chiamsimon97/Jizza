@@ -55,7 +55,7 @@ export function DiscoverPage() {
       {error && <p className="text-sm text-red-500">{errorText(error)}</p>}
       {data && data.items.length === 0 && (
         <EmptyState icon={Compass} title={debounced || category ? 'No organizations match' : 'No public organizations yet'}
-          description={debounced || category ? 'Try other words or another category.' : 'Organizations appear here once a Super Admin approves their listing.'} />
+          description={debounced || category ? 'Try other words or another category.' : 'Organizations appear here once Jizza’s team has checked their listing.'} />
       )}
       {data && data.items.length > 0 && (
         <>

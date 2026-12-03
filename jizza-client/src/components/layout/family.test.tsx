@@ -122,7 +122,7 @@ describe('Members in a Family', () => {
     expect(screen.queryByText('Join requests')).not.toBeInTheDocument()
     expect(screen.getByText(/You're the Owner of The Raos, so you can't leave yet/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Leave the Family/ })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: /Add member/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Invite someone/ }))
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getAllByRole('option').map(o => o.textContent)).toEqual(['Admin', 'Member'])
   })

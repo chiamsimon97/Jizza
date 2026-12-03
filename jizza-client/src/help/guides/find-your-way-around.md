@@ -20,15 +20,15 @@ The left menu holds only the places you work in every day. Pages that belong tog
 | [Agents](/agents) | Agents, Memory |
 | [Activity](/activity) | Activity, Routine runs, Spending |
 
-In an Organization account the menu shows the Inbox and **Organization** (Members, Public listing, Agent templates, as your role allows). A Family account shows Members and the Inbox.
+In an Organization account the menu shows the Inbox and **Organization** (Members, Public listing, Shared agents, as your role allows). A Family account shows Members and the Inbox.
 
-**Help** and **Settings** sit at the foot of the left menu. Settings opens over the page you're on, with General (theme, accounts and who is signed in), Security, AI models, Devices, Connectors and Guardrails down its left side. Close it, or press Esc, to carry on where you were.
+**Help** and **Settings** sit at the foot of the left menu. Settings opens over the page you're on, with General (theme, accounts and who is signed in), Security, AI models, Devices, Apps and Permissions down its left side. Close it, or press Esc, to carry on where you were.
 
 ## Accounts and Sign out
 
 Press the account at the top of the left menu (Personal, or your organization's name). The menu that opens has:
 
-- **Accounts**: switch between your Individual account and your organizations, see Pending requests, or Create organization. You can own one organization and one Family, and still join other people's organizations; Create organization and Create a Family disappear once you own one. The same list is on Settings › General.
+- **Accounts**: switch between your Individual account and your organizations, see Invitations, or Create organization. You can own one organization and one Family, and still join other people's organizations; Create organization and Create a Family disappear once you own one. The same list is on Settings › General.
 - **Find an organization to join**: public organizations you can ask to join (this was Discover).
 - **Theme**: Light, Dark or Sunset.
 - **Sign out**.

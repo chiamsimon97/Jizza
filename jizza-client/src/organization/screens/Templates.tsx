@@ -21,7 +21,7 @@ export function Templates() {
   const listing = q.data
   return (
     <div className="page space-y-4">
-      <PageHeader icon={LayoutTemplate} title="Templates" description="Start from a ready-made set of units, positions and blueprints. Nothing is invited or sent." />
+      <PageHeader icon={LayoutTemplate} title="Starter packs" description="Start from a ready-made set of teams, job titles and blueprints, and change anything after. Nobody is invited or told." />
       <div className="grid gap-4 lg:grid-cols-2">
         {/* The pack that fits this account first: a Family sees the Family pack before the IT firm. */}
         {[...listing.packs].sort((a, b) => Number(b.fitsThisAccount) - Number(a.fitsThisAccount))

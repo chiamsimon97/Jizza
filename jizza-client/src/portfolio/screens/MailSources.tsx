@@ -149,7 +149,7 @@ export function MailSources({ accounts, people, onReview }: {
       {servers.length === 0 ? (
         <p className="text-sm text-gray-600 dark:text-gray-300">
           No mail connector yet. Add Gmail (or another mail server that can search and read mail) on{' '}
-          <Link to="/connectors" className="font-medium text-brand-600 hover:underline dark:text-brand-300">Connectors</Link>, sign in, then come back here.
+          <Link to="/connectors" className="font-medium text-brand-600 hover:underline dark:text-brand-300">Apps</Link>, sign in, then come back here.
         </p>
       ) : (
         <div className="flex flex-col gap-2 rounded-lg border border-dashed border-gray-300 p-3 dark:border-gray-700">
