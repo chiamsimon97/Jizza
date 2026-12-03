@@ -159,7 +159,7 @@ function ProcedureCard({ procedure: p, focused }: { procedure: ProcedureSummary;
         <div className="flex shrink-0 gap-2">
           {info.state === 'review' && <>
             <Button size="sm" loading={approve.isPending} onClick={() => approve.mutate()}><Check className="h-4 w-4" />Approve</Button>
-            <Button size="sm" variant="secondary" onClick={() => setRejecting(true)}><X className="h-4 w-4" />Reject</Button>
+            <Button size="sm" variant="secondary" onClick={() => setRejecting(true)}><X className="h-4 w-4" />Ask for changes</Button>
           </>}
           {info.state === 'active' && (
             <Button size="sm" variant="secondary" loading={disable.isPending} onClick={() => disable.mutate()}><Power className="h-4 w-4" />Turn off</Button>
@@ -203,14 +203,14 @@ function ProcedureCard({ procedure: p, focused }: { procedure: ProcedureSummary;
         </div>
       )}
 
-      <Dialog open={rejecting} title="Reject this procedure?"
-        description="It won't be used. Tell the agent what to change, and it can propose a better version."
+      <Dialog open={rejecting} title="Ask for changes to this procedure?"
+        description="It won't be used as it is. Tell the agent what to change, and it can propose a better version."
         onClose={() => setRejecting(false)}>
         <textarea className={fieldClass} rows={3} value={feedback} onChange={e => setFeedback(e.target.value)}
           placeholder="For example: skip invoices under $10, and ask me before paying." aria-label="Feedback for the agent" />
         <div className="mt-3 flex justify-end gap-2">
           <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>Cancel</Button>
-          <Button size="sm" variant="danger" loading={reject.isPending} onClick={() => reject.mutate()}>Reject</Button>
+          <Button size="sm" variant="danger" loading={reject.isPending} onClick={() => reject.mutate()}>Send back</Button>
         </div>
       </Dialog>
     </Card>

@@ -316,7 +316,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
                   <Button size="sm" variant="danger" loading={busy === 'decline'}
                     disabled={(n.kind === 'WORKFLOW_REVIEW' || reasonRequired) && !text.trim()}
                     onClick={() => void run('decline', () => actions.decline(n, text.trim()))}>
-                    {n.kind === 'WORKFLOW_REVIEW' ? 'Send back for changes' : 'Decline'}
+                    {n.kind === 'WORKFLOW_REVIEW' ? 'Send back' : 'Decline'}
                   </Button>
                 </div>
               </div>
@@ -381,7 +381,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
                     </p>
                   )}
                   <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => setMode('declining')}>
-                    <X className="h-4 w-4" />{n.kind === 'WORKFLOW_REVIEW' ? 'Request changes' : asksDetails ? 'Cancel' : 'Decline'}
+                    <X className="h-4 w-4" />{n.kind === 'WORKFLOW_REVIEW' ? 'Ask for changes' : asksDetails ? 'Cancel' : 'Decline'}
                   </Button>
                   {canAlwaysAllow && canApprove && (
                     <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setMode('confirmAlways')}>

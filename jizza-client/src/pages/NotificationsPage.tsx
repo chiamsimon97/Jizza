@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bell, CheckCheck, Inbox, Mail, Search, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useMyWork } from '@/organization/useMyWork'
+import { badgeText } from '@/organization/model/work'
+import { AlertTriangle, ArrowRight, Bell, Building2, CheckCheck, Inbox, Mail, Search, X } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
@@ -119,6 +122,8 @@ export function NotificationsPage() {
           </Button>
         ) : undefined}
       />
+
+      <JobStepsWaiting />
 
       {/* At a glance */}
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -262,5 +267,25 @@ function Stat({ icon: Icon, label, value, tone, onClick }: {
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{label}</p>
       </div>
     </button>
+  )
+}
+
+/**
+ * Job steps from the person's organizations (Blueprints "My work") also need a decision, so the Inbox
+ * says how many are waiting and opens them. Shown only in the Individual account, and only while some
+ * are open; the steps themselves stay on Tasks › My work.
+ */
+function JobStepsWaiting() {
+  const work = useMyWork()
+  if (!work.enabled || work.open === 0) return null
+  return (
+    <Link to="/tasks/my-work"
+      className="mb-4 flex items-center gap-3 rounded-panel border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-gray-800 transition-colors hover:border-brand-300 dark:border-brand-900 dark:bg-brand-950/40 dark:text-gray-200">
+      <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
+      <span className="flex-1">
+        <b className="font-semibold">{badgeText(work.open)} job {work.open === 1 ? 'step is' : 'steps are'} waiting for you</b> in your organizations.
+      </span>
+      <span className="inline-flex items-center gap-1 font-medium text-brand-600 dark:text-brand-300">Open My work <ArrowRight className="h-4 w-4" /></span>
+    </Link>
   )
 }

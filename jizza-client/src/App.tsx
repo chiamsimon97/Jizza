@@ -49,6 +49,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { HubLayout } from '@/components/layout/HubLayout'
 import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
+import { GetReadyPage } from '@/components/onboarding/GetReady'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
@@ -89,6 +90,8 @@ export default function App() {
             <Route element={<PersonalOnly />}>
               <Route path="/chat" element={<ChatPage />} />
               <Route path="/my-medicines" element={<MyMedicinesPage />} />
+            {/* "Get Jizza ready": the first-run checklist, linked from the empty chat. */}
+            <Route path="/welcome" element={<GetReadyPage />} />
               {/* Conversations live in the chat workspace's left column now. */}
               <Route path="/conversations" element={<Navigate to="/chat" replace />} />
               <Route element={<HubLayout hub="agents" />}>
