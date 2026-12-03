@@ -92,16 +92,23 @@ public interface Recordings {
 
   /**
    * One review edit: {@code delete}, {@code move}, {@code relabel}, {@code map}, {@code secret},
-   * {@code insertCheck} or {@code update} (a {@code patch} of {@code disabled}, {@code optional},
-   * {@code timeoutMs}, {@code when}, {@code element} or a {@code value} of one field).
+   * {@code insertCheck}, {@code note} (why the step is there, up to 500 characters; empty
+   * clears it) or {@code update} (a {@code patch} of {@code disabled}, {@code optional},
+   * {@code timeoutMs}, {@code when}, {@code check}, {@code element}, {@code variable},
+   * {@code max} or a {@code value} of one field).
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   record EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
-                String secretRef, Check check, JsonNode patch) {
+                String secretRef, Check check, JsonNode patch, String note) {
+
+    public EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
+                  String secretRef, Check check, JsonNode patch) {
+      this(op, seq, toIndex, label, field, input, secretRef, check, patch, null);
+    }
 
     public EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
                   String secretRef, Check check) {
-      this(op, seq, toIndex, label, field, input, secretRef, check, null);
+      this(op, seq, toIndex, label, field, input, secretRef, check, null, null);
     }
   }
 
@@ -114,12 +121,22 @@ public interface Recordings {
    * <p>The rest are optional and apply wherever a run gets the value: {@code label} and
    * {@code group} for the run form, {@code ask} for when it is asked, {@code options} with
    * {@code synonyms}, {@code min}/{@code max} and {@code pattern} for what it accepts.
+   *
+   * <p>{@code from} instead takes the value from one read earlier in the recording, named by
+   * that step ({@code {"variable": "fare", "key": "text" | "value"}}): no input is made.
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   record Input(String name, String type, @JsonProperty("default") JsonNode defaultValue,
                String format, Boolean required, String label, String group, String ask,
                JsonNode options, JsonNode synonyms, Double min, Double max, String pattern,
-               String patternHint) {
+               String patternHint, JsonNode from) {
+
+    public Input(String name, String type, JsonNode defaultValue, String format, Boolean required,
+                 String label, String group, String ask, JsonNode options, JsonNode synonyms,
+                 Double min, Double max, String pattern, String patternHint) {
+      this(name, type, defaultValue, format, required, label, group, ask, options, synonyms, min,
+          max, pattern, patternHint, null);
+    }
 
     /** When a run asks for the value: before it starts, at the step, or only when not given. */
     public static final java.util.Set<String> ASKS = java.util.Set.of("upFront", "atStep", "ifMissing");

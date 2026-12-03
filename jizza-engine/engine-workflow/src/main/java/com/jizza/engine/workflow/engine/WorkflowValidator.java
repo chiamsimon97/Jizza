@@ -89,7 +89,8 @@ public class WorkflowValidator {
           requireConfig(node, "action");
           boolean web = "web".equals(node.config().path("preset").asText())
               || node.config().path("action").asText().startsWith("browser.");
-          if (web) {
+          // A step turned off never runs; one too large to keep has no inputs at all.
+          if (web && !node.config().path("disabled").asBoolean(false)) {
             validateWebAction(node);
           }
           if (com.jizza.engine.api.workflow.graph.LayerSteps.isLayer(node)) {
@@ -161,6 +162,8 @@ public class WorkflowValidator {
   private static final java.util.Set<String> CHECKS_WITH_TEXT =
       java.util.Set.of("text", "value", "url", "title");
   private static final java.util.Set<String> PAGE_CHECKS = java.util.Set.of("url", "title");
+  private static final java.util.Set<String> NUMBER_COMPARES =
+      java.util.Set.of("lt", "lte", "eq", "gte", "gt");
   private static final java.util.Set<String> WEB_ELEMENT_ACTIONS = java.util.Set.of(
       "browser.click", "browser.hover", "browser.setText", "browser.getText",
       "browser.setCheckbox", "browser.getCheckbox", "browser.ensureState", "browser.setNumber", "browser.selectItem",
@@ -244,6 +247,17 @@ public class WorkflowValidator {
       if (CHECKS_WITH_TEXT.contains(check) && !hasInput(inputs, "text")) {
         throw new ValidationException("Check step '" + node.id()
             + "' needs the text it expects the page to show");
+      }
+      if ("number".equals(check)) {
+        if (!NUMBER_COMPARES.contains(inputs.path("compare").asText(""))) {
+          throw new ValidationException("Check step '" + node.id()
+              + "' needs how to compare the number: less than, at most, equal to, at least or more than");
+        }
+        var number = inputs.get("number");
+        if (number == null || !(number.isNumber() || number.isTextual() && !number.asText().isBlank())) {
+          throw new ValidationException("Check step '" + node.id()
+              + "' needs the number to compare with");
+        }
       }
       if (PAGE_CHECKS.contains(check)) return;
       needsElement = true;

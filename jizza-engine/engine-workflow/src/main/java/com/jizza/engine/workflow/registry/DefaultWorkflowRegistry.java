@@ -141,6 +141,17 @@ public class DefaultWorkflowRegistry implements WorkflowRegistry {
   @Transactional
   public void delete(UUID workflowId) {
     WorkflowEntity w = require(workflowId);
+    softDelete(w);
+    // The steps a recording repeats for each item are part of it, and go with it.
+    for (UUID child : com.jizza.engine.api.workflow.graph.RecordedLoops.children(w.getGraph())) {
+      workflows.findById(child)
+          .filter(c -> c.getUserId().equals(w.getUserId()) && c.getDeletedAt() == null
+              && com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(c.getGraph()))
+          .ifPresent(this::softDelete);
+    }
+  }
+
+  private void softDelete(WorkflowEntity w) {
     w.setDisabled(true);
     w.setTriggersOnFingerprint(null);
     w.setFormId(null);

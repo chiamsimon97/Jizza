@@ -53,8 +53,33 @@ export interface RecordedStepData {
     readAs?: ReadAsRule
     poll?: PollRule
     /** The pop-up a "browser.handleDialog" step answers, as the page showed it while recording. */
-    dialog?: { type?: 'alert' | 'confirm' | 'prompt'; message?: string } }
+    dialog?: { type?: 'alert' | 'confirm' | 'prompt'; message?: string }
+    /** A "Read text" step's name for what it reads, so later steps can use it ("fare"). */
+    variable?: string
+    /** Why the step is there, in the person's words (up to 500 characters). */
+    note?: string
+    /** Too large to send while recording: kept turned off with no inputs, to record again. */
+    tooLarge?: boolean
+    /** Edit recording: the saved workflow a loop's steps were read from. */
+    childId?: string }
 }
+
+/** What a condition on the page checks, as "Check the page shows" takes it. */
+export interface ConditionCheck {
+  check: 'shown' | 'gone' | 'text' | 'value' | 'checked' | 'unchecked' | 'url' | 'title' | 'number'
+  element?: Record<string, unknown>
+  text?: string
+  match?: 'contains' | 'equals' | 'matches'
+  ignoreCase?: boolean
+  compare?: NumberCompare
+  number?: number | string
+}
+
+/** How a number check compares: less than, at most, equal to, at least, more than. */
+export type NumberCompare = 'lt' | 'lte' | 'eq' | 'gte' | 'gt'
+
+/** A field that takes a value read earlier in the recording, by the name its read step gave it. */
+export interface ValueFrom { variable: string; key: 'text' | 'value' }
 
 export interface ReadAsRule { as: 'text' | 'number' | 'money' | 'date' | 'pattern'; pattern?: string; format?: string }
 
@@ -143,17 +168,22 @@ export interface SaveRecordingResult {
 export interface RecordingEvent { recordingId: string; status: string; stepCount: number; lastStep?: RecordedStep }
 
 export interface EditOp {
-  op: 'delete' | 'restore' | 'move' | 'relabel' | 'map' | 'secret' | 'insertCheck' | 'update' | 'removeField'
+  op: 'delete' | 'restore' | 'move' | 'relabel' | 'map' | 'secret' | 'insertCheck' | 'update' | 'removeField' | 'note'
   seq: number
   toIndex?: number
   label?: string
   field?: string
-  /** A date input keeps the site's format (DD/MM/YYYY), so any date given is written that way. */
-  input?: RecordingInput | null
+  /** A date input keeps the site's format (DD/MM/YYYY), so any date given is written that way.
+   *  `{ from }` takes the value from one read earlier instead: no input is made. */
+  input?: RecordingInput | { from: ValueFrom } | null
   secretRef?: string | null
   check?: { action: string; afterSeq: number }
-  /** op update: step settings to change. */
-  patch?: { disabled?: boolean; optional?: boolean; timeoutMs?: number; when?: 'shown' | 'missing'; irreversible?: boolean; outcomes?: WaitOutcome[]; readAs?: ReadAsRule | null; transform?: PictureFit | null; poll?: PollRule | null; tapPicture?: true }
+  /** op note: why the step is there; empty takes it away. */
+  note?: string
+  /** op update: step settings to change. `variable` names what a Read text step reads ("" takes
+   *  the name away); `check` is what a condition on the page checks; `max` the most items a loop
+   *  goes through. */
+  patch?: { disabled?: boolean; optional?: boolean; timeoutMs?: number; when?: 'shown' | 'missing' | 'check'; irreversible?: boolean; outcomes?: WaitOutcome[]; readAs?: ReadAsRule | null; transform?: PictureFit | null; poll?: PollRule | null; tapPicture?: true; check?: ConditionCheck; variable?: string; max?: number; element?: Record<string, unknown> }
 }
 
 export interface FixCandidate {
@@ -220,6 +250,8 @@ export const webApi = {
 export interface RecordingInput {
   name: string
   type: string
+  /** Not an input: the value is one read earlier in the recording (name and type are then absent). */
+  from?: ValueFrom
   default?: unknown
   format?: string
   required?: boolean

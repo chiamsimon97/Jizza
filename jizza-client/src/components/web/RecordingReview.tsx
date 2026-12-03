@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, CircleOff, CircleSlash, KeyRound, ShieldAlert, ListChecks, Pencil, SlidersHorizontal, Trash2, Undo2, Wand2, X } from 'lucide-react'
-import type { EditOp, RecordedStep, Recording, PictureFit, PollRule, WaitOutcome } from '@/api/web'
+import { ArrowDown, ArrowUp, CircleOff, CircleSlash, KeyRound, ShieldAlert, ListChecks, Pencil, SlidersHorizontal, StickyNote, Tag, Trash2, Undo2, Wand2, X } from 'lucide-react'
+import type { ConditionCheck, EditOp, NumberCompare, RecordedStep, Recording, PictureFit, PollRule, WaitOutcome } from '@/api/web'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Badge } from '@/components/ui/Badge'
@@ -9,7 +9,7 @@ import { WaitOutcomes } from './WaitOutcomes'
 import { ReadAsField } from './ReadAsField'
 import { FitPictureField } from './FitPictureField'
 import { KeepLookingField } from './KeepLookingField'
-import { conditionDepths, detailsInput, detailsOf, detailsProblem, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isPassword, isSecretPrompt, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, stepSummary, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps } from './recordingModel'
+import { choosesEachItem, conditionDepths, detailsInput, detailsOf, detailsProblem, type EarlierValue, earlierValues, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isLoop, isPassword, isSecretPrompt, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, stepSummary, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps, validValueName, valueNameTaken } from './recordingModel'
 
 /** A login saved in the browser extension, as its device lists it. */
 export interface SavedLogin { id: string; name: string; description?: string | null }
@@ -37,6 +37,9 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
   const [confirming, setConfirming] = useState<{ title: string; body: string; ops: EditOp[]; undoable?: EditOp[] } | null>(null)
   const [tidy, setTidy] = useState<{ order: number[]; moved: Set<number> } | null>(null)
   const [tidyNote, setTidyNote] = useState<string | null>(null)
+  const [noting, setNoting] = useState<RecordedStep | null>(null)
+  const [naming, setNaming] = useState<RecordedStep | null>(null)
+  const [conditioning, setConditioning] = useState<RecordedStep | null>(null)
 
   const edit = (ops: EditOp[], inverse?: EditOp[]) => {
     // An edit with no way back (removing a field) also clears the trail: undo must stay honest.
@@ -94,7 +97,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
       )}
       {empty.size > 0 && (
         <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-          {empty.size === 1 ? 'A condition has' : `${empty.size} conditions have`} no steps inside, so saving leaves {empty.size === 1 ? 'it' : 'them'} out.
+          {empty.size === 1 ? 'A condition or loop has' : `${empty.size} conditions or loops have`} no steps inside, so saving leaves {empty.size === 1 ? 'it' : 'them'} out.
           Drag the step it is for (for example the pop-up's choice) between the condition and its end, or in the browser's side panel use the condition's Take in next step.
         </p>
       )}
@@ -113,7 +116,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
           <li key={s.seq} draggable onDragStart={() => setDragging(i)} onDragOver={e => e.preventDefault()}
             onDrop={() => { if (dragging !== null && dragging !== i) edit([moveOp(steps[dragging], i)], [moveOp(steps[dragging], dragging)]); setDragging(null) }}
             style={depth[i] ? { marginLeft: `${depth[i] * 1.25}rem` } : undefined}
-            className={`flex items-start gap-3 rounded-xl border p-2.5 ${isCondition(s) ? 'border-dashed border-brand-300 bg-brand-50/40 dark:border-brand-700 dark:bg-brand-950/20' : 'border-gray-200 dark:border-gray-700'} ${s.step.disabled ? 'opacity-60' : ''}`}>
+            className={`flex items-start gap-3 rounded-xl border p-2.5 ${isCondition(s) || isLoop(s) ? 'border-dashed border-brand-300 bg-brand-50/40 dark:border-brand-700 dark:bg-brand-950/20' : 'border-gray-200 dark:border-gray-700'} ${s.step.disabled ? 'opacity-60' : ''}`}>
             {s.step.meta?.preview || s.step.meta?.pagePreview
               ? <ElementPreview deviceId={recording.deviceId} preview={s.step.meta.preview} pagePreview={s.step.meta.pagePreview} label=""
                   className="h-12 w-16 shrink-0 rounded-md border border-gray-200 object-cover dark:border-gray-700" />
@@ -122,6 +125,34 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
               <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100" title={s.step.label ?? s.step.action}>{i + 1}. {s.step.label ?? s.step.action}</p>
               {stepSummary(s) && <p className="text-xs text-gray-600 dark:text-gray-300" data-testid="step-summary">{stepSummary(s)}</p>}
               {empty.has(s.seq) && <p className="text-xs text-amber-700 dark:text-amber-300">Nothing inside: left out when saved</p>}
+              {s.step.meta?.tooLarge && (
+                <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+                  Too large to keep: record it again. It stays turned off until you delete it.
+                </p>
+              )}
+              {s.step.meta?.note && (
+                <p className="mt-0.5 text-xs italic text-gray-600 dark:text-gray-300" data-testid="step-note">Note: {s.step.meta.note}</p>
+              )}
+              {s.step.action === 'flow.each' && (
+                <label className="mt-1 flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+                  At most
+                  <input type="number" aria-label="Most items" min={1} max={200} disabled={busy}
+                    defaultValue={Number(s.step.input?.max ?? 50)} key={`max-${s.seq}-${String(s.step.input?.max ?? 50)}`}
+                    onBlur={e => {
+                      const n = Math.round(Number(e.target.value))
+                      const was = Number(s.step.input?.max ?? 50)
+                      if (Number.isFinite(n) && n >= 1 && n <= 200 && n !== was) {
+                        edit([{ op: 'update', seq: s.seq, patch: { max: n } }], [{ op: 'update', seq: s.seq, patch: { max: was } }])
+                      }
+                    }}
+                    className="w-16 rounded-md border border-gray-300 bg-transparent px-1.5 py-0.5 text-xs dark:border-gray-600" />
+                  items
+                </label>
+              )}
+              {s.step.action === 'flow.if' && s.step.input?.when === 'check' && (
+                <button type="button" disabled={busy} className="mt-1 text-xs text-brand-700 hover:underline disabled:opacity-60 dark:text-brand-300"
+                  onClick={() => setConditioning(s)}>Change what it checks</button>
+              )}
               <p className="truncate text-[11px] text-gray-500">{s.step.meta?.url ?? s.step.meta?.window}</p>
               {s.step.action === 'browser.fillForm' && Array.isArray(s.step.input?.fields) && (
                 <ul className="mt-1 space-y-0.5 text-xs text-gray-600 dark:text-gray-300" aria-label="Form fields">
@@ -152,11 +183,15 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                       [{ op: 'update', seq: s.seq, patch: { poll: (s.step.meta?.poll as PollRule | undefined) ?? null } }])} />
                 </div>
               )}
-              {s.step.action === 'browser.getText' && (
-                <div className="mt-1">
+              {s.step.action === 'browser.getText' && !s.step.meta?.tooLarge && (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                   <ReadAsField rule={s.step.meta?.readAs} busy={busy}
                     onChange={next => edit([{ op: 'update', seq: s.seq, patch: { readAs: next } }],
                       [{ op: 'update', seq: s.seq, patch: { readAs: s.step.meta?.readAs ?? null } }])} />
+                  <button type="button" disabled={busy} className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline disabled:opacity-60 dark:text-brand-300"
+                    title="Give what this step reads a name, so later steps can use it" onClick={() => setNaming(s)}>
+                    <Tag className="h-3.5 w-3.5" />{s.step.meta?.variable ? `Named "${s.step.meta.variable}"` : 'Name this value'}
+                  </button>
                 </div>
               )}
               {s.step.action === 'browser.click' && (
@@ -197,6 +232,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                 {s.step.optional && <Badge>Optional</Badge>}
                 {s.step.meta?.irreversible && <Badge>Can't be undone</Badge>}
                 {s.step.action === 'flow.keep' && <Badge>Jizza step</Badge>}
+                {choosesEachItem(steps, s) && <Badge>each item in turn</Badge>}
                 {s.step.action === 'browser.clickOneOf' && <Badge>one of {s.step.meta?.list?.count ?? 'several'} buttons{s.step.meta?.list?.title ? `: ${s.step.meta.list.title}` : ''}</Badge>}
                 {s.step.action === 'browser.selectOption' && (
                   <Badge>dropdown, {s.step.input?.mode === 'dynamic'
@@ -211,7 +247,13 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                 {isListChoice(s) && s.step.meta?.list?.dependsOn?.relation === 'after' && (
                   <Badge>after {s.step.meta.list.dependsOn.title}</Badge>
                 )}
-                {Object.entries(s.step.mappings ?? {}).map(([field, m]) => (
+                {Object.entries(s.step.mappings ?? {}).map(([field, m]) => m.from ? (
+                  <Badge key={field}>{fieldName(s, field)} from: {m.from.variable}{m.from.key === 'value' ? ' (its value)' : ''}
+                    <button aria-label={`Stop using "${m.from.variable}"`} disabled={busy}
+                      title="Use the recorded value instead" className="ml-1 inline-flex align-middle opacity-60 hover:opacity-100"
+                      onClick={() => edit(unmapOps([{ step: s, field }]), [{ op: 'map', seq: s.seq, field, input: { from: m.from! } }])}><X className="h-3 w-3" /></button>
+                  </Badge>
+                ) : (
                   <Badge key={field}>input: {m.name}
                     {!(isSecretPrompt(s) && field === 'promptText') && <button aria-label={`Stop "${m.name}" being an input`} disabled={busy}
                       title="Stop being an input: the recorded value is used as is"
@@ -263,7 +305,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
             <div className="flex shrink-0 items-center gap-0.5">
               <Button size="sm" variant="ghost" aria-label="Move up" disabled={busy || i === 0} onClick={() => edit([moveOp(s, i - 1)], [moveOp(s, i)])}><ArrowUp className="h-4 w-4" /></Button>
               <Button size="sm" variant="ghost" aria-label="Move down" disabled={busy || i === steps.length - 1} onClick={() => edit([moveOp(s, i + 1)], [moveOp(s, i)])}><ArrowDown className="h-4 w-4" /></Button>
-              {editing && !isCondition(s) && (
+              {editing && !isCondition(s) && !isLoop(s) && !s.step.meta?.tooLarge && (
                 <>
                   <Button size="sm" variant="ghost" aria-label={s.step.disabled ? 'Turn step on' : 'Turn step off'} title={s.step.disabled ? 'Turn on' : 'Turn off: kept, but not run'}
                     disabled={busy} onClick={() => onEdit([{ op: 'update', seq: s.seq, patch: { disabled: !s.step.disabled } }])}><CircleOff className="h-4 w-4" /></Button>
@@ -271,7 +313,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                     disabled={busy} onClick={() => onEdit([{ op: 'update', seq: s.seq, patch: { optional: !s.step.optional } }])}><CircleSlash className="h-4 w-4" /></Button>
                 </>
               )}
-              {!isCondition(s) && s.step.action !== 'flow.keep' && (
+              {!isCondition(s) && !isLoop(s) && !s.step.meta?.tooLarge && s.step.action !== 'flow.keep' && (
                 <Button size="sm" variant="ghost" aria-label={s.step.meta?.irreversible ? "Mark as one that can be redone" : "Mark as can't be undone"}
                   title={s.step.meta?.irreversible ? "Can't be undone (pay, order, book): never sent twice. Click to unmark" : "Can't be undone (pay, order, book): a run never sends it twice, and asks you to check before trying again"}
                   disabled={busy} onClick={() => edit([{ op: 'update', seq: s.seq, patch: { irreversible: !s.step.meta?.irreversible } }],
@@ -280,7 +322,11 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                 </Button>
               )}
               <Button size="sm" variant="ghost" aria-label="Rename step" onClick={() => setRenaming(s)}><Pencil className="h-4 w-4" /></Button>
-              {mappableFields(s).length > 0 && <Button size="sm" variant="ghost" aria-label="Make this an input" onClick={() => setMapping(s)}><SlidersHorizontal className="h-4 w-4" /></Button>}
+              {s.step.action !== 'flow.else' && s.step.action !== 'flow.endIf' && s.step.action !== 'flow.endEach' && (
+                <Button size="sm" variant="ghost" aria-label={s.step.meta?.note ? 'Edit note' : 'Add a note'} title="Why this step is there"
+                  disabled={busy} onClick={() => setNoting(s)}><StickyNote className="h-4 w-4" /></Button>
+              )}
+              {mappableFields(s).length > 0 && !s.step.meta?.tooLarge && !choosesEachItem(steps, s) && <Button size="sm" variant="ghost" aria-label="Make this an input" onClick={() => setMapping(s)}><SlidersHorizontal className="h-4 w-4" /></Button>}
               <Button size="sm" variant="ghost" aria-label="Delete step" disabled={busy} onClick={() => askDelete(s)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </li>
@@ -292,7 +338,25 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
             renaming.step.label ? [{ op: 'relabel', seq: renaming.seq, label: renaming.step.label }] : undefined)
           setRenaming(null)
         }} />}
-      {mapping && <InputDialog step={mapping} onClose={() => setMapping(null)}
+      {noting && <NoteDialog step={noting} onClose={() => setNoting(null)}
+        onSave={note => {
+          edit([{ op: 'note', seq: noting.seq, note }], [{ op: 'note', seq: noting.seq, note: noting.step.meta?.note ?? '' }])
+          setNoting(null)
+        }} />}
+      {naming && <NameValueDialog step={naming} steps={recording.steps ?? []} onClose={() => setNaming(null)}
+        onSave={variable => {
+          edit([{ op: 'update', seq: naming.seq, patch: { variable } }],
+            [{ op: 'update', seq: naming.seq, patch: { variable: naming.step.meta?.variable ?? '' } }])
+          setNaming(null)
+        }} />}
+      {conditioning && <ConditionDialog step={conditioning} onClose={() => setConditioning(null)}
+        onSave={check => {
+          const was = conditioning.step.input?.check as ConditionCheck | undefined
+          edit([{ op: 'update', seq: conditioning.seq, patch: { check } }],
+            was ? [{ op: 'update', seq: conditioning.seq, patch: { check: was } }] : undefined)
+          setConditioning(null)
+        }} />}
+      {mapping && <InputDialog step={mapping} earlier={earlierValues(recording.steps ?? [], mapping)} onClose={() => setMapping(null)}
         onSave={op => {
           const before = op.field ? mapping.step.mappings?.[op.field] : undefined
           edit([op], op.field ? [{ op: 'map', seq: mapping.seq, field: op.field,
@@ -378,12 +442,18 @@ function RenameDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: 
   )
 }
 
-/** Turns one typed value of a step into a named input of the saved module, keeping the value as its default. */
-function InputDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: () => void; onSave: (op: EditOp) => void }) {
+/** Turns one typed value of a step into a named input of the saved module, keeping the value as
+ *  its default; or has it take a value an earlier step read ("A value read earlier"). */
+function InputDialog({ step, earlier, onClose, onSave }: { step: RecordedStep; earlier: EarlierValue[]; onClose: () => void; onSave: (op: EditOp) => void }) {
   const fields = mappableFields(step)
   const [field, setField] = useState(fields[0].field)
   const current = fields.find(f => f.field === field)!
-  const existing = step.step.mappings?.[field]
+  const mapped = step.step.mappings?.[field]
+  const existing = mapped?.from ? undefined : mapped
+  const [source, setSource] = useState<'input' | 'earlier'>(mapped?.from && earlier.length > 0 ? 'earlier' : 'input')
+  const [variable, setVariable] = useState(mapped?.from?.variable ?? earlier[0]?.variable ?? '')
+  const [key, setKey] = useState<'text' | 'value'>(mapped?.from?.key ?? 'text')
+  const chosen = earlier.find(e => e.variable === variable)
   const [name, setName] = useState(existing?.name ?? suggestInputName(step, field))
   // A date the site writes its own way keeps that format with the input.
   const format = typeof step.step.input?.format === 'string' && step.step.input.format ? step.step.input.format : undefined
@@ -409,6 +479,34 @@ function InputDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: (
             </select>
           </label>
         )}
+        {earlier.length > 0 && (
+          <label className="block">Where the value comes from
+            <select aria-label="Where the value comes from" value={source} onChange={e => setSource(e.target.value as 'input' | 'earlier')}
+              className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600">
+              <option value="input">An input given to each run</option>
+              <option value="earlier">A value read earlier</option>
+            </select>
+          </label>
+        )}
+        {source === 'earlier' && <>
+          <label className="block">Value read earlier
+            <select aria-label="Value read earlier" value={variable} onChange={e => { setVariable(e.target.value); setKey('text') }}
+              className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600">
+              {earlier.map(e => <option key={e.variable} value={e.variable}>{e.variable} ({e.label})</option>)}
+            </select>
+          </label>
+          {chosen?.asValue && (
+            <label className="block">Use
+              <select aria-label="Use" value={key} onChange={e => setKey(e.target.value as 'text' | 'value')}
+                className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600">
+                <option value="text">The text it read</option>
+                <option value="value">The value it read it as</option>
+              </select>
+            </label>
+          )}
+          <p className="text-xs text-gray-500">Each run uses what that step read on the page then. No input is asked for.</p>
+        </>}
+        {source === 'input' && <>
         <label className="block">Input name
           <input aria-label="Input name" value={name} onChange={e => setName(e.target.value)} className={box} />
         </label>
@@ -473,15 +571,132 @@ function InputDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: (
             {problem && <p className="text-xs text-red-500">{problem}</p>}
           </div>
         )}
+        </>}
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" disabled={!valid || problem !== null} onClick={() => onSave({ op: 'map', seq: step.seq, field, input: {
+        {source === 'earlier' ? (
+          <Button size="sm" disabled={!chosen} onClick={() => onSave({ op: 'map', seq: step.seq, field,
+            input: { from: { variable, key: chosen?.asValue ? key : 'text' } } })}>Use this value</Button>
+        ) : <Button size="sm" disabled={!valid || problem !== null} onClick={() => onSave({ op: 'map', seq: step.seq, field, input: {
           ...(existing?.required ? { required: true } : {}),
           name, type, default: current.value,
           ...(format && (type === 'date' || type === 'datetime') ? { format } : {}),
           ...detailsInput(details, type),
-        } })}>{existing ? 'Save input' : 'Make input'}</Button>
+        } })}>{existing ? 'Save input' : 'Make input'}</Button>}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Why a step is there, in the person's own words; empty takes the note away. */
+function NoteDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: () => void; onSave: (note: string) => void }) {
+  const [note, setNote] = useState(step.step.meta?.note ?? '')
+  return (
+    <Dialog open title={step.step.meta?.note ? 'Edit note' : 'Add a note'} description="Why this step is there. It does not change what the step does." onClose={onClose}>
+      <textarea aria-label="Note" autoFocus rows={3} maxLength={500} value={note} onChange={e => setNote(e.target.value)}
+        className="w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm dark:border-gray-600" />
+      <p className="mt-1 text-right text-[11px] text-gray-500">{note.length}/500</p>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" onClick={() => onSave(note.trim())}>{note.trim() ? 'Save note' : 'Remove note'}</Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** A name for what a "Read text" step reads, so later steps can use it; empty takes it away. */
+function NameValueDialog({ step, steps, onClose, onSave }: { step: RecordedStep; steps: RecordedStep[]; onClose: () => void; onSave: (name: string) => void }) {
+  const [name, setName] = useState(step.step.meta?.variable ?? suggestInputName(step, 'text'))
+  const trimmed = name.trim()
+  const problem = trimmed === '' ? null
+    : !validValueName(trimmed) ? 'Use letters, numbers and underscores, starting with a letter'
+    : valueNameTaken(steps, trimmed, step.seq) ? 'Another step already reads a value with this name'
+    : null
+  return (
+    <Dialog open title="Name this value" description="Later steps can then use what this step reads, instead of an input." onClose={onClose}>
+      <input aria-label="Value name" autoFocus value={name} onChange={e => setName(e.target.value)}
+        className="w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm dark:border-gray-600" />
+      {problem && <p className="mt-1 text-xs text-red-500">{problem}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" disabled={problem !== null || (trimmed === '' && !step.step.meta?.variable)} onClick={() => onSave(trimmed)}>
+          {trimmed ? 'Save name' : 'Remove name'}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+const CONDITION_KINDS: { value: ConditionCheck['check']; label: string; element: boolean }[] = [
+  { value: 'text', label: 'Its text', element: true },
+  { value: 'value', label: "A field's value", element: true },
+  { value: 'number', label: 'A number it shows', element: true },
+  { value: 'url', label: 'The page address', element: false },
+  { value: 'title', label: 'The page title', element: false },
+]
+
+const COMPARE_CHOICES: { value: NumberCompare; label: string }[] = [
+  { value: 'lt', label: 'less than' }, { value: 'lte', label: 'at most' }, { value: 'eq', label: 'equal to' },
+  { value: 'gte', label: 'at least' }, { value: 'gt', label: 'more than' },
+]
+
+/** What a condition on the page checks: expected text, or how a number it shows compares. */
+function ConditionDialog({ step, onClose, onSave }: { step: RecordedStep; onClose: () => void; onSave: (check: ConditionCheck) => void }) {
+  const was = (step.step.input?.check ?? {}) as Partial<ConditionCheck>
+  const element = was.element
+  const kinds = CONDITION_KINDS.filter(k => !k.element || element)
+  const [kind, setKind] = useState<ConditionCheck['check']>(kinds.some(k => k.value === was.check) ? was.check! : kinds[0].value)
+  const [text, setText] = useState(typeof was.text === 'string' ? was.text : '')
+  const [match, setMatch] = useState<'contains' | 'equals'>(was.match === 'equals' ? 'equals' : 'contains')
+  const [compare, setCompare] = useState<NumberCompare>(was.compare ?? 'lte')
+  const [number, setNumber] = useState(was.number !== undefined ? String(was.number) : '')
+  const numeric = number.trim() !== '' && Number.isFinite(Number(number))
+  const ready = kind === 'number' ? numeric : text.trim() !== ''
+  const box = 'mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600'
+  const save = () => {
+    const withElement = kinds.find(k => k.value === kind)?.element && element ? { element } : {}
+    onSave(kind === 'number'
+      ? { check: 'number', ...withElement, compare, number: Number(number) }
+      : { check: kind, ...withElement, text: text.trim(), match })
+  }
+  return (
+    <Dialog open title="Change what it checks" description="The steps inside run only when the page shows this." onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <label className="block">Check
+          <select aria-label="What it checks" value={kind} onChange={e => setKind(e.target.value as ConditionCheck['check'])} className={box}>
+            {kinds.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}
+          </select>
+        </label>
+        {kind === 'number' ? (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">Is
+              <select aria-label="Compare" value={compare} onChange={e => setCompare(e.target.value as NumberCompare)} className={box}>
+                {COMPARE_CHOICES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </label>
+            <label className="block">Number
+              <input aria-label="Number" inputMode="decimal" value={number} onChange={e => setNumber(e.target.value)} className={box} />
+            </label>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">Match
+              <select aria-label="Match" value={match} onChange={e => setMatch(e.target.value as 'contains' | 'equals')} className={box}>
+                <option value="contains">Contains</option>
+                <option value="equals">Is exactly</option>
+              </select>
+            </label>
+            <label className="block">Expected text
+              <input aria-label="Expected text" value={text} onChange={e => setText(e.target.value)} className={box} />
+            </label>
+          </div>
+        )}
+        {kind === 'number' && <p className="text-xs text-gray-500">The first number the element shows is used; currency signs and thousands separators are ignored.</p>}
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" disabled={!ready} onClick={save}>Save</Button>
       </div>
     </Dialog>
   )

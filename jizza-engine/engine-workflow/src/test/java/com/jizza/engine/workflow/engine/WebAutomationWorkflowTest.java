@@ -463,6 +463,158 @@ class WebAutomationWorkflowTest {
         .isEqualTo("total ok: false");
   }
 
+  // ---- Recorder Phase 2: loops and value conditions -------------------------------------------
+
+  private static final String LIST_ELEMENT =
+      "{\"strategies\":[{\"by\":\"css\",\"value\":\"li.inv:nth-child(1)\"}]}";
+
+  /** The steps a recorded loop repeats, as the recorder compiles them: no browser of their own. */
+  private static WorkflowGraph repeatedSteps() {
+    return new WorkflowGraph(List.of(
+        node("start", NodeType.TRIGGER, "{\"recordedEach\":true,\"inputs\":["
+            + "{\"name\":\"invoice\",\"type\":\"text\",\"required\":true},"
+            + "{\"name\":\"index\",\"type\":\"number\",\"required\":false,\"default\":0},"
+            + "{\"name\":\"customer\",\"type\":\"text\",\"required\":false}]}"),
+        node("pick", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.clickItem\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"inputs\":{\"element\":" + LIST_ELEMENT
+            + ",\"itemCss\":\"li.inv\",\"item\":\"{{ input.invoice }}\",\"by\":\"text\"}}"),
+        node("note", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.setText\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"inputs\":{\"element\":" + LIST_ELEMENT
+            + ",\"text\":\"{{ input.customer }} #{{ input.index }}\"}}"),
+        node("end", NodeType.END, null)),
+        List.of(edge("start", "pick"), edge("pick", "note"), edge("note", "end")));
+  }
+
+  /** A recording that repeats {@code child} for each invoice listed, pinned to its fingerprint. */
+  private static WorkflowGraph recordedLoop(UUID child, String fingerprint) {
+    return line(
+        node("open", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.open\","
+            + "\"version\":2,\"target\":\"sameBrowser\",\"inputs\":{\"url\":\"https://example.test\"}}"),
+        node("list", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.listItems\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"eachList\":true,\"inputs\":{\"element\":"
+            + LIST_ELEMENT + ",\"itemCss\":\"li.inv\",\"max\":10}}"),
+        node("each", NodeType.FOR_EACH, "{\"workflowId\":\"" + child + "\",\"items\":\"nodes.list.items\","
+            + "\"inputExpr\":\"{'invoice': item.label, 'index': index, 'customer': input.customer}\","
+            + "\"concurrency\":1,\"maxItems\":10,\"continueOnError\":false,\"recordedEach\":true,"
+            + "\"inputName\":\"invoice\",\"childFingerprint\":\"" + fingerprint + "\"}"));
+  }
+
+  private static com.fasterxml.jackson.databind.JsonNode listed(String... labels) {
+    var out = Json.obj();
+    var items = out.putArray("items");
+    for (int i = 0; i < labels.length; i++) {
+      items.addObject().put("index", i).put("label", labels[i]).put("text", labels[i] + " text");
+    }
+    return out.put("count", labels.length).put("sessionId", "s_parent");
+  }
+
+  @Test
+  void aRecordedLoopRunsItsStepsOncePerListedItemInTheSameBrowser() {
+    EngineHarness harness = new EngineHarness(line());
+    var child = harness.addWorkflow("Invoices - for each Invoice", repeatedSteps());
+    child.setStatus(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);
+    harness.workflow.setGraph(recordedLoop(child.getId(), child.getGraphFingerprint()).toJson());
+    harness.deviceOutputs.put("browser.open", Json.obj().put("sessionId", "s_parent"));
+    harness.deviceOutputs.put("browser.listItems", listed("INV-1", "INV-2", "INV-3"));
+
+    var run = harness.engine.start(harness.workflow.getId(), 1,
+        Json.obj().put("customer", "Acme"), "manual");
+
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+    var picks = harness.deviceRequests.stream().filter(r -> "browser.clickItem".equals(r.action())).toList();
+    assertThat(picks).extracting(r -> r.input().path("item").asText())
+        .containsExactly("INV-1", "INV-2", "INV-3");
+    assertThat(picks).allSatisfy(r -> assertThat(r.input().path("session").asText()).isEqualTo("s_parent"));
+    assertThat(harness.deviceRequests.stream().filter(r -> "browser.setText".equals(r.action()))
+        .map(r -> r.input().path("text").asText()).toList())
+        .containsExactly("Acme #0", "Acme #1", "Acme #2");
+    // One browser for all of it: the children open none.
+    assertThat(harness.deviceRequests.stream().filter(r -> "browser.open".equals(r.action()))).hasSize(1);
+    assertThat(harness.step(run.id(), "each").orElseThrow().getOutput().path("count").asInt()).isEqualTo(3);
+  }
+
+  @Test
+  void aRecordedLoopsStepsRunUnattendedOnlyAsTheyWereSaved() {
+    EngineHarness harness = new EngineHarness(line());
+    var child = harness.addWorkflow("Invoices - for each Invoice", repeatedSteps());
+    child.setStatus(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);
+    harness.workflow.setGraph(recordedLoop(child.getId(), child.getGraphFingerprint()).toJson());
+    harness.deviceOutputs.put("browser.listItems", listed("INV-1"));
+
+    // The recording is approved; its repeated steps, a draft, run as part of it.
+    var run = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "schedule");
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+
+    // Changed on their own since, they are not covered by the recording's approval.
+    harness.workflow.setGraph(recordedLoop(child.getId(), "another-fingerprint").toJson());
+    int picked = (int) harness.deviceRequests.stream()
+        .filter(r -> "browser.clickItem".equals(r.action())).count();
+    var refused = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "schedule");
+    assertThat(refused.status()).isNotEqualTo(RunStatus.DONE);
+    assertThat(harness.step(refused.id(), "each").orElseThrow().getError()).contains("not approved");
+    assertThat(harness.deviceRequests.stream().filter(r -> "browser.clickItem".equals(r.action())))
+        .hasSize(picked);
+  }
+
+  @Test
+  void aValueConditionTakesItsPathFromTheSoftChecksPassed() {
+    for (boolean passed : List.of(true, false)) {
+      WorkflowNode check = once("check", """
+          {"preset":"web","action":"browser.assert","version":1,"target":"sameBrowser","ifCheck":true,
+           "inputs":{"check":"number","compare":"lte","number":3000,"soft":true,"timeoutMs":3000,
+                     "element":{"strategies":[{"by":"text","value":"Fare"}]}}}""");
+      WorkflowNode branch = node("when", NodeType.BRANCH,
+          "{\"condition\":\"nodes.check.passed == true\",\"recordedIf\":true,\"when\":\"check\"}");
+      WorkflowNode book = node("book", NodeType.DEVICE_ACTION, """
+          {"preset":"web","action":"browser.click","version":2,"target":"sameBrowser",
+           "inputs":{"element":{"strategies":[{"by":"text","value":"Book"}]}}}""");
+      WorkflowNode done = node("done", NodeType.DEVICE_ACTION, """
+          {"preset":"web","action":"browser.click","version":2,"target":"sameBrowser",
+           "inputs":{"element":{"strategies":[{"by":"text","value":"Done"}]}}}""");
+      EngineHarness harness = new EngineHarness(new WorkflowGraph(
+          List.of(node("start", NodeType.TRIGGER, null), check, branch, book, done,
+              node("finish", NodeType.END, null)),
+          List.of(edge("start", "check"), edge("check", "when"),
+              new WorkflowEdge("when", "book", "true"), new WorkflowEdge("when", "done", "false"),
+              edge("book", "done"), edge("done", "finish"))));
+      harness.deviceOutputs.put("browser.assert", Json.obj().put("passed", passed)
+          .put("actual", "₹2,345").put("value", 2345).put("waitedMs", 0));
+
+      var run = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "manual");
+
+      assertThat(run.status()).isEqualTo(RunStatus.DONE);
+      var clicked = harness.deviceRequests.stream().filter(r -> "browser.click".equals(r.action()))
+          .map(r -> r.nodeId()).toList();
+      assertThat(clicked).as("passed=" + passed)
+          .isEqualTo(passed ? List.of("book", "done") : List.of("done"));
+    }
+  }
+
+  @Test
+  void aNumberCheckNeedsHowToCompareAndATurnedOffStepIsNotChecked() {
+    WorkflowValidator validator = new EngineHarness(line()).validator;
+    validator.validate(line(node("n", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"number","compare":"gte","number":"{{ nodes.fare.value }}",
+                   "element":{"strategies":[{"by":"text","value":"Fare"}]}}}""")));
+    assertThatThrownBy(() -> validator.validate(line(node("n", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"number","number":5,"element":{"strategies":[{"by":"text","value":"Fare"}]}}}"""))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("how to compare");
+    assertThatThrownBy(() -> validator.validate(line(node("n", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"number","compare":"lt","element":{"strategies":[{"by":"text","value":"Fare"}]}}}"""))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("number to compare");
+    assertThatThrownBy(() -> validator.validate(line(node("n", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"number","compare":"lt","number":5}}"""))))
+        .isInstanceOf(ValidationException.class).hasMessage("Pick the element this step works on.");
+    // Too large to keep while recording: turned off, with no inputs at all.
+    validator.validate(line(node("big", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.click","target":"sameBrowser","disabled":true,
+         "tooLarge":true,"inputs":{}}""")));
+  }
+
   // ---- W5: locator fixes and fast replay ----------------------------------------------------
 
   private static final String OPEN = """

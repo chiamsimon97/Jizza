@@ -88,7 +88,10 @@ public class WorkflowUseCase {
 
   @Transactional(readOnly = true)
   public List<WorkflowDto> list(UUID userId) {
-    return workflows.list(userId);
+    // The steps a recording repeats for each item are shown as part of it, not as a module.
+    return workflows.list(userId).stream()
+        .filter(w -> !com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(w.graph()))
+        .toList();
   }
 
   @Transactional(readOnly = true)

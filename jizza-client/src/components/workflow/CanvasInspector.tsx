@@ -1393,6 +1393,10 @@ function webInputIssues(node: CanvasNode, catalog?: DeviceActionSpec[]): FieldIs
   if (spec.action === 'browser.assert' && ASSERT_TEXT_CHECKS.has(String(inputs.check)) && !present('text')) {
     issues.push({ field: 'inputs.text', message: `"${node.label}" needs the text it expects the page to show.` })
   }
+  if (spec.action === 'browser.assert' && inputs.check === 'number') {
+    if (!present('compare')) issues.push({ field: 'inputs.compare', message: `"${node.label}" needs how to compare the number.` })
+    if (!present('number')) issues.push({ field: 'inputs.number', message: `"${node.label}" needs the number to compare with.` })
+  }
   if (spec.action === 'browser.download' && !present('url') && !present('element')) {
     issues.push({ field: 'inputs.element', message: `"${node.label}" needs the element to click or the file's address.` })
   }
@@ -1658,6 +1662,21 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
       ? <Labelled key={key} group label="Fit a picture to the site's limits">
           <FitPictureField fit={inputs.transform as PictureFit | undefined} onChange={next => setInput('transform', next ?? undefined)} />
         </Labelled>
+      : key === 'untilEnd' && action === 'browser.scroll'
+      ? <div key={key} className="space-y-1">
+          <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+            <input type="checkbox" aria-label="Keep scrolling until nothing more loads" checked={inputs.untilEnd === true}
+              onChange={e => setInputs({ untilEnd: e.target.checked || undefined, ...(e.target.checked ? {} : { pauseMs: undefined }) })} />
+            Keep scrolling until nothing more loads
+          </label>
+          <p className="text-[11px] text-gray-500">For pages that load more as you scroll: scrolls to the bottom and waits, again and again, until the page stops growing (at most the number of scrolls below).</p>
+        </div>
+      : key === 'pauseMs' && action === 'browser.scroll'
+      ? <Labelled key={key} label="Wait after each scroll (milliseconds)" hint="How long to give the page to load more. Empty: 800.">
+          <input type="number" aria-label="Wait after each scroll (milliseconds)" min={0} max={10000} className={fieldClass}
+            value={typeof inputs.pauseMs === 'number' ? inputs.pauseMs : ''}
+            onChange={e => setInputs({ pauseMs: e.target.value === '' ? undefined : Math.max(0, Math.min(10000, Math.round(Number(e.target.value) || 0))) })} />
+        </Labelled>
       : key === 'url' && action === 'browser.download'
       ? <WebSchemaField key={key} name={key} property={property} value={inputs[key]} required={false} label="File address (instead of an element)"
           mapping={mapping} onChange={value => setInput(key, value)} />
@@ -1666,7 +1685,8 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
           hasEarlierOpen mapping={mapping} required={required.has(key)} missing={isMissing(`inputs.${key}`)}
           onChange={value => setInput(key, value)} />
       : <WebSchemaField key={key} name={key} property={property} value={inputs[key]} required={required.has(key)}
-          label={key === 'item' && choosesAtRunTime && listNames.named && listNames.title ? listNames.title : undefined}
+          label={key === 'item' && choosesAtRunTime && listNames.named && listNames.title ? listNames.title
+            : action === 'browser.scroll' && key === 'to' ? 'Scroll to' : undefined}
           mapping={mapping} onChange={value => setInput(key, value)} />
     )}
 
@@ -1742,6 +1762,9 @@ const WAIT_INPUTS: Record<string, string[]> = {
 }
 
 function webInputShown(action: string, key: string, inputs: Record<string, unknown>): boolean {
+  // Scroll: "until nothing more loads" is only for scrolling to the bottom; its pause with it.
+  if (action === 'browser.scroll' && key === 'untilEnd') return inputs.to === 'bottom'
+  if (action === 'browser.scroll' && key === 'pauseMs') return inputs.to === 'bottom' && inputs.untilEnd === true
   if (action !== 'browser.wait' || key === 'for') return true
   const mode = typeof inputs.for === 'string' ? inputs.for : ''
   return (WAIT_INPUTS[mode] ?? []).includes(key)

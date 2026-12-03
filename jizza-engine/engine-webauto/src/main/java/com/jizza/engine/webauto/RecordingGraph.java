@@ -36,6 +36,9 @@ final class RecordingGraph {
       Pattern.compile("\"([^\"]+)\"(?: in \"([^\"]+)\")?\s*$");
   private static final Pattern WHOLE_INPUT =
       Pattern.compile("^\\{\\{\\s*input\\.([A-Za-z][A-Za-z0-9_]{0,63})\\s*}}$");
+  /** A value read earlier by a step named after it: {@code {{ nodes.fare.text }}}. */
+  private static final Pattern WHOLE_VARIABLE =
+      Pattern.compile("^\\{\\{\\s*nodes\\.([A-Za-z][A-Za-z0-9_]{0,63})\\.(text|value)\\s*}}$");
   private static final int MAX_STEPS = 500;
 
   private RecordingGraph() {}
@@ -44,6 +47,14 @@ final class RecordingGraph {
   record Opened(String startUrl, List<ObjectNode> steps, ArrayNode inputs, ArrayNode outputs) {}
 
   static Opened open(JsonNode graph) {
+    return open(graph, null);
+  }
+
+  /**
+   * @param children the graph of a workflow a loop runs (the steps it repeats for each item), by
+   *                 its id; null when there is none to read
+   */
+  static Opened open(JsonNode graph, java.util.function.Function<String, JsonNode> children) {
     Map<String, JsonNode> nodes = new LinkedHashMap<>();
     for (JsonNode node : graph.path("nodes")) nodes.put(node.path("id").asText(), node);
     Map<String, List<JsonNode>> outgoing = new HashMap<>();
@@ -59,6 +70,7 @@ final class RecordingGraph {
     inputs.forEach(f -> defaults.put(f.path("name").asText(), f));
 
     Walk walk = new Walk(nodes, outgoing, defaults);
+    walk.children = children;
     String first = walk.next(start.path("id").asText());
     List<ObjectNode> steps = walk.line(first, null);
     if (steps.stream().noneMatch(s -> s.path("action").asText().startsWith("browser."))) {
@@ -87,6 +99,12 @@ final class RecordingGraph {
     final Map<String, List<JsonNode>> outgoing;
     final Map<String, JsonNode> defaults;
     final Set<String> seen = new HashSet<>();
+    /** The values steps read under a name of their own. */
+    final Set<String> variables = new HashSet<>();
+    /** Inside a loop: the names of each item and its place, given by the loop itself. */
+    Set<String> loopInputs = Set.of();
+    String loopItemCss;
+    java.util.function.Function<String, JsonNode> children;
     int seq;
 
     Walk(Map<String, JsonNode> nodes, Map<String, List<JsonNode>> outgoing,
@@ -94,6 +112,10 @@ final class RecordingGraph {
       this.nodes = nodes;
       this.outgoing = outgoing;
       this.defaults = defaults;
+      for (JsonNode node : nodes.values()) {
+        String variable = node.path("config").path("variable").asText("");
+        if (!variable.isEmpty()) variables.add(variable);
+      }
     }
 
     /** The one node after {@code id}, or null at the end of the line. */
@@ -119,6 +141,18 @@ final class RecordingGraph {
           throw new ValidationException("This recording's steps go round in a loop");
         }
         JsonNode config = node.path("config");
+        if ("DEVICE_ACTION".equals(node.path("type").asText()) && config.path("eachList").asBoolean(false)) {
+          String eachId = next(at);
+          JsonNode each = eachId == null ? null : nodes.get(eachId);
+          if (each == null || !"FOR_EACH".equals(each.path("type").asText())
+              || !each.path("config").path(StepCompiler.RECORDED_EACH).asBoolean(false)) {
+            throw forked(at);
+          }
+          seen.add(eachId);
+          steps.addAll(loop(node, each));
+          at = next(eachId);
+          continue;
+        }
         if ("DEVICE_ACTION".equals(node.path("type").asText()) && config.path("ifCheck").asBoolean(false)) {
           String branchId = next(at);
           JsonNode branch = branchId == null ? null : nodes.get(branchId);
@@ -158,17 +192,96 @@ final class RecordingGraph {
 
     ObjectNode condition(JsonNode check, JsonNode branch) {
       ObjectNode input = Json.obj();
-      JsonNode element = check.path("config").path("inputs").get("element");
-      if (element != null) input.set("element", element.deepCopy());
-      input.put("timeoutMs", check.path("config").path("inputs").path("timeoutMs")
-          .asInt(StepCompiler.DEFAULT_IF_WAIT_MS));
-      input.put("when", "missing".equals(branch.path("config").path("when").asText()) ? "missing" : "shown");
+      JsonNode config = check.path("config");
+      JsonNode inputs = config.path("inputs");
       ObjectNode step = Json.obj().put("seq", seq).put("action", StepCompiler.IF).put("version", 1)
           .put("label", branch.path("label").asText("If the element is shown"))
           .put("nodeId", check.path("id").asText());
+      input.put("timeoutMs", inputs.path("timeoutMs").asInt(StepCompiler.DEFAULT_IF_WAIT_MS));
+      if (StepCompiler.ASSERT.equals(config.path("action").asText())) {
+        // What the page says: the check as browser.assert takes it, without what makes it soft.
+        ObjectNode what = inputs.isObject() ? ((ObjectNode) inputs).deepCopy() : Json.obj();
+        what.remove(List.of("soft", "timeoutMs", "session", "screenshotOnError", "highlight", "message"));
+        input.set("check", what);
+        input.put("when", StepCompiler.WHEN_CHECK);
+        ObjectNode mappings = Json.obj();
+        unmap(input, "", mappings);
+        restoreRecorded(input, mappings, config, "");
+        if (!mappings.isEmpty()) step.set("mappings", mappings);
+      } else {
+        JsonNode element = inputs.get("element");
+        if (element != null) input.set("element", element.deepCopy());
+        input.put("when", "missing".equals(branch.path("config").path("when").asText()) ? "missing" : "shown");
+      }
       step.set("input", input);
-      step.set("meta", Json.obj().put("sensitive", false).put("branchId", branch.path("id").asText()));
+      ObjectNode meta = Json.obj().put("sensitive", false).put("branchId", branch.path("id").asText());
+      if (config.path("note").isTextual()) meta.put("note", config.get("note").asText());
+      step.set("meta", meta);
       return step;
+    }
+
+    /**
+     * A loop: the step that reads the list and the For each step become {@code flow.each}, then
+     * the steps of the workflow it runs, then {@code flow.endEach}.
+     */
+    List<ObjectNode> loop(JsonNode list, JsonNode each) {
+      JsonNode config = each.path("config");
+      String childId = config.path("workflowId").asText("");
+      JsonNode graph = children == null ? null : children.apply(childId);
+      if (graph == null || !graph.isObject()) {
+        throw new ValidationException("The steps '" + each.path("label").asText("this loop")
+            + "' repeats are gone, so this recording can only be changed in the builder");
+      }
+      JsonNode inputs = list.path("config").path("inputs");
+      String inputName = config.path("inputName").asText("item");
+      ObjectNode input = Json.obj();
+      ObjectNode what = input.putObject("list");
+      if (inputs.has("element")) what.set("element", inputs.get("element").deepCopy());
+      for (String key : List.of("itemCss", "titleCss", "within")) {
+        if (inputs.hasNonNull(key)) what.set(key, inputs.get(key).deepCopy());
+      }
+      input.put("max", inputs.path("max").asInt(config.path("maxItems").asInt(StepCompiler.DEFAULT_EACH_MAX)));
+      if (inputs.path("loadMore").isObject()) input.set("loadMore", inputs.get("loadMore").deepCopy());
+      input.put("inputName", inputName);
+      ObjectNode step = Json.obj().put("seq", seq).put("action", StepCompiler.EACH).put("version", 1)
+          .put("label", each.path("label").asText("Repeat for each item"))
+          .put("nodeId", list.path("id").asText());
+      step.set("input", input);
+      ObjectNode meta = Json.obj().put("sensitive", false).put("eachId", each.path("id").asText())
+          .put("childId", childId);
+      if (list.path("config").path("list").isObject()) meta.set("list", list.path("config").get("list").deepCopy());
+      if (config.path("note").isTextual()) meta.put("note", config.get("note").asText());
+      step.set("meta", meta);
+
+      List<ObjectNode> out = new ArrayList<>();
+      out.add(step);
+      Map<String, JsonNode> childNodes = new LinkedHashMap<>();
+      for (JsonNode node : graph.path("nodes")) childNodes.put(node.path("id").asText(), node);
+      Map<String, List<JsonNode>> childOutgoing = new HashMap<>();
+      for (JsonNode edge : graph.path("edges")) {
+        childOutgoing.computeIfAbsent(edge.path("from").asText(), k -> new ArrayList<>()).add(edge);
+      }
+      JsonNode start = childNodes.values().stream()
+          .filter(n -> "TRIGGER".equals(n.path("type").asText())).findFirst()
+          .orElseThrow(() -> new ValidationException("The steps this loop repeats have no Start step"));
+      // The recording's inputs the loop's steps use are the recording's own.
+      Map<String, JsonNode> childDefaults = new HashMap<>();
+      for (JsonNode field : start.path("config").path("inputs")) {
+        childDefaults.put(field.path("name").asText(), field);
+      }
+      childDefaults.putAll(defaults);
+      Walk inner = new Walk(childNodes, childOutgoing, childDefaults);
+      inner.loopInputs = Set.of(inputName, "index");
+      inner.loopItemCss = inputs.path("itemCss").asText(null);
+      inner.seq = seq;
+      out.addAll(inner.line(inner.next(start.path("id").asText()), null));
+      seq = inner.seq;
+      ObjectNode end = Json.obj().put("seq", ++seq).put("action", StepCompiler.END_EACH).put("version", 1)
+          .put("label", "End of loop");
+      end.set("input", Json.obj());
+      end.set("meta", Json.obj().put("sensitive", false));
+      out.add(end);
+      return out;
     }
 
     /** The nearest node the path from {@code b} reaches that the path from {@code a} reaches too. */
@@ -238,6 +351,18 @@ final class RecordingGraph {
       unmap(input, "", mappings);
       if (!mappings.isEmpty()) step.set("mappings", mappings);
       restoreRecorded(input, mappings, config, node.path("label").asText(""));
+      // Inside a loop, choosing from the loop's list chose the run's item: back to the one recorded.
+      String loopItem = loopInputs.isEmpty() ? null : loopInputs.stream()
+          .filter(n -> !"index".equals(n)).findFirst().orElse(null);
+      if (loopItem != null && "browser.clickItem".equals(action) && loopItemCss != null
+          && loopItemCss.equals(input.path("itemCss").asText(null))
+          && ("{{ input." + loopItem + " }}").equals(input.path("item").asText())) {
+        JsonNode kept = config.path("recorded").get("item");
+        input.put("item", kept != null && kept.isValueNode() ? kept.asText("") : "");
+      }
+      if (config.path("variable").isTextual()) meta.put("variable", config.get("variable").asText());
+      if (config.path("note").isTextual()) meta.put("note", config.get("note").asText());
+      if (config.path("tooLarge").asBoolean(false)) meta.put("tooLarge", true);
       // "Wait until the page answers": each outcome's rule goes back beside it, as it was recorded.
       if (StepCompiler.WAIT_FOR.equals(action) && input.path("outcomes").isArray()) {
         for (JsonNode outcome : input.get("outcomes")) {
@@ -257,7 +382,8 @@ final class RecordingGraph {
       for (Iterator<Map.Entry<String, JsonNode>> it = config.fields(); it.hasNext(); ) {
         Map.Entry<String, JsonNode> field = it.next();
         if (!Set.of("action", "version", "inputs", "list", "preset", "target", "disabled",
-            "optional", "recorded", "onOutcome", "irreversible", "readAs", "poll")
+            "optional", "recorded", "onOutcome", "irreversible", "readAs", "poll", "variable",
+            "note", "tooLarge", "eachList", "ifCheck")
             .contains(field.getKey())) {
           extra.set(field.getKey(), field.getValue().deepCopy());
         }
@@ -280,8 +406,14 @@ final class RecordingGraph {
         for (String key : keys) {
           String at = path.isEmpty() ? key : path + "." + key;
           JsonNode value = object.get(key);
+          String variable = variableName(value);
+          if (variable != null) {
+            object.put(key, "");
+            mappings.set(at, fromVariable(value));
+            continue;
+          }
           String name = inputName(value);
-          if (name != null) {
+          if (name != null && !loopInputs.contains(name)) {
             JsonNode field = defaults.get(name);
             object.set(key, recorded(field));
             mappings.set(at, mapping(name, field));
@@ -292,8 +424,14 @@ final class RecordingGraph {
       } else if (node instanceof ArrayNode array) {
         for (int i = 0; i < array.size() && i < 1000; i++) {
           String at = path + "." + i;
+          String variable = variableName(array.get(i));
+          if (variable != null) {
+            mappings.set(at, fromVariable(array.get(i)));
+            array.set(i, Json.mapper().getNodeFactory().textNode(""));
+            continue;
+          }
           String name = inputName(array.get(i));
-          if (name != null) {
+          if (name != null && !loopInputs.contains(name)) {
             JsonNode field = defaults.get(name);
             array.set(i, recorded(field));
             mappings.set(at, mapping(name, field));
@@ -349,6 +487,21 @@ final class RecordingGraph {
         }
       }
       return !known;
+    }
+
+    /** The named value {@code value} takes, when it is exactly one read by a step here. */
+    private String variableName(JsonNode value) {
+      if (value == null || !value.isTextual()) return null;
+      Matcher m = WHOLE_VARIABLE.matcher(value.asText().strip());
+      return m.matches() && variables.contains(m.group(1)) ? m.group(1) : null;
+    }
+
+    private static ObjectNode fromVariable(JsonNode value) {
+      Matcher m = WHOLE_VARIABLE.matcher(value.asText().strip());
+      m.matches();
+      ObjectNode mapping = Json.obj();
+      mapping.putObject("from").put("variable", m.group(1)).put("key", m.group(2));
+      return mapping;
     }
 
     private static String inputName(JsonNode value) {

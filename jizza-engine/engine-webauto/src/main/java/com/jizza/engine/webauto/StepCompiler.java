@@ -58,6 +58,18 @@ final class StepCompiler {
   }
 
   /**
+   * Saves the steps a loop repeats ({@code flow.each} … {@code flow.endEach}) as a workflow of
+   * their own and says what it was saved as. Called once per loop, before the steps after the
+   * loop compile, so the loop's step can name the workflow it runs.
+   */
+  interface Children {
+    Child save(String name, ObjectNode graph, JsonNode each);
+  }
+
+  /** A loop's saved steps: the workflow, its name, and the fingerprint of the graph saved. */
+  record Child(UUID id, String name, String fingerprint) {}
+
+  /**
    * @param steps the live steps in review order; each is the stored step JSON, with the person's
    *              {@code mappings} and {@code secretRef} from review
    */
@@ -71,7 +83,16 @@ final class StepCompiler {
    *               there is no module around it to be given one
    */
   static ObjectNode compile(String startUrl, List<JsonNode> steps, boolean inline) {
-    return compile(startUrl, null, steps, inline);
+    return compile(startUrl, null, steps, inline, null, null);
+  }
+
+  /**
+   * A browser recording that may repeat steps for each item of a list. Each loop's steps are
+   * saved through {@code children} as a workflow named after {@code name}, and the recording
+   * runs it once per item, in the same browser.
+   */
+  static ObjectNode compile(String startUrl, List<JsonNode> steps, String name, Children children) {
+    return compile(startUrl, null, steps, false, name, children);
   }
 
   /**
@@ -79,115 +100,285 @@ final class StepCompiler {
    * at the PC it was recorded on, with no browser to open or close.
    */
   static ObjectNode compileDesktop(UUID deviceId, List<JsonNode> steps, boolean inline) {
-    return compile(null, deviceId, steps, inline);
+    return compile(null, deviceId, steps, inline, null, null);
   }
 
   private static ObjectNode compile(String startUrl, UUID desktop, List<JsonNode> steps,
-                                    boolean inline) {
+                                    boolean inline, String name, Children children) {
     boolean web = desktop == null;
     steps = withoutEmptyConditions(steps);
-    ArrayNode nodes = Json.mapper().createArrayNode();
-    ArrayNode edges = Json.mapper().createArrayNode();
-    ArrayNode inputs = Json.mapper().createArrayNode();
-    ArrayNode outputs = Json.mapper().createArrayNode();
-    Set<String> inputNames = new HashSet<>();
-    Set<String> outputNames = new HashSet<>();
-    // Node ids a step brought from the workflow it was opened from (Edit recording) stay the same,
-    // so a later step's {{ nodes.step_3.text }} still finds what it reads.
-    Set<String> ids = new HashSet<>(List.of("start", "end"));
-    for (JsonNode step : steps) {
-      String kept = keptId(step);
-      if (kept != null) ids.add(kept);
-      String branch = step.path("meta").path("branchId").asText("");
-      if (FIELD_ID.matcher(branch).matches()) ids.add(branch);
-    }
-    Set<String> placed = new HashSet<>(List.of("start", "end"));
-    Tails tails = new Tails(edges);
-    // Each open condition: its branch, and once its "Otherwise" starts, where the steps run when
-    // it holds ended.
-    java.util.Deque<Condition> openConditions = new java.util.ArrayDeque<>();
+    Map<String, Variable> variables = scan(steps);
+    Build build = new Build(desktop, inline, steps, variables, null, null);
+    build.name = name;
+    build.children = children;
+    build.reserve(0, steps.size());
 
-    if (!inline) {
-      nodes.add(node("start", "TRIGGER", "Start", Json.obj().set("inputs", inputs), 0));
-      tails.from("start");
-    }
-    int row = 1;
+    if (!inline) build.startNode(Json.obj());
 
     if (web && (steps.isEmpty() || !OPEN.equals(steps.get(0).path("action").asText()))) {
       ObjectNode config = webConfig(OPEN, 2, Json.obj().put("url", startUrl));
-      String id = fresh("open", ids, placed);
-      nodes.add(node(id, "DEVICE_ACTION", "Open " + startUrl, config, row++));
-      tails.to(id);
+      String id = fresh("open", build.ids, build.placed);
+      build.nodes.add(node(id, "DEVICE_ACTION", "Open " + startUrl, config, build.row++));
+      build.tails.to(id);
     }
 
-    int index = 0;
-    for (JsonNode step : steps) {
-      index++;
-      String action = step.path("action").asText();
-      String label = step.path("label").asText(action);
+    build.emit(0, steps.size());
+    build.closeConditions();
 
-      if (IF.equals(action)) {
-        String checkId = placedId(step, "if_" + index, ids, placed);
-        String branchId = step.path("meta").path("branchId").asText("");
-        branchId = FIELD_ID.matcher(branchId).matches() && !placed.contains(branchId)
-            ? branchId : fresh(checkId + "_when", ids, placed);
-        placed.add(branchId);
-        ObjectNode checkInputs = Json.obj();
-        JsonNode element = step.path("input").get("element");
-        if (element == null || !element.isObject()) {
-          throw new ValidationException("The condition '" + label + "' needs an element to look for");
+    JsonNode last = lastAction(steps);
+    // Closing one tab of several leaves the browser open, so the run still closes it.
+    boolean closes = last != null && CLOSE.equals(last.path("action").asText())
+        && !"tab".equals(last.path("input").path("what").asText());
+    if (web && !inline && !closes) {
+      String id = fresh("close", build.ids, build.placed);
+      build.nodes.add(node(id, "DEVICE_ACTION", "Close browser",
+          webConfig(CLOSE, 1, Json.obj().put("what", "session")), build.row++));
+      build.tails.to(id);
+    }
+
+    if (!inline) build.endNode();
+    return build.graph();
+  }
+
+  /** Where a named value is read: its place in the steps, and the loop it is in (-1: none). */
+  private record Variable(int at, int loop) {}
+
+  /** The loop a child graph is compiled for. */
+  private record Loop(int number, String inputName, String itemCss) {}
+
+  /** The name a "Read text" step gives the value it reads, or null. */
+  static String variableOf(JsonNode step) {
+    if (!READS_TEXT.contains(step.path("action").asText())) return null;
+    String name = step.path("meta").path("variable").asText("").strip();
+    return name.isEmpty() ? null : name;
+  }
+
+  /**
+   * The named values of the steps, each checked once: a good name, used by one step only. A loop
+   * inside another is refused here too, before anything is compiled.
+   */
+  private static Map<String, Variable> scan(List<JsonNode> steps) {
+    Map<String, Variable> out = new LinkedHashMap<>();
+    int loop = -1;
+    int loops = 0;
+    for (int i = 0; i < steps.size(); i++) {
+      JsonNode step = steps.get(i);
+      String action = step.path("action").asText();
+      if (EACH.equals(action)) {
+        if (loop >= 0) throw new ValidationException("A loop can't be inside another loop");
+        loop = loops++;
+      } else if (END_EACH.equals(action)) {
+        loop = -1;
+      }
+      String name = variableOf(step);
+      if (name == null) continue;
+      if (!FIELD.matcher(name).matches()) {
+        throw new ValidationException("'" + name + "' can't name a value. Use letters, numbers "
+            + "and underscores, starting with a letter");
+      }
+      if (RESERVED_IDS.contains(name)) {
+        throw new ValidationException("'" + name + "' is the name of one of the workflow's own "
+            + "steps. Name the value something else");
+      }
+      if (out.put(name, new Variable(i, loop)) != null) {
+        throw new ValidationException("Two steps read into '" + name + "'. Give each value its "
+            + "own name");
+      }
+    }
+    return out;
+  }
+
+  /**
+   * One graph being compiled: the recording's own, or the steps one loop repeats. The steps are
+   * the recording's whole list; each graph compiles its own stretch of it.
+   */
+  private static final class Build {
+    final UUID desktop;
+    final boolean web;
+    final boolean inline;
+    final List<JsonNode> steps;
+    final Map<String, Variable> variables;
+    final Build parent;
+    final Loop loop;
+    String name;
+    Children children;
+    final ArrayNode nodes = Json.mapper().createArrayNode();
+    final ArrayNode edges = Json.mapper().createArrayNode();
+    final ArrayNode inputs = Json.mapper().createArrayNode();
+    final ArrayNode outputs = Json.mapper().createArrayNode();
+    final Set<String> inputNames = new HashSet<>();
+    final Set<String> outputNames = new HashSet<>();
+    /** Inputs of the recording that the loop's steps use, given to each item's run. */
+    final Set<String> forwarded = new java.util.LinkedHashSet<>();
+    // Node ids a step brought from the workflow it was opened from (Edit recording) stay the same,
+    // so a later step's {{ nodes.step_3.text }} still finds what it reads.
+    final Set<String> ids = new HashSet<>(RESERVED_IDS);
+    final Set<String> placed = new HashSet<>(RESERVED_IDS);
+    final Tails tails = new Tails(edges);
+    // Each open condition: its branch, and once its "Otherwise" starts, where the steps run when
+    // it holds ended.
+    final java.util.Deque<Condition> openConditions = new java.util.ArrayDeque<>();
+    int row = 1;
+    int loops;
+
+    Build(UUID desktop, boolean inline, List<JsonNode> steps, Map<String, Variable> variables,
+          Build parent, Loop loop) {
+      this.desktop = desktop;
+      this.web = desktop == null;
+      this.inline = inline;
+      this.steps = steps;
+      this.variables = variables;
+      this.parent = parent;
+      this.loop = loop;
+    }
+
+    int loopNumber() {
+      return loop == null ? -1 : loop.number();
+    }
+
+    /**
+     * Keeps the node ids the steps of this graph already have, and the names of the values they
+     * read: such a step's node is named after its value, so no other step may have that id.
+     */
+    void reserve(int from, int to) {
+      Set<String> kept = new HashSet<>();
+      for (int i = from; i < to; i++) {
+        JsonNode step = steps.get(i);
+        if (loop == null && EACH.equals(step.path("action").asText())) {
+          keep(step, kept);
+          keepAt(step.path("meta").path("eachId").asText(""), kept);
+          while (i + 1 < to && !END_EACH.equals(steps.get(i + 1).path("action").asText())) i++;
+          continue;
         }
-        checkInputs.set("element", element.deepCopy());
-        checkInputs.put("timeoutMs", Math.max(0, Math.min(60_000,
-            step.path("input").path("timeoutMs").asInt(DEFAULT_IF_WAIT_MS))));
-        checkInputs.put("visibleOnly", true);
-        ObjectNode checkConfig = web ? webConfig("browser.exists", 1, checkInputs)
-            : deviceConfig(desktop, "browser.exists", 1, checkInputs);
-        checkConfig.put("ifCheck", true);
-        nodes.add(node(checkId, "DEVICE_ACTION", "Look for " + elementName(step), checkConfig, row++));
-        tails.to(checkId);
-        boolean shown = !"missing".equals(step.path("input").path("when").asText("shown"));
-        ObjectNode branchConfig = Json.obj()
-            .put("condition", "nodes." + checkId + ".exists " + (shown ? "==" : "!=") + " true")
-            .put("recordedIf", true).put("when", shown ? "shown" : "missing");
-        nodes.add(node(branchId, "BRANCH", label, branchConfig, row++));
-        tails.to(branchId);
-        tails.only(branchId, "true");
-        openConditions.push(new Condition(branchId, branchConfig));
-        continue;
+        if (variableOf(step) == null) keep(step, kept);
+        keepAt(step.path("meta").path("branchId").asText(""), kept);
       }
-      if (ELSE.equals(action)) {
-        // Otherwise: the steps until the end run when the condition does not hold.
-        Condition open = openConditions.peek();
-        if (open == null || open.whenHolds != null) continue;
-        open.whenHolds = tails.open();
-        open.config.put("else", true);
-        tails.only(open.branchId, "false");
-        continue;
+      for (Map.Entry<String, Variable> variable : variables.entrySet()) {
+        if (variable.getValue().loop() != loopNumber()) continue;
+        if (kept.contains(variable.getKey())) {
+          throw new ValidationException("'" + variable.getKey() + "' is already the name of "
+              + "another step. Name the value something else");
+        }
+        ids.add(variable.getKey());
+        outputNames.add(variable.getKey());
       }
-      if (END_IF.equals(action)) {
-        Condition open = openConditions.poll();
-        if (open == null) continue;
+      ids.addAll(kept);
+    }
+
+    private static void keep(JsonNode step, Set<String> kept) {
+      String id = keptId(step);
+      if (id != null) kept.add(id);
+    }
+
+    private static void keepAt(String id, Set<String> kept) {
+      if (FIELD_ID.matcher(id).matches()) kept.add(id);
+    }
+
+    void startNode(ObjectNode config) {
+      config.set("inputs", inputs);
+      nodes.add(node("start", "TRIGGER", "Start", config, 0));
+      tails.from("start");
+    }
+
+    void endNode() {
+      nodes.add(node("end", "END", "End", Json.obj().set("outputs", outputs), row));
+      tails.to("end");
+    }
+
+    ObjectNode graph() {
+      ObjectNode graph = Json.obj();
+      graph.set("nodes", nodes);
+      graph.set("edges", edges);
+      return graph;
+    }
+
+    /** A condition left open ends with the steps. */
+    void closeConditions() {
+      while (!openConditions.isEmpty()) {
+        Condition open = openConditions.pop();
         if (open.whenHolds == null) {
           tails.add(new String[] {open.branchId, "false"});
         } else {
           open.whenHolds.forEach(tails::add);
         }
-        continue;
       }
-      if (KEEP.equals(action)) {
-        // A step made in the builder that a recording cannot show (a Notify): kept as it was.
-        JsonNode kept = step.path("input").path("node");
-        if (!kept.isObject() || !kept.path("type").isTextual()) continue;
-        ObjectNode copy = ((ObjectNode) kept).deepCopy();
-        String id = placedId(step, "kept_" + index, ids, placed);
-        copy.put("id", id).put("x", 300).put("y", 60 + row++ * 140);
-        nodes.add(copy);
-        tails.to(id);
-        continue;
-      }
+    }
 
-      String id = placedId(step, "step_" + index, ids, placed);
+    void emit(int from, int to) {
+      for (int i = from; i < to; i++) {
+        JsonNode step = steps.get(i);
+        int index = i + 1;
+        String action = step.path("action").asText();
+        String label = step.path("label").asText(action);
+
+        if (EACH.equals(action)) {
+          int end = i + 1;
+          while (end < to && !END_EACH.equals(steps.get(end).path("action").asText())) end++;
+          each(step, index, i + 1, end);
+          i = end;
+          continue;
+        }
+        if (END_EACH.equals(action)) continue;
+        if (IF.equals(action)) {
+          condition(step, i, label);
+          continue;
+        }
+        if (ELSE.equals(action)) {
+          // Otherwise: the steps until the end run when the condition does not hold.
+          Condition open = openConditions.peek();
+          if (open == null || open.whenHolds != null) continue;
+          open.whenHolds = tails.open();
+          open.config.put("else", true);
+          tails.only(open.branchId, "false");
+          continue;
+        }
+        if (END_IF.equals(action)) {
+          Condition open = openConditions.poll();
+          if (open == null) continue;
+          if (open.whenHolds == null) {
+            tails.add(new String[] {open.branchId, "false"});
+          } else {
+            open.whenHolds.forEach(tails::add);
+          }
+          continue;
+        }
+        if (KEEP.equals(action)) {
+          // A step made in the builder that a recording cannot show (a Notify): kept as it was.
+          JsonNode kept = step.path("input").path("node");
+          if (!kept.isObject() || !kept.path("type").isTextual()) continue;
+          ObjectNode copy = ((ObjectNode) kept).deepCopy();
+          String id = placedId(step, "kept_" + index, ids, placed);
+          copy.put("id", id).put("x", 300).put("y", 60 + row++ * 140);
+          nodes.add(copy);
+          tails.to(id);
+          continue;
+        }
+        if (step.path("meta").path("tooLarge").asBoolean(false)) {
+          // Too large to send while recording: kept turned off, so the person sees where it was.
+          String id = placedId(step, "step_" + index, ids, placed);
+          int version = step.path("version").asInt(1);
+          ObjectNode config = web ? webConfig(action, version, Json.obj())
+              : deviceConfig(desktop, action, version, Json.obj());
+          config.put("disabled", true).put("tooLarge", true);
+          note(step, config);
+          nodes.add(node(id, "DEVICE_ACTION", label, config, row++));
+          tails.to(id);
+          continue;
+        }
+        step(step, i, label, action);
+      }
+    }
+
+    private void step(JsonNode step, int i, String label, String action) {
+      int index = i + 1;
+      String variable = variableOf(step);
+      String id;
+      if (variable != null) {
+        id = variable;
+        placed.add(variable);
+      } else {
+        id = placedId(step, "step_" + index, ids, placed);
+      }
       ObjectNode stepInputs = step.path("input").isObject()
           ? ((ObjectNode) step.get("input")).deepCopy() : Json.obj();
       boolean sensitive = step.path("meta").path("sensitive").asBoolean(false);
@@ -212,56 +403,21 @@ final class StepCompiler {
         stepInputs.set("secretRef", secretInput(secretRef, sensitive, web));
       }
 
-      JsonNode mappings = step.path("mappings");
       // A run-time list choice keeps no default, so the item recorded is kept beside it for Edit
       // recording to run the step with.
       ObjectNode recorded = Json.obj();
-      List<String> mandatory = new ArrayList<>();
-      for (Iterator<Map.Entry<String, JsonNode>> it = mappings.fields(); it.hasNext(); ) {
-        Map.Entry<String, JsonNode> mapping = it.next();
-        String name = mapping.getValue().path("name").asText("");
-        if (!FIELD.matcher(name).matches()) {
-          throw new ValidationException("'" + name + "' cannot be an input name. Use letters, "
-              + "numbers and underscores, starting with a letter");
-        }
-        if (inline) {
-          JsonNode kept = mapping.getValue().get("default");
-          if (kept != null && !kept.isNull()) setAt(stepInputs, mapping.getKey(), kept);
-          continue;
-        }
-        JsonNode def = mapping.getValue().get("default");
-        if (def == null || def.isNull() || def.asText("").isBlank()) {
-          JsonNode value = valueAt(stepInputs, mapping.getKey());
-          if (value != null && value.isArray() && value.size() == 1) value = value.get(0);
-          if (value != null && value.isValueNode() && !value.asText("").isBlank()) {
-            recorded.set(mapping.getKey(), value.deepCopy());
-          }
-        }
-        setAt(stepInputs, mapping.getKey(),
-            Json.mapper().getNodeFactory().textNode("{{ input." + name + " }}"));
-        if (inputNames.add(name)) {
-          ObjectNode field = inputField(name, mapping.getValue());
-          describeInput(field, mapping.getKey(), mapping.getValue(), step, stepInputs);
-          // The entries of a repeated section: the run form shows them as a table of its columns.
-          if ("rows".equals(mapping.getKey()) && stepInputs.path("columns").isArray()) {
-            ArrayNode columns = field.putArray("columns");
-            for (JsonNode column : stepInputs.get("columns")) {
-              ObjectNode out = columns.addObject().put("key", column.path("key").asText())
-                  .put("label", column.path("label").asText(column.path("key").asText()));
-              // What the column's own field knows: mandatory, its choices, its bounds.
-              for (String rule : List.of("required", "options", "min", "max", "pattern")) {
-                if (column.hasNonNull(rule)) out.set(rule, column.get(rule).deepCopy());
-              }
-            }
-          }
-          inputs.add(field);
-        }
-        // Mandatory, or asked at its step: the step's card waits for it to be filled in.
-        if (mapping.getValue().path("required").asBoolean(false)
-            || "atStep".equals(mapping.getValue().path("ask").asText(""))) {
-          mandatory.add(mapping.getKey());
-        }
+      // Inside a loop, choosing from the loop's own list chooses this run's item.
+      boolean loopItem = loop != null && loop.itemCss() != null
+          && "browser.clickItem".equals(action)
+          && loop.itemCss().equals(stepInputs.path("itemCss").asText(null));
+      if (loopItem) {
+        JsonNode was = stepInputs.get("item");
+        if (was != null && was.isValueNode() && !was.asText("").isBlank()) recorded.set("item", was.deepCopy());
+        stepInputs.put("item", "{{ input." + loop.inputName() + " }}");
+        stepInputs.put("by", "text");
       }
+      List<String> mandatory = new ArrayList<>();
+      applyMappings(step, stepInputs, i, recorded, mandatory, loopItem ? Set.of("item") : Set.of());
 
       // A step that types a value is bound to the site it was recorded on: the browser refuses
       // to type while the tab shows another one (a look-alike page, a redirect elsewhere).
@@ -304,6 +460,8 @@ final class StepCompiler {
       // "Keep looking every minute for 30 minutes": a slot, a price.
       JsonNode poll = step.path("meta").path("poll");
       if (poll.isObject() && WAIT_FOR.equals(action)) config.set("poll", poll.deepCopy());
+      if (variable != null) config.put("variable", variable);
+      note(step, config);
       boolean disabled = step.path("disabled").asBoolean(false);
       if (disabled) config.put("disabled", true);
       if (step.path("optional").asBoolean(false)) config.put("optional", true);
@@ -318,7 +476,8 @@ final class StepCompiler {
 
       String outputKey = readsData(action);
       if (!inline && outputKey != null && !disabled) {
-        String name = unique(nameFrom(label, outputKey), outputNames);
+        // A named value is returned under its own name.
+        String name = variable != null ? variable : unique(nameFrom(label, outputKey), outputNames);
         outputs.add(Json.obj().put("name", name)
             .put("type", switch (outputKey) {
               case "rows" -> "list";
@@ -328,35 +487,322 @@ final class StepCompiler {
             .put("value", "{{ nodes." + id + "." + outputKey + " }}"));
       }
     }
-    // A condition left open ends with the steps.
-    while (!openConditions.isEmpty()) {
-      Condition open = openConditions.pop();
-      if (open.whenHolds == null) {
-        tails.add(new String[] {open.branchId, "false"});
-      } else {
-        open.whenHolds.forEach(tails::add);
+
+    /**
+     * Turns each field the person made an input into {@code {{ input.name }}}, and each field
+     * they took from a value read earlier into {@code {{ nodes.<value>.text }}}.
+     */
+    private void applyMappings(JsonNode step, ObjectNode stepInputs, int at, ObjectNode recorded,
+                               List<String> mandatory, Set<String> skip) {
+      JsonNode mappings = step.path("mappings");
+      for (Iterator<Map.Entry<String, JsonNode>> it = mappings.fields(); it.hasNext(); ) {
+        Map.Entry<String, JsonNode> mapping = it.next();
+        if (skip.contains(mapping.getKey())) continue;
+        JsonNode from = mapping.getValue().get("from");
+        if (from != null && from.isObject()) {
+          String variable = fromVariable(from, at);
+          String key = from.path("key").asText("text");
+          if (!VARIABLE_KEYS.contains(key)) {
+            throw new ValidationException("A value read earlier is used as its text or its value");
+          }
+          JsonNode value = valueAt(stepInputs, mapping.getKey());
+          if (value != null && value.isValueNode() && !value.asText("").isBlank()) {
+            recorded.set(mapping.getKey(), value.deepCopy());
+          }
+          setAt(stepInputs, mapping.getKey(), Json.mapper().getNodeFactory()
+              .textNode("{{ nodes." + variable + "." + key + " }}"));
+          continue;
+        }
+        String name = mapping.getValue().path("name").asText("");
+        if (!FIELD.matcher(name).matches()) {
+          throw new ValidationException("'" + name + "' cannot be an input name. Use letters, "
+              + "numbers and underscores, starting with a letter");
+        }
+        if (inline) {
+          JsonNode kept = mapping.getValue().get("default");
+          if (kept != null && !kept.isNull()) setAt(stepInputs, mapping.getKey(), kept);
+          continue;
+        }
+        if (loop != null && (name.equals(loop.inputName()) || "index".equals(name))) {
+          throw new ValidationException("'" + name + "' is the name of each item in the loop. "
+              + "Choose another input name");
+        }
+        JsonNode def = mapping.getValue().get("default");
+        if (def == null || def.isNull() || def.asText("").isBlank()) {
+          JsonNode value = valueAt(stepInputs, mapping.getKey());
+          if (value != null && value.isArray() && value.size() == 1) value = value.get(0);
+          if (value != null && value.isValueNode() && !value.asText("").isBlank()) {
+            recorded.set(mapping.getKey(), value.deepCopy());
+          }
+        }
+        setAt(stepInputs, mapping.getKey(),
+            Json.mapper().getNodeFactory().textNode("{{ input." + name + " }}"));
+        if (!inputNames.contains(name)) {
+          ObjectNode field = inputField(name, mapping.getValue());
+          describeInput(field, mapping.getKey(), mapping.getValue(), step, stepInputs);
+          // The entries of a repeated section: the run form shows them as a table of its columns.
+          if ("rows".equals(mapping.getKey()) && stepInputs.path("columns").isArray()) {
+            ArrayNode columns = field.putArray("columns");
+            for (JsonNode column : stepInputs.get("columns")) {
+              ObjectNode out = columns.addObject().put("key", column.path("key").asText())
+                  .put("label", column.path("label").asText(column.path("key").asText()));
+              // What the column's own field knows: mandatory, its choices, its bounds.
+              for (String rule : List.of("required", "options", "min", "max", "pattern")) {
+                if (column.hasNonNull(rule)) out.set(rule, column.get(rule).deepCopy());
+              }
+            }
+          }
+          addInput(name, field);
+        } else if (parent != null) {
+          forward(name, null);
+        }
+        // Mandatory, or asked at its step: the step's card waits for it to be filled in.
+        if (mandatory != null && (mapping.getValue().path("required").asBoolean(false)
+            || "atStep".equals(mapping.getValue().path("ask").asText("")))) {
+          mandatory.add(mapping.getKey());
+        }
       }
     }
 
-    JsonNode last = lastAction(steps);
-    // Closing one tab of several leaves the browser open, so the run still closes it.
-    boolean closes = last != null && CLOSE.equals(last.path("action").asText())
-        && !"tab".equals(last.path("input").path("what").asText());
-    if (web && !inline && !closes) {
-      String id = fresh("close", ids, placed);
-      nodes.add(node(id, "DEVICE_ACTION", "Close browser",
-          webConfig(CLOSE, 1, Json.obj().put("what", "session")), row++));
-      tails.to(id);
+    /** An input of this graph; inside a loop also one of the recording, given to each item. */
+    private void addInput(String name, ObjectNode field) {
+      if (inputNames.add(name)) inputs.add(field);
+      if (parent != null) forward(name, field);
     }
 
-    if (!inline) {
-      nodes.add(node("end", "END", "End", Json.obj().set("outputs", outputs), row));
-      tails.to("end");
+    private void forward(String name, ObjectNode field) {
+      forwarded.add(name);
+      if (field != null && parent.inputNames.add(name)) parent.inputs.add(field.deepCopy());
     }
-    ObjectNode graph = Json.obj();
-    graph.set("nodes", nodes);
-    graph.set("edges", edges);
-    return graph;
+
+    /** The named value a field takes, checked to be read earlier and in the same place. */
+    private String fromVariable(JsonNode from, int at) {
+      String name = from.path("variable").asText("").strip();
+      Variable read = variables.get(name);
+      if (read == null) throw new ValidationException("No step reads a value named '" + name + "'");
+      if (read.at() >= at) {
+        throw new ValidationException("'" + name + "' is read after the step that uses it. "
+            + "Use a value read before it");
+      }
+      if (read.loop() != loopNumber()) {
+        if (read.loop() < 0) {
+          throw new ValidationException("A value read before the loop can't be used inside it yet");
+        }
+        throw new ValidationException("A value read inside the loop can't be used after it");
+      }
+      return name;
+    }
+
+    /**
+     * "Only if …": a check step and a branch whose true path runs the steps inside. The check is
+     * whether an element is shown or missing ({@code browser.exists}), or what the page says
+     * ({@code browser.assert}, soft, so a failed check takes the other path).
+     */
+    private void condition(JsonNode step, int i, String label) {
+      int index = i + 1;
+      String checkId = placedId(step, "if_" + index, ids, placed);
+      String branchId = step.path("meta").path("branchId").asText("");
+      branchId = FIELD_ID.matcher(branchId).matches() && !placed.contains(branchId)
+          ? branchId : fresh(checkId + "_when", ids, placed);
+      placed.add(branchId);
+      String when = step.path("input").path("when").asText("shown");
+      int timeout = Math.max(0, Math.min(60_000,
+          step.path("input").path("timeoutMs").asInt(DEFAULT_IF_WAIT_MS)));
+      ObjectNode checkConfig;
+      String checkLabel;
+      String condition;
+      if (WHEN_CHECK.equals(when)) {
+        if (!web) throw new ValidationException("Only a browser recording can check what the page says");
+        ObjectNode stepInputs = step.path("input").isObject()
+            ? ((ObjectNode) step.get("input")).deepCopy() : Json.obj();
+        ObjectNode recorded = Json.obj();
+        applyMappings(step, stepInputs, i, recorded, null, Set.of());
+        JsonNode check = stepInputs.path("check");
+        checkCondition(check, label);
+        ObjectNode checkInputs = Json.obj();
+        for (String key : CHECK_KEYS) {
+          if (check.hasNonNull(key)) checkInputs.set(key, check.get(key).deepCopy());
+        }
+        checkInputs.put("soft", true);
+        checkInputs.put("timeoutMs", timeout);
+        checkConfig = webConfig(ASSERT, 1, checkInputs);
+        if (!recorded.isEmpty()) checkConfig.set("recorded", recorded);
+        checkLabel = check.path("element").isObject()
+            ? "Check " + elementName(check.path("element")) : "Check the page";
+        condition = "nodes." + checkId + ".passed == true";
+      } else {
+        ObjectNode checkInputs = Json.obj();
+        JsonNode element = step.path("input").get("element");
+        if (element == null || !element.isObject()) {
+          throw new ValidationException("The condition '" + label + "' needs an element to look for");
+        }
+        checkInputs.set("element", element.deepCopy());
+        checkInputs.put("timeoutMs", timeout);
+        checkInputs.put("visibleOnly", true);
+        checkConfig = web ? webConfig("browser.exists", 1, checkInputs)
+            : deviceConfig(desktop, "browser.exists", 1, checkInputs);
+        checkLabel = "Look for " + elementName(element);
+        when = "missing".equals(when) ? "missing" : "shown";
+        condition = "nodes." + checkId + ".exists " + ("shown".equals(when) ? "==" : "!=") + " true";
+      }
+      checkConfig.put("ifCheck", true);
+      note(step, checkConfig);
+      nodes.add(node(checkId, "DEVICE_ACTION", checkLabel, checkConfig, row++));
+      tails.to(checkId);
+      ObjectNode branchConfig = Json.obj().put("condition", condition)
+          .put("recordedIf", true).put("when", when);
+      nodes.add(node(branchId, "BRANCH", label, branchConfig, row++));
+      tails.to(branchId);
+      tails.only(branchId, "true");
+      openConditions.push(new Condition(branchId, branchConfig));
+    }
+
+    /**
+     * "Repeat for each item": the steps between {@code from} and {@code to} become a workflow of
+     * their own, run once per item of the list in this run's browser. Here: a step that reads
+     * the list, then a For each step that runs that workflow.
+     */
+    private void each(JsonNode step, int index, int from, int to) {
+      String label = step.path("label").asText("Repeat for each item");
+      if (!web) throw new ValidationException("Only a browser recording can repeat steps for each item");
+      if (inline || children == null) {
+        throw new ValidationException("Steps that repeat for each item can't be put into a "
+            + "workflow as they are. Save the recording, then run it as a step");
+      }
+      JsonNode in = step.path("input");
+      JsonNode list = in.path("list");
+      if (!list.path("element").isObject()) {
+        throw new ValidationException("The loop '" + label + "' needs the list it goes through");
+      }
+      String inputName = in.path("inputName").asText("").strip();
+      if (inputName.isEmpty()) inputName = "item";
+      if (!FIELD.matcher(inputName).matches() || "index".equals(inputName)) {
+        throw new ValidationException("'" + inputName + "' can't name each item. Use letters, "
+            + "numbers and underscores, starting with a letter");
+      }
+      int max = in.hasNonNull("max") ? in.get("max").asInt(0) : DEFAULT_EACH_MAX;
+      if (max < 1 || max > MAX_EACH) {
+        throw new ValidationException("A loop goes through 1 to " + MAX_EACH + " items");
+      }
+      int depth = 0;
+      for (int k = from; k < to; k++) {
+        String action = steps.get(k).path("action").asText();
+        if (IF.equals(action)) depth++;
+        if ((END_IF.equals(action) || ELSE.equals(action)) && depth == 0) {
+          throw new ValidationException("A condition that starts before the loop must end "
+              + "before the loop starts");
+        }
+        if (END_IF.equals(action)) depth--;
+      }
+      if (depth > 0 && to < steps.size()) {
+        throw new ValidationException("A condition inside the loop must end inside it");
+      }
+      String title = step.path("meta").path("list").path("title").asText("").strip();
+      if (title.isEmpty()) title = list.path("title").asText("").strip();
+      if (title.isEmpty()) title = "item";
+
+      int number = loops++;
+      String itemCss = list.path("itemCss").asText("").strip();
+      Build child = new Build(null, false, steps, variables, this,
+          new Loop(number, inputName, itemCss.isEmpty() ? null : itemCss));
+      child.reserve(from, to);
+      child.inputs.add(Json.obj().put("name", inputName).put("type", "text").put("required", true)
+          .put("label", title.length() > 120 ? title.substring(0, 120) : title));
+      child.inputs.add(Json.obj().put("name", "index").put("type", "number").put("required", false)
+          .put("default", 0));
+      child.inputNames.add(inputName);
+      child.inputNames.add("index");
+      child.startNode(Json.obj().put(RECORDED_EACH, true));
+      child.emit(from, to);
+      child.closeConditions();
+      child.endNode();
+      String base = name == null || name.isBlank() ? "Recording" : name.strip();
+      String childName = base + " - for each " + title;
+      if (childName.length() > 120) childName = childName.substring(0, 120).strip();
+      Child saved = children.save(childName, child.graph(), step);
+
+      String listId = placedId(step, "list_" + index, ids, placed);
+      String eachId = step.path("meta").path("eachId").asText("");
+      eachId = FIELD_ID.matcher(eachId).matches() && !placed.contains(eachId)
+          ? eachId : fresh(listId + "_each", ids, placed);
+      placed.add(eachId);
+
+      ObjectNode listInputs = Json.obj();
+      listInputs.set("element", list.get("element").deepCopy());
+      for (String key : List.of("itemCss", "titleCss")) {
+        if (list.path(key).isTextual() && !list.get(key).asText().isBlank()) {
+          listInputs.put(key, list.get(key).asText());
+        }
+      }
+      if (list.path("within").isObject()) listInputs.set("within", list.get("within").deepCopy());
+      listInputs.put("max", max);
+      if (in.path("loadMore").isObject()) listInputs.set("loadMore", in.get("loadMore").deepCopy());
+      ObjectNode listConfig = webConfig("browser.listItems", 1, listInputs);
+      listConfig.put("eachList", true);
+      ObjectNode facts = listFacts(step.path("meta"));
+      if (facts != null) listConfig.set("list", facts);
+      nodes.add(node(listId, "DEVICE_ACTION", "Read the list \"" + title + "\"", listConfig, row++));
+      tails.to(listId);
+
+      StringBuilder expr = new StringBuilder("{'").append(inputName).append("': item.label, 'index': index");
+      for (String forwarded : child.forwarded) {
+        expr.append(", '").append(forwarded).append("': input.").append(forwarded);
+      }
+      expr.append('}');
+      ObjectNode each = Json.obj().put("workflowId", saved.id().toString())
+          .put("workflowName", saved.name())
+          .put("items", "nodes." + listId + ".items")
+          .put("inputExpr", expr.toString())
+          .put("concurrency", 1)
+          .put("maxItems", max)
+          .put("continueOnError", false)
+          .put(RECORDED_EACH, true)
+          .put("inputName", inputName);
+      if (saved.fingerprint() != null) each.put(com.jizza.engine.api.workflow.graph.RecordedLoops.FINGERPRINT, saved.fingerprint());
+      note(step, each);
+      nodes.add(node(eachId, "FOR_EACH", label, each, row++));
+      tails.to(eachId);
+      if (!child.outputs.isEmpty()) {
+        outputs.add(Json.obj().put("name", unique(nameFrom(title + " results", "results"), outputNames))
+            .put("type", "list").put("value", "{{ nodes." + eachId + ".results }}"));
+      }
+    }
+  }
+
+  /** A step's note, kept on its node. */
+  private static void note(JsonNode step, ObjectNode config) {
+    String note = step.path("meta").path("note").asText("").strip();
+    if (note.isEmpty()) return;
+    config.put("note", note.length() > MAX_NOTE ? note.substring(0, MAX_NOTE) : note);
+  }
+
+  /**
+   * What a condition on the page checks, as {@code browser.assert} takes it: the kind of check,
+   * the element for an element check, the text it expects, and for a number how to compare it.
+   */
+  static void checkCondition(JsonNode check, String label) {
+    String name = label == null || label.isBlank() ? "This condition" : "The condition '" + label + "'";
+    if (check == null || !check.isObject()) throw new ValidationException(name + " needs something to check");
+    String kind = check.path("check").asText("");
+    if (!ASSERT_CHECKS.contains(kind)) {
+      throw new ValidationException(name + " checks shown, gone, text, value, checked, unchecked, "
+          + "url, title or number");
+    }
+    if (!PAGE_CHECKS.contains(kind) && !check.path("element").isObject()) {
+      throw new ValidationException(name + " needs an element to look at");
+    }
+    if (CHECKS_WITH_TEXT.contains(kind) && check.path("text").asText("").isBlank()) {
+      throw new ValidationException(name + " needs the text it expects");
+    }
+    if ("number".equals(kind)) {
+      if (!COMPARES.contains(check.path("compare").asText(""))) {
+        throw new ValidationException(name + " needs how to compare: lt, lte, eq, gte or gt");
+      }
+      JsonNode number = check.get("number");
+      boolean given = number != null && (number.isNumber()
+          || number.isTextual() && !number.asText().isBlank());
+      if (!given) throw new ValidationException(name + " needs the number to compare with");
+    }
   }
 
   static final String WAIT_FOR = "browser.waitFor";
@@ -426,11 +872,30 @@ final class StepCompiler {
   static final String END_IF = "flow.endIf";
   static final String ELSE = "flow.else";
   static final String KEEP = "flow.keep";
+  static final String EACH = "flow.each";
+  static final String END_EACH = "flow.endEach";
+  /** A condition on what the page says, checked by a soft {@code browser.assert}. */
+  static final String WHEN_CHECK = "check";
   static final int DEFAULT_IF_WAIT_MS = 3_000;
+  static final int DEFAULT_EACH_MAX = 50;
+  static final int MAX_EACH = 200;
+  static final int MAX_NOTE = 500;
+  static final String RECORDED_EACH = com.jizza.engine.api.workflow.graph.RecordedLoops.MARK;
+  static final Set<String> ASSERT_CHECKS = Set.of("shown", "gone", "text", "value", "checked",
+      "unchecked", "url", "title", "number");
+  static final Set<String> PAGE_CHECKS = Set.of("url", "title");
+  static final Set<String> CHECKS_WITH_TEXT = Set.of("text", "value", "url", "title");
+  static final Set<String> COMPARES = Set.of("lt", "lte", "eq", "gte", "gt");
+  /** What a value read earlier gives: the text it read, or that text read as a number or date. */
+  static final Set<String> VARIABLE_KEYS = Set.of("text", "value");
+  private static final List<String> CHECK_KEYS = List.of("check", "element", "text", "match",
+      "ignoreCase", "compare", "number");
+  private static final Set<String> RESERVED_IDS = Set.of("start", "end");
   private static final Pattern FORM_FIELD = Pattern.compile("fields\\.(\\d+)\\.value");
   private static final Pattern FIELD_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,63}");
   private static final Set<String> RESERVED_CONFIG = Set.of("action", "version", "inputs", "list",
-      "preset", "target", "disabled", "optional", "ifCheck", "recorded", "requiredInputs", "onOutcome", "readAs", "poll");
+      "preset", "target", "disabled", "optional", "ifCheck", "recorded", "requiredInputs", "onOutcome", "readAs", "poll",
+      "variable", "note", "tooLarge", "eachList");
 
   /** A condition being compiled: its branch node, and the open paths where its steps run when
    *  it holds ended, once its "Otherwise" starts. */
@@ -502,7 +967,7 @@ final class StepCompiler {
     return id;
   }
 
-  /** A condition with no steps inside does nothing, so it is left out; so is an empty
+  /** A condition or loop with no steps inside does nothing, so it is left out; so is an empty
    *  "Otherwise", and one that is not in a condition. */
   private static List<JsonNode> withoutEmptyConditions(List<JsonNode> steps) {
     List<JsonNode> out = new java.util.ArrayList<>(steps);
@@ -518,7 +983,8 @@ final class StepCompiler {
         if (ELSE.equals(action) && (depth == 0 || END_IF.equals(next) || ELSE.equals(next))) {
           out.remove(i);
           removed = true;
-        } else if (IF.equals(action) && END_IF.equals(next)) {
+        } else if (IF.equals(action) && END_IF.equals(next)
+            || EACH.equals(action) && END_EACH.equals(next)) {
           out.remove(i + 1);
           out.remove(i);
           removed = true;
@@ -539,13 +1005,16 @@ final class StepCompiler {
   private static JsonNode lastAction(List<JsonNode> steps) {
     for (int i = steps.size() - 1; i >= 0; i--) {
       String action = steps.get(i).path("action").asText();
-      if (!END_IF.equals(action) && !ELSE.equals(action)) return IF.equals(action) ? null : steps.get(i);
+      if (END_EACH.equals(action)) return null;
+      if (!END_IF.equals(action) && !ELSE.equals(action)) {
+        return IF.equals(action) || EACH.equals(action) ? null : steps.get(i);
+      }
     }
     return null;
   }
 
-  private static String elementName(JsonNode step) {
-    String name = step.path("input").path("element").path("label").asText("").strip();
+  private static String elementName(JsonNode element) {
+    String name = element.path("label").asText("").strip();
     if (name.isEmpty()) name = "the element";
     return name.length() > 80 ? name.substring(0, 80) : name;
   }

@@ -140,6 +140,9 @@ class JsonDeviceActionCatalogTest {
 
     assertEnum(input("browser.scroll@1"), "to", "top", "bottom", "element", "by");
     assertDefault("browser.scroll@1", "maxScrolls", 20);
+    // Infinite scroll (recorder Phase 2): keep scrolling to the bottom until nothing more loads.
+    assertThat(input("browser.scroll@1").path("properties").path("untilEnd").path("default").asBoolean(true)).isFalse();
+    assertDefault("browser.scroll@1", "pauseMs", 800);
     JsonNode keys = input("browser.sendKeys@1").path("properties").path("keys").path("oneOf");
     assertThat(keys.get(0).path("type").asText()).isEqualTo("string");
     assertThat(keys.get(1).path("type").asText()).isEqualTo("array");
@@ -187,7 +190,7 @@ class JsonDeviceActionCatalogTest {
     assertObjectProperties(output("browser.extractTable@1"),
         "columns", "rows", "rowCount", "pages", "file");
     assertObjectProperties(output("browser.getRadio@1"), "checked", "selected");
-    assertObjectProperties(output("browser.scroll@1"), "scrollX", "scrollY", "atEnd");
+    assertObjectProperties(output("browser.scroll@1"), "scrollX", "scrollY", "atEnd", "rounds");
     assertObjectProperties(output("browser.switchTo@1"), "tabId", "url", "title", "frame");
     assertObjectProperties(output("browser.forward@1"), "url", "title", "moved");
     assertObjectProperties(output("browser.back@1"), "url", "title", "moved");
@@ -219,7 +222,9 @@ class JsonDeviceActionCatalogTest {
     assertThat(check.conditions()).containsExactly("site");
     assertThat(check.defaultTimeoutSec()).isEqualTo(150);
     JsonNode in = check.input();
-    assertEnum(in, "check", "shown", "gone", "text", "value", "checked", "unchecked", "url", "title");
+    assertEnum(in, "check", "shown", "gone", "text", "value", "checked", "unchecked", "url", "title",
+        "number");
+    assertEnum(in, "compare", "lt", "lte", "eq", "gte", "gt");
     assertEnum(in, "match", "contains", "equals", "matches");
     assertRef(in, "element", "locatorBundle");
     assertDefault(in, "timeoutMs", 5000);
@@ -227,13 +232,19 @@ class JsonDeviceActionCatalogTest {
     assertThat(in.path("properties").path("text").path("maxLength").asInt()).isEqualTo(2000);
     assertThat(in.path("properties").path("message").path("maxLength").asInt()).isEqualTo(300);
     assertThat(in.path("required")).extracting(JsonNode::asText).containsExactly("check");
-    assertObjectProperties(check.output(), "passed", "actual", "waitedMs");
+    assertObjectProperties(check.output(), "passed", "actual", "value", "waitedMs");
     assertThat(check.output().path("required")).extracting(JsonNode::asText)
         .containsExactly("passed", "waitedMs");
     assertThat(ToolSchemaValidator.validate(in,
         Json.obj().put("check", "url").put("text", "/orders")).valid()).isTrue();
     assertThat(ToolSchemaValidator.validate(in,
         Json.obj().put("check", "somewhere")).valid()).isFalse();
+    // A number to compare with is a number, or a numeric string (a template rendered first).
+    for (JsonNode number : List.of(Json.mapper().getNodeFactory().numberNode(3000),
+        Json.mapper().getNodeFactory().textNode("3000"))) {
+      assertThat(ToolSchemaValidator.validate(in, Json.obj().put("check", "number")
+          .put("compare", "lte").set("number", number)).valid()).isTrue();
+    }
     assertThat(action("browser.sendKeys@1").description()).contains("ControlOrMeta");
   }
 

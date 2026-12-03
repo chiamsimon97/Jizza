@@ -57,6 +57,9 @@ class RecordingServiceTest {
   private final List<WebRecordingStepEntity> stepRows = new ArrayList<>();
   private final List<Object> published = new ArrayList<>();
   private final List<WorkflowDto> savedWorkflows = new ArrayList<>();
+  /** The id each saved workflow got, in order. */
+  private final List<UUID> savedIds = new ArrayList<>();
+  private ObjectProvider<WorkflowLibrary> library;
 
   private DeviceCommands commands;
   private WorkflowRegistry workflows;
@@ -126,10 +129,12 @@ class RecordingServiceTest {
     when(workflows.save(any())).thenAnswer(i -> {
       WorkflowDto w = i.getArgument(0);
       savedWorkflows.add(w);
-      return new WorkflowDto(UUID.randomUUID(), w.userId(), w.name(), w.description(), w.graph(),
+      UUID newId = w.id() != null ? w.id() : UUID.randomUUID();
+      savedIds.add(newId);
+      return new WorkflowDto(newId, w.userId(), w.name(), w.description(), w.graph(),
           w.inputSchema(), w.triggerConfig(), w.origin(), w.status(), null, 1, null, Instant.now());
     });
-    ObjectProvider<WorkflowLibrary> library = mock(ObjectProvider.class);
+    library = mock(ObjectProvider.class);
     RealtimeGateway gateway = mock(RealtimeGateway.class);
     org.mockito.Mockito.doAnswer(i -> published.add(i.getArgument(2)))
         .when(gateway).publish(any(), anyString(), any());
@@ -1278,5 +1283,214 @@ class RecordingServiceTest {
     JsonNode inputs = graph.getValue().path("nodes").get(1).path("config").path("inputs");
     assertThat(inputs.has("oldInput")).isFalse();
     assertThat(inputs.has("seats")).isTrue();
+  }
+
+  // ---- recorder Phase 2 --------------------------------------------------------------------
+
+  private static final String LIST = "{\"strategies\":[{\"by\":\"css\",\"value\":\"li.inv:nth-child(1)\"}]}";
+
+  private void send(UUID recordingId, JsonNode step) {
+    service.accept(browser.id(), access.userId(), "browser.recording.step", event(recordingId, step));
+  }
+
+  private UUID recordedLoop() {
+    var id = started().id();
+    send(id, step(0, "browser.open", "Open", "{\"url\":\"https://portal.example.com\"}", false));
+    send(id, Json.read("{\"seq\":1,\"action\":\"flow.each\",\"version\":1,"
+        + "\"label\":\"Repeat for each \\\"Invoice\\\"\",\"input\":{\"list\":{\"itemCss\":\"li.inv\","
+        + "\"element\":" + LIST + "},\"max\":10},\"meta\":{\"list\":{\"title\":\"Invoice\"},"
+        + "\"eachId\":\"sneaky\",\"childId\":\"" + UUID.randomUUID() + "\"}}"));
+    send(id, Json.read("{\"seq\":2,\"action\":\"browser.clickItem\",\"version\":1,"
+        + "\"label\":\"Choose Invoice \\\"INV-1\\\"\",\"input\":{\"element\":" + LIST + ","
+        + "\"itemCss\":\"li.inv\",\"item\":\"INV-1\"},\"meta\":{\"list\":{\"title\":\"Invoice\"}}}"));
+    send(id, step(3, "browser.getText", "Amount", "{\"element\":" + ELEMENT + "}", false));
+    send(id, Json.read("{\"seq\":4,\"action\":\"flow.endEach\",\"version\":1,\"label\":\"End of loop\","
+        + "\"input\":{},\"meta\":{}}"));
+    service.stop(access, id);
+    return id;
+  }
+
+  @Test
+  void aRecordingWithALoopSavesTheRepeatedStepsFirstAsPartOfIt() {
+    WorkflowLibrary lib = mock(WorkflowLibrary.class);
+    when(library.getIfAvailable()).thenReturn(lib);
+    var id = recordedLoop();
+    // Ids naming saved workflows never come from the browser.
+    JsonNode each = service.get(access, id).steps().get(1).step();
+    assertThat(each.path("action").asText()).isEqualTo("flow.each");
+    assertThat(each.path("meta").has("childId")).isFalse();
+    assertThat(each.path("meta").has("eachId")).isFalse();
+
+    var result = service.save(access, id, new Recordings.SaveRequest("Invoices", null, null));
+
+    assertThat(savedWorkflows).hasSize(2);
+    WorkflowDto child = savedWorkflows.get(0);
+    WorkflowDto parent = savedWorkflows.get(1);
+    assertThat(child.name()).isEqualTo("Invoices - for each Invoice");
+    assertThat(child.origin()).isEqualTo(WorkflowOrigin.RECORDED);
+    assertThat(child.status()).isEqualTo(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);
+    assertThat(com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(child.graph())).isTrue();
+    assertThat(com.jizza.engine.api.workflow.graph.RecordedLoops.children(parent.graph()))
+        .containsExactly(savedIds.get(0));
+    assertThat(result.workflowId()).isEqualTo(savedIds.get(1));
+    // Only the recording goes into the library.
+    verify(lib).describe(org.mockito.ArgumentMatchers.eq(access.userId()),
+        org.mockito.ArgumentMatchers.eq(savedIds.get(1)), any());
+    verify(lib, org.mockito.Mockito.never()).describe(any(),
+        org.mockito.ArgumentMatchers.eq(savedIds.get(0)), any());
+  }
+
+  @Test
+  void anEditedLoopGetsANewVersionOfTheStepsItRepeats() {
+    var id = recordedLoop();
+    service.save(access, id, new Recordings.SaveRequest("Invoices", null, null));
+    WorkflowDto childMade = savedWorkflows.get(0);
+    WorkflowDto parentMade = savedWorkflows.get(1);
+    var status = com.jizza.engine.api.enums.WorkflowStatus.DRAFT;
+    WorkflowDto child = new WorkflowDto(savedIds.get(0), access.userId(), childMade.name(), null,
+        childMade.graph(), null, null, WorkflowOrigin.RECORDED, status, null, 1, null, Instant.now());
+    WorkflowDto parent = new WorkflowDto(savedIds.get(1), access.userId(), parentMade.name(), null,
+        parentMade.graph(), null, null, WorkflowOrigin.RECORDED, status, null, 1, null, Instant.now());
+    when(workflows.find(child.id())).thenReturn(Optional.of(child));
+    when(workflows.find(parent.id())).thenReturn(Optional.of(parent));
+    when(workflows.list(access.userId())).thenReturn(List.of());
+    when(devices.handFile(any(), anyString(), anyString(), any())).thenReturn(UUID.randomUUID());
+    when(workflows.saveNewVersion(any(), any())).thenAnswer(i -> new WorkflowDto(i.getArgument(0),
+        access.userId(), i.getArgument(0).equals(child.id()) ? child.name() : parent.name(), null,
+        i.getArgument(1), null, null, WorkflowOrigin.RECORDED, status, null, 2, null, Instant.now()));
+
+    var opened = service.openForEdit(access, parent.id(), browser.id(), Json.obj());
+    var actions = service.get(access, opened.id()).steps().stream()
+        .map(s -> s.step().path("action").asText()).toList();
+    assertThat(actions).containsExactly("browser.open", "flow.each", "browser.clickItem",
+        "browser.getText", "flow.endEach", "browser.close");
+    service.stop(access, opened.id());
+    service.save(access, opened.id(), new Recordings.SaveRequest(null, null, null));
+
+    var order = org.mockito.Mockito.inOrder(workflows);
+    order.verify(workflows).saveNewVersion(org.mockito.ArgumentMatchers.eq(child.id()), any());
+    order.verify(workflows).saveNewVersion(org.mockito.ArgumentMatchers.eq(parent.id()), any());
+    verify(workflows, org.mockito.Mockito.never()).delete(any());
+  }
+
+  @Test
+  void aConditionOnWhatThePageSaysIsTakenFromTheBrowser() {
+    var id = started().id();
+    send(id, step(0, "browser.open", "Open", "{\"url\":\"https://portal.example.com\"}", false));
+    send(id, Json.read("{\"seq\":1,\"action\":\"flow.if\",\"version\":1,\"label\":\"Only if the "
+        + "page address has \\\"/results\\\"\",\"input\":{\"when\":\"check\",\"timeoutMs\":3000,"
+        + "\"check\":{\"check\":\"url\",\"text\":\"/results\"}},\"meta\":{}}"));
+    send(id, Json.read("{\"seq\":2,\"action\":\"flow.if\",\"version\":1,\"label\":\"Only if\","
+        + "\"input\":{\"when\":\"check\",\"check\":{\"check\":\"text\",\"text\":\"x\"}},\"meta\":{}}"));
+    send(id, step(3, "browser.click", "Book", "{\"element\":" + ELEMENT + "}", false));
+    send(id, Json.read("{\"seq\":4,\"action\":\"flow.endIf\",\"version\":1,\"label\":\"End\",\"input\":{},\"meta\":{}}"));
+    service.stop(access, id);
+
+    var steps = service.get(access, id).steps();
+    // A text check with no element to read is not a condition.
+    assertThat(steps.stream().map(s -> s.step().path("action").asText()).toList())
+        .containsExactly("browser.open", "flow.if", "browser.click", "flow.endIf");
+    // Review can change it to a number check, and back.
+    var edited = service.edit(access, id, List.of(new Recordings.EditOp("update", 1, null, null,
+        null, null, null, null, Json.obj().set("check", Json.read("{\"check\":\"number\","
+            + "\"compare\":\"gt\",\"number\":10,\"element\":" + ELEMENT + "}")))));
+    assertThat(edited.steps().get(1).step().path("input").path("check").path("compare").asText())
+        .isEqualTo("gt");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("update", 1,
+        null, null, null, null, null, null, Json.obj().set("check",
+            Json.read("{\"check\":\"number\",\"number\":10,\"element\":" + ELEMENT + "}"))))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("how to compare");
+    service.edit(access, id, List.of(new Recordings.EditOp("update", 1, null, null, null, null,
+        null, null, Json.obj().put("when", "shown").set("element", Json.read(ELEMENT)))));
+    assertThat(service.get(access, id).steps().get(1).step().path("input").path("when").asText())
+        .isEqualTo("shown");
+
+    service.save(access, id, new Recordings.SaveRequest("Book", null, null));
+    assertThat(savedWorkflows.get(0).graph().toString()).contains("browser.exists");
+  }
+
+  @Test
+  void aNoteIsSetFromTheSidePanelOrReviewAndClearedWithNothing() {
+    var id = started().id();
+    send(id, step(0, "browser.click", "Book", "{\"element\":" + ELEMENT + "}", false));
+    service.accept(browser.id(), access.userId(), "browser.recording.edit", Json.obj()
+        .put("recordingId", id.toString()).put("op", "note").put("seq", 0)
+        .put("note", "The site asks twice"));
+    assertThat(service.get(access, id).steps().get(0).step().path("meta").path("note").asText())
+        .isEqualTo("The site asks twice");
+    service.stop(access, id);
+
+    service.edit(access, id, List.of(new Recordings.EditOp("note", 0, null, null, null, null,
+        null, null, null, "Because the site asks")));
+    assertThat(service.get(access, id).steps().get(0).step().path("meta").path("note").asText())
+        .isEqualTo("Because the site asks");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("note", 0,
+        null, null, null, null, null, null, null, "x".repeat(501)))))
+        .isInstanceOf(ValidationException.class);
+    service.edit(access, id, List.of(new Recordings.EditOp("note", 0, null, null, null, null,
+        null, null, null, "")));
+    assertThat(service.get(access, id).steps().get(0).step().path("meta").has("note")).isFalse();
+  }
+
+  @Test
+  void aNamedValueIsCheckedRenamedAndUsedByALaterStep() {
+    var id = started().id();
+    send(id, step(0, "browser.getText", "Fare", "{\"element\":" + ELEMENT + "}", false));
+    send(id, step(1, "browser.getText", "Tax", "{\"element\":" + ELEMENT + "}", false));
+    send(id, step(2, "browser.setText", "Amount", "{\"element\":" + ELEMENT + ",\"text\":\"12\"}", false));
+    service.stop(access, id);
+
+    java.util.function.Function<JsonNode, Recordings.EditOp> name = patch ->
+        new Recordings.EditOp("update", 0, null, null, null, null, null, null, patch);
+    assertThatThrownBy(() -> service.edit(access, id, List.of(name.apply(Json.obj().put("variable", "9x")))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("letters");
+    service.edit(access, id, List.of(name.apply(Json.obj().put("variable", "fare"))));
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("update", 1,
+        null, null, null, null, null, null, Json.obj().put("variable", "fare")))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("already");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("update", 2,
+        null, null, null, null, null, null, Json.obj().put("variable", "amount")))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("reads text");
+
+    // The amount typed is the fare read earlier; a value read later can't be used.
+    var fromFare = new Recordings.Input(null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, Json.obj().put("variable", "fare").put("key", "text"));
+    service.edit(access, id, List.of(new Recordings.EditOp("map", 2, null, null, "text", fromFare,
+        null, null)));
+    assertThat(service.get(access, id).steps().get(2).step().path("mappings").path("text")
+        .path("from").path("variable").asText()).isEqualTo("fare");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("map", 0,
+        null, null, "text", fromFare, null, null))))
+        .isInstanceOf(ValidationException.class);
+
+    // Renamed, the step using it follows; in use, it can't be taken away.
+    service.edit(access, id, List.of(name.apply(Json.obj().put("variable", "price"))));
+    assertThat(service.get(access, id).steps().get(2).step().path("mappings").path("text")
+        .path("from").path("variable").asText()).isEqualTo("price");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(name.apply(Json.obj().put("variable", "")))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("used by a later step");
+
+    service.save(access, id, new Recordings.SaveRequest("Pay", null, null));
+    String graph = savedWorkflows.get(0).graph().toString();
+    assertThat(graph).contains("{{ nodes.price.text }}").contains("\"id\":\"price\"");
+  }
+
+  @Test
+  void aStepTooLargeToSendIsKeptTurnedOffAndCantBeTurnedOn() {
+    var id = started().id();
+    send(id, Json.read("{\"seq\":0,\"action\":\"browser.fillForm\",\"version\":1,\"label\":\"Fill "
+        + "Booking\",\"input\":{\"fields\":[]},\"meta\":{\"tooLarge\":true,\"variable\":\"x\"}}"));
+    service.stop(access, id);
+    JsonNode kept = service.get(access, id).steps().get(0).step();
+    assertThat(kept.path("disabled").asBoolean()).isTrue();
+    assertThat(kept.path("input")).isEmpty();
+    assertThat(kept.path("meta").has("variable")).isFalse();
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("update", 0,
+        null, null, null, null, null, null, Json.obj().put("disabled", false)))))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("Record it again");
+    // It can be deleted like any step.
+    service.edit(access, id, List.of(new Recordings.EditOp("delete", 0, null, null, null, null,
+        null, null)));
+    assertThat(service.get(access, id).steps().get(0).deleted()).isTrue();
   }
 }

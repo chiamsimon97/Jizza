@@ -169,6 +169,8 @@ public class Workspace {
   public List<Item> list(UUID userId, Module module) {
     return switch (module) {
       case WORKFLOWS -> workflows.findByUserIdOrderByCreatedAtDesc(userId).stream()
+          // The steps a recording repeats for each item are part of it, not a workflow to list.
+          .filter(w -> !com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(w.getGraph()))
           .map(Workspace::workflow).toList();
       case RUNS -> runs(userId, 100);
       case FUNCTIONS -> functionsOf(userId);
