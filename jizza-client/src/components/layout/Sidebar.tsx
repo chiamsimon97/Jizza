@@ -1,7 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { notificationsApi } from '@/api/notifications'
-import { ChevronsLeft, ChevronsRight, X } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, LifeBuoy, Settings, X } from 'lucide-react'
 import { JizzaLogo } from '@/components/brand/JizzaLogo'
 import { useAssistantStore } from '@/jizza/assistantStore'
 import { useAuthorization } from '@/auth/useAuthorization'
@@ -58,16 +58,11 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
           collapsed ? 'justify-center px-2' : 'px-3'
         } ${
           isActive
-            ? 'bg-brand-100/60 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
-            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100'
+            ? 'nav-active font-semibold text-brand-600 dark:text-brand-300'
+            : 'text-gray-600 hover:bg-white/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100'
         }`}
       >
-        <span
-          className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-500 transition-all duration-200 ${
-            isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-30'
-          }`}
-        />
-        <Icon className="h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-110" />
+        <Icon className="h-4 w-4 shrink-0" />
         {!collapsed && <span className="truncate">{hub.label}</span>}
         {to === '/tasks' && myWork.open > 0 && (
           <span
@@ -83,12 +78,27 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
           <span
             aria-label={`${inbox.needsYou} waiting on you`}
             className={`grid min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold leading-5 text-white ${
-              inbox.urgent > 0 ? 'bg-red-500' : 'bg-brand-500'
+              inbox.urgent > 0 ? 'bg-bad' : 'bg-brand-500'
             } ${collapsed ? 'absolute right-1 top-0.5 min-w-[1rem] px-1 text-[10px] leading-4' : 'ml-auto'}`}
           >
             {inbox.needsYou > 99 ? '99+' : inbox.needsYou}
           </span>
         )}
+      </NavLink>
+    )
+  }
+
+  function footerLink(to: string, label: string, Icon: typeof Settings) {
+    const isActive = pathname === to || pathname.startsWith(`${to}/`)
+    return (
+      <NavLink to={to} onClick={onClose} title={collapsed ? label : undefined} aria-current={isActive ? 'page' : undefined}
+        className={`flex items-center gap-3 rounded-lg py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+          collapsed ? 'justify-center px-2' : 'px-3'
+        } ${isActive
+          ? 'nav-active font-semibold text-brand-600 dark:text-brand-300'
+          : 'text-gray-600 hover:bg-white/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100'}`}>
+        <Icon className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">{label}</span>}
       </NavLink>
     )
   }
@@ -99,8 +109,11 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
         collapsed ? 'w-[4.5rem]' : 'w-64'
       }`}
     >
-      <div className={`flex h-16 items-center border-b border-gray-200 dark:border-gray-800 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
-        <Logo collapsed={collapsed} />
+      {/* The account switcher sits at the top, where people look for "which account am I in". */}
+      <div className={`flex items-center gap-1 p-3 ${collapsed ? 'justify-center' : ''}`}>
+        <div className={collapsed ? '' : 'min-w-0 flex-1'}>
+          <AccountMenu collapsed={collapsed} onNavigate={onClose} />
+        </div>
         {onClose && (
           <button
             onClick={onClose}
@@ -112,7 +125,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
         )}
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4 pt-1">
         <div className="space-y-0.5">{menu.main.map(entry)}</div>
         {menu.platform && (
           <div>
@@ -128,9 +141,11 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
         )}
       </nav>
 
+      {/* Help and Settings are always one click away, below the menu. */}
       <div className={`flex gap-1 border-t border-gray-200 p-3 dark:border-gray-800 ${collapsed ? 'flex-col items-center' : 'items-center'}`}>
-        <div className={collapsed ? '' : 'min-w-0 flex-1'}>
-          <AccountMenu collapsed={collapsed} onNavigate={onClose} />
+        <div className={`flex gap-0.5 ${collapsed ? 'flex-col items-center' : 'min-w-0 flex-1 flex-col'}`}>
+          {footerLink('/help', 'Help', LifeBuoy)}
+          {footerLink('/settings', 'Settings', Settings)}
         </div>
         {!onClose && (
           <button

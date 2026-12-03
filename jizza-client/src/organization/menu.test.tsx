@@ -33,7 +33,7 @@ describe('menuFor', () => {
     const snapshot = orgSnapshot('OWNER')
     const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
-    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Blueprints', 'Organization'])
+    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Inbox', 'Work', 'People', 'Blueprints', 'Organization'])
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints'])
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view', 'org_templates_install'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints', '/blueprints/templates'])
   })
@@ -48,23 +48,23 @@ describe('menuFor', () => {
 
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
     const off = menuFor(orgSnapshot('OWNER')).main.map(h => h.label)
-    expect(off).toEqual(['Notifications', 'Discover', 'Organization'])
+    expect(off).toEqual(['Inbox', 'Organization'])
     expect(menuFor(makeSnapshot('PERSONAL'), { blueprints: true }).main.map(h => h.label)).not.toContain('People')
-    expect(menuFor(makeSnapshot('FAMILY')).main.map(h => h.label)).toEqual(['Members'])
+    expect(menuFor(makeSnapshot('FAMILY')).main.map(h => h.label)).toEqual(['Members', 'Inbox'])
   })
 
   it('gives a Family account the same Blueprints entries, with Members under People (spec 2.12)', () => {
     const { main } = menuFor(makeSnapshot('FAMILY'), { blueprints: true, orgPermissions: ['org_tree_view', 'org_templates_install'] })
-    expect(main.map(h => h.label)).toEqual(['Work', 'People', 'Blueprints'])
+    expect(main.map(h => h.label)).toEqual(['Work', 'People', 'Blueprints', 'Inbox'])
     expect(main[1].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
     expect(main[2].tabs.map(t => t.label)).toEqual(['Templates'])
   })
 
   it('adds People and moves Members under it while Blueprints is on', () => {
     const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
-    expect(main.map(h => h.label)).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Organization'])
-    expect(main[3].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
-    expect(main[4].tabs.map(t => t.label)).toEqual(['Public listing'])
+    expect(main.map(h => h.label)).toEqual(['Inbox', 'Work', 'People', 'Organization'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Positions and access', 'Members'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
 
   it('draws the org tabs from access/me, not from the session permission list (E-3)', () => {
@@ -106,7 +106,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Organization'])
+    expect(labels(nav)).toEqual(['Inbox', 'Organization'])
     expect(nav.queryByRole('link', { name: 'People' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Work' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Blueprints' })).not.toBeInTheDocument()
@@ -116,7 +116,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Organization'])
+    expect(labels(nav)).toEqual(['Inbox', 'Organization'])
   })
 
   it('shows Work and People, linked to the panel and the org chart, once Blueprints is on; Blueprints stays hidden', async () => {
@@ -124,7 +124,7 @@ describe('Sidebar', () => {
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     const nav = renderSidebar()
     await waitFor(() => expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart'))
-    expect(labels(nav)).toEqual(['Notifications', 'Discover', 'Work', 'People', 'Organization'])
+    expect(labels(nav)).toEqual(['Inbox', 'Work', 'People', 'Organization'])
     expect(nav.getByRole('link', { name: 'Work' })).toHaveAttribute('href', '/work/panel')
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
   })

@@ -27,11 +27,11 @@ describe('The Family account', () => {
   it('shows Members in the left menu and never Chat or Agents', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, family())
     const nav = within(screen.getByRole('navigation'))
-    expect(nav.getAllByRole('link').map(l => l.textContent)).toEqual(['Members'])
+    expect(nav.getAllByRole('link').map(l => l.textContent)).toEqual(['Members', 'Inbox'])
     for (const label of ['Chat', 'Agents', 'Notifications', 'Discover', 'Organization', 'Tasks', 'Build']) {
       expect(nav.queryByRole('link', { name: label })).not.toBeInTheDocument()
     }
-    expect(menuFor(family()).main.map(h => h.label)).toEqual(['Members'])
+    expect(menuFor(family()).main.map(h => h.label)).toEqual(['Members', 'Inbox'])
   })
 
   it('has General and Security only in Settings', () => {

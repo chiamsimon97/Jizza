@@ -111,8 +111,8 @@ export function NotificationsPage() {
     <div className="page">
       <PageHeader
         icon={Bell}
-        title="Notifications"
-        description="Approvals, suggestions, questions and updates from Jizza, most important first."
+        title="Inbox"
+        description="Everything that needs a decision from you, most important first. Jizza waits here instead of guessing."
         actions={unread > 0 ? (
           <Button size="sm" variant="secondary" onClick={() => void markAllRead()}>
             <CheckCheck className="h-4 w-4" />Mark all read

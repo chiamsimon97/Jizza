@@ -4,7 +4,7 @@ import type { AuthorizationSnapshot } from '@/types'
 export const PAGES: Record<string, { path: string; label: string; aliases: string[] }> = {
   chat:          { path: '/chat',          label: 'Chat',          aliases: ['chat', 'home'] },
   conversations: { path: '/chat',          label: 'History',       aliases: ['history', 'conversations', 'past chats', 'chat history'] },
-  notifications: { path: '/notifications', label: 'Notifications', aliases: ['notifications', 'inbox', 'alerts', 'approvals'] },
+  notifications: { path: '/notifications', label: 'Inbox',         aliases: ['inbox', 'notifications', 'alerts', 'approvals'] },
   agents:        { path: '/agents',        label: 'Agents',        aliases: ['agents', 'team', 'specialists'] },
   memory:        { path: '/memory',        label: 'Memory',        aliases: ['memory', 'memories', 'what you know', 'my files', 'documents'] },
   tasks:         { path: '/tasks',         label: 'Tasks',         aliases: ['tasks', 'schedule', 'scheduled tasks', 'jobs'] },

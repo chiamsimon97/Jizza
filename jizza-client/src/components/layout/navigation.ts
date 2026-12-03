@@ -1,6 +1,6 @@
 import {
-  MessageSquare, Bell, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
-  History, ShieldCheck, Users, Compass, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
+  MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
+  History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
   Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network,
   type LucideIcon,
 } from 'lucide-react'
@@ -75,11 +75,17 @@ export const HUBS = {
 
 export type HubId = keyof typeof HUBS
 
+/**
+ * Everything waiting on the person: approvals, questions, reviews and updates. It keeps the
+ * /notifications address (and /inbox redirects there). Discover is no longer a menu entry: it opens
+ * from the account menu as "Find an organization to join".
+ */
+const INBOX: NavHub = hub('notifications', 'Inbox', Inbox, [{ to: '/notifications', label: 'Inbox', icon: Inbox }])
+
 /** The Individual account's menu: everyday work only. Configuration lives in Settings. */
 const personalMenu: NavHub[] = [
   single('/chat', 'Chat', MessageSquare),
-  single('/notifications', 'Notifications', Bell),
-  single('/discover', 'Discover', Compass),
+  INBOX,
   HUBS.agents,
   single('/tasks', 'Tasks', ListTodo),
   HUBS.build,
@@ -91,17 +97,18 @@ export const MY_MEDICINES_HUB: NavHub = single('/my-medicines', 'My medicines', 
 
 /** An Organization account's menu. */
 const organizationMenu: NavHub[] = [
-  single('/notifications', 'Notifications', Bell),
-  single('/discover', 'Discover', Compass),
+  INBOX,
   HUBS.organization,
 ]
 
 /**
- * A Family account's menu: Members only. Nobody works inside a Family; each member keeps their own
- * Individual account, where Health sharing is done.
+ * A Family account's menu: Members and the Inbox. Nobody works inside a Family; each member keeps their
+ * own Individual account, where Health sharing is done. The Inbox is here so a member who can't see
+ * Members still has a page in the menu (their home is the Inbox).
  */
 const familyMenu: NavHub[] = [
   single('/members', 'Members', Users, { permission: PERMISSIONS.MEMBERS_VIEW }),
+  INBOX,
 ]
 
 /** A group of Settings pages, shown as a heading in the Settings page's own list. */

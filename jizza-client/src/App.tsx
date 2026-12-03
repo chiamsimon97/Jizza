@@ -117,6 +117,7 @@ export default function App() {
             </Route>
 
             <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="/help/:slug?" element={<HelpPage />} />
             <Route path="/invitations" element={<InvitationsPage />} />
             <Route path="/discover" element={<DiscoverPage />} />
