@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArrowLeft, ArrowRight, Brain, History, Lock, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Bot, Brain, History, Lock, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { agentsApi } from '@/api/agents'
 import { groupModels, priceHint } from '@/api/aiModels'
 import { useModels } from '@/jizza/ModelControls'
@@ -22,8 +22,9 @@ import { usePortfolioEnabled } from '@/portfolio/usePortfolioEnabled'
 import { useHealthEnabled } from '@/vita/useHealthEnabled'
 import type { AgentDto, AgentTrial, ConnectorCard } from '@/types'
 import { confirmAction } from '@/components/ui/confirm'
+import { EmptyState } from '@/components/ui/EmptyState'
 
-const TABS = ['Overview', 'Instructions', 'Tools', 'Guardrails', 'Try it', 'Team', 'Portfolio', 'Health'] as const
+const TABS = ['Overview', 'Instructions', 'Tools', 'Permissions', 'Try it', 'Team', 'Portfolio', 'Health'] as const
 type Tab = (typeof TABS)[number]
 
 /** The tab's name in the URL (?tab=try-it), so a link or a reload opens the same tab. */
@@ -32,6 +33,8 @@ function tabSlug(tab: Tab): string {
 }
 
 function tabFromSlug(slug: string | null): Tab {
+  // The Guardrails tab is called Permissions now; old links (?tab=guardrails) still open it.
+  if (slug === 'guardrails') return 'Permissions'
   return TABS.find(t => tabSlug(t) === slug) ?? 'Overview'
 }
 
@@ -56,7 +59,12 @@ export function AgentDetailPage() {
     const query = rest.toString()
     return <Navigate to={`${tab === 'Health' ? '/health' : '/money'}${query ? `?${query}` : ''}`} replace />
   }
-  if (!agent) return <div className="page"><p className="text-sm text-gray-500">This agent doesn't exist, or isn't yours.</p></div>
+  if (!agent) return (
+    <div className="page">
+      <EmptyState icon={Bot} title="This agent isn't here" description="It may have been deleted, or it belongs to another account."
+        action={{ label: 'All agents', onClick: () => navigate('/agents') }} />
+    </div>
+  )
 
   const manager = agents?.find(a => a.id === agent.parentAgentId)
   return (
@@ -92,7 +100,7 @@ export function AgentDetailPage() {
       {tab === 'Overview' && <Overview agent={agent} />}
       {tab === 'Instructions' && <Instructions agent={agent} />}
       {tab === 'Tools' && <Tools agent={agent} />}
-      {tab === 'Guardrails' && <Modes agent={agent} />}
+      {tab === 'Permissions' && <Modes agent={agent} />}
       {tab === 'Try it' && <TryIt agent={agent} />}
       {tab === 'Team' && <Team agent={agent} agents={agents ?? []} />}
     </div>

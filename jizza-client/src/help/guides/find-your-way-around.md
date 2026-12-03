@@ -16,10 +16,9 @@ The left menu holds only the places you work in every day. Pages that belong tog
 | [Inbox](/notifications) | |
 | [Health](/health) | Shown while health is switched on: Vita's records for you and the people you look after |
 | [Money](/money) | Shown while finance is switched on: Kai's view of your money |
+| [Routines](/tasks) | Scheduled tasks, Workflows, Recordings, Procedures, Forms, Functions |
 | [Agents](/agents) | Agents, Memory |
-| [Tasks](/tasks) | |
-| [Build](/workflows) | Workflows, Recordings, Forms, Functions, Procedures |
-| [Activity](/activity) | Activity, Run history, Usage |
+| [Activity](/activity) | Activity, Routine runs, Spending |
 
 In an Organization account the menu shows the Inbox and **Organization** (Members, Public listing, Agent templates, as your role allows). A Family account shows Members and the Inbox.
 

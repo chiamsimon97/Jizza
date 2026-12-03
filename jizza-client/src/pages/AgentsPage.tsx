@@ -71,7 +71,7 @@ export function AgentsPage() {
       {!isLoading && !isError && (!data || data.length === 0) && (
         view === 'archived'
           ? <EmptyState icon={Bot} title="Nothing archived" description="Archived agents keep their memory and history, and can be restored." />
-          : <EmptyState icon={Bot} title="No agents configured" description="Agents appear here once the system is set up." />
+          : <EmptyState icon={Bot} title="No agents yet" description="Jizza and its specialists show up here once your account has finished setting up, usually within a minute. You can also make your own agent." action={canCreate ? { label: 'New agent', onClick: () => navigate('/agents/new') } : undefined} />
       )}
 
       {view === 'team' && <TeamChart />}

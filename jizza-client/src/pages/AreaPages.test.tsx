@@ -18,9 +18,9 @@ function Where() {
 describe('Health and Money in the menu', () => {
   it('adds Health and Money after the Inbox only while their switches are on', () => {
     const labels = (opts: { health?: boolean; money?: boolean }) => menuFor(makeSnapshot('PERSONAL'), opts).main.map(h => h.label)
-    expect(labels({})).toEqual(['Chat', 'Inbox', 'Agents', 'Tasks', 'Build', 'Activity'])
-    expect(labels({ health: true, money: true })).toEqual(['Chat', 'Inbox', 'Health', 'Money', 'Agents', 'Tasks', 'Build', 'Activity'])
-    expect(labels({ money: true })).toEqual(['Chat', 'Inbox', 'Money', 'Agents', 'Tasks', 'Build', 'Activity'])
+    expect(labels({})).toEqual(['Chat', 'Inbox', 'Routines', 'Agents', 'Activity'])
+    expect(labels({ health: true, money: true })).toEqual(['Chat', 'Inbox', 'Health', 'Money', 'Routines', 'Agents', 'Activity'])
+    expect(labels({ money: true })).toEqual(['Chat', 'Inbox', 'Money', 'Routines', 'Agents', 'Activity'])
   })
 
   it('never adds them to an Organization or Family menu', () => {

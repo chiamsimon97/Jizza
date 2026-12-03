@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet,
+  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -48,17 +48,20 @@ export const HUBS = {
     { to: '/agents', label: 'Agents', icon: Bot },
     { to: '/memory', label: 'Memory', icon: Brain, wide: true },
   ]),
-  build: hub('build', 'Build', Hammer, [
+  // Routines (was Tasks and Build): everything Jizza does again and again, in one entry. Each page keeps
+  // its address; Functions, for people who write their own logic, comes last.
+  build: hub('build', 'Routines', Repeat, [
+    { to: '/tasks', label: 'Scheduled tasks', icon: ListTodo },
     { to: '/workflows', label: 'Workflows', icon: Workflow },
     { to: '/recordings', label: 'Recordings', icon: Video },
+    { to: '/procedures', label: 'Procedures', icon: GitBranch },
     { to: '/forms', label: 'Forms', icon: ClipboardList },
     { to: '/functions', label: 'Functions', icon: Braces },
-    { to: '/procedures', label: 'Procedures', icon: GitBranch },
   ]),
   activity: hub('activity', 'Activity', Activity, [
     { to: '/activity', label: 'Activity', icon: Activity },
-    { to: '/runs', label: 'Run history', icon: History },
-    { to: '/usage', label: 'Usage', icon: BarChart2 },
+    { to: '/runs', label: 'Routine runs', icon: History },
+    { to: '/usage', label: 'Spending', icon: BarChart2 },
   ]),
   organization: hub('organization', 'Organization', Building2, [
     { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW },
@@ -86,9 +89,8 @@ const INBOX: NavHub = hub('notifications', 'Inbox', Inbox, [{ to: '/notification
 const personalMenu: NavHub[] = [
   single('/chat', 'Chat', MessageSquare),
   INBOX,
-  HUBS.agents,
-  single('/tasks', 'Tasks', ListTodo),
   HUBS.build,
+  HUBS.agents,
   HUBS.activity,
 ]
 

@@ -3,8 +3,8 @@ import { Activity, BarChart2, History } from 'lucide-react'
 
 const TABS = [
   { to: '/activity', label: 'Activity', icon: Activity },
-  { to: '/runs', label: 'Run history', icon: History },
-  { to: '/usage', label: 'Usage', icon: BarChart2 },
+  { to: '/runs', label: 'Routine runs', icon: History },
+  { to: '/usage', label: 'Spending', icon: BarChart2 },
 ]
 
 /** The three monitoring views share one strip, so moving between them keeps your place. */

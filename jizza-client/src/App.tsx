@@ -106,9 +106,9 @@ export default function App() {
               </Route>
               <Route path="/agents/new" element={<NewAgentPage />} />
               <Route path="/agents/:agentId" element={<AgentDetailPage />} />
-              <Route path="/tasks/:tab?" element={<TasksPage />} />
-              <Route path="/build" element={<Navigate to="/workflows" replace />} />
+                <Route path="/build" element={<Navigate to="/workflows" replace />} />
               <Route element={<HubLayout hub="build" />}>
+              <Route path="/tasks/:tab?" element={<TasksPage />} />
                 <Route path="/workflows" element={<WorkflowsPage />} />
                 <Route path="/recordings" element={<RecordingsPage />} />
                 <Route path="/forms" element={<FormsPage />} />

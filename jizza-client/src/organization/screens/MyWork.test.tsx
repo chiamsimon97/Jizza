@@ -230,13 +230,13 @@ describe('My work: doing the work without leaving the Individual account', () =>
   })
 })
 
-describe('The badge on Tasks', () => {
-  it('shows the count of open stages on the Tasks entry of the Individual menu', async () => {
+describe('The badge on Routines', () => {
+  it('shows the count of open stages on the Routines entry (which holds Tasks) of the Individual menu', async () => {
     mocks(myWork([acme(), family]))
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('PERSONAL'))
     const badge = await screen.findByLabelText('3 open stages in My work')
     expect(badge).toHaveTextContent('3')
-    expect(screen.getByRole('link', { name: /Tasks/ })).toContainElement(badge)
+    expect(screen.getByRole('link', { name: /Routines/ })).toContainElement(badge)
   })
 
   it('shows no badge when nothing is open, or when the person has no organization with Blueprints on', async () => {
