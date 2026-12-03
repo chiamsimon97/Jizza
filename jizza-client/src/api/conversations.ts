@@ -18,10 +18,12 @@ async function save(path: string, name: string) {
 }
 
 export const conversationsApi = {
-  list: (opts: { q?: string; archived?: boolean; limit?: number } = {}) => {
+  /** {@code threads} lists threads beside main chats; otherwise only a search finds them. */
+  list: (opts: { q?: string; archived?: boolean; limit?: number; threads?: boolean } = {}) => {
     const params = new URLSearchParams({ limit: String(opts.limit ?? 50) })
     if (opts.q) params.set('q', opts.q)
     if (opts.archived) params.set('archived', 'true')
+    if (opts.threads) params.set('threads', 'true')
     return api.get<ConversationSummary[]>(`/api/conversations?${params}`)
   },
 

@@ -631,6 +631,8 @@ export interface ConversationSummary {
   /** For a main chat: the user turned threads on, so Jizza moves topics into specialist threads. */
   threadsEnabled?: boolean
   stage?: ConversationStage
+  /** A scheduled task has run in this conversation. */
+  scheduled?: boolean
 }
 
 export interface MessageDto {

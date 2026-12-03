@@ -35,9 +35,14 @@ public class ConversationUseCase {
   }
 
   public List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query) {
+    return summaries(userId, limit, archived, query, false);
+  }
+
+  public List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query,
+                                                boolean threads) {
     String q = query == null ? null : query.trim();
     if (q != null && q.length() > 200) q = q.substring(0, 200);
-    return store.summaries(userId, Math.max(1, Math.min(limit, DEFAULT_LIMIT)), archived, q);
+    return store.summaries(userId, Math.max(1, Math.min(limit, DEFAULT_LIMIT)), archived, q, threads);
   }
 
   public ConversationDto get(UUID userId, UUID conversationId) {

@@ -14,11 +14,13 @@ import java.util.UUID;
  * @param stage     where the conversation stands: {@code working} while a reply is being worked
  *                  on, {@code waiting} when the last reply asks the user something or awaits their
  *                  approval, {@code resolved} once archived, {@code idle} otherwise
+ * @param scheduled a scheduled task has run in this conversation
  */
 public record ConversationSummaryDto(UUID id, String title, String preview, Instant createdAt,
                                      Instant lastMessageAt, boolean pinned, boolean archived,
                                      int messageCount, String kind, UUID parentId, AgentRef lead,
-                                     String topic, boolean threadsEnabled, String stage) {
+                                     String topic, boolean threadsEnabled, String stage,
+                                     boolean scheduled) {
 
   public static final String WORKING = "working";
   public static final String WAITING = "waiting";

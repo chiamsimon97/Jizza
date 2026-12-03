@@ -1,27 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Pin, PinOff, Plus, Search, Split, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, CalendarClock, Download, Loader2, MessageCircleQuestion, MoreHorizontal, Pencil, Pin, PinOff, Plus, Search, Split, Trash2 } from 'lucide-react'
 import { conversationsApi } from '@/api/conversations'
+import { agentsApi } from '@/api/agents'
 import { AgentLogo } from '@/components/brand/AgentLogo'
 import type { ConversationSummary } from '@/types'
 import { resumeConversation, useAssistantStore } from '../assistantStore'
-
-/** When a conversation last moved, in the coarse buckets a list of chats is usually grouped by. */
-function bucket(iso?: string): string {
-  if (!iso) return 'Older'
-  const then = new Date(iso)
-  const now = new Date()
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const day = 86_400_000
-  if (then.getTime() >= startOfToday) return 'Today'
-  if (then.getTime() >= startOfToday - day) return 'Yesterday'
-  if (then.getTime() >= startOfToday - 7 * day) return 'Previous 7 days'
-  return 'Older'
-}
+import { RailFilterMenu, RailSectionPicker } from './RailFilterMenu'
+import {
+  RECENTS_ID, applyFilters, changedCount, groupRows, labelOf, loadSections, saveSections, stageOf,
+  type RailFilters, type RailSections,
+} from './railFilters'
 
 /**
  * The left column of the chat workspace: every conversation, searchable, with pin, rename,
- * archive and delete. Pinned conversations stay on top; the rest are grouped by when they last moved.
+ * archive and delete. Pinned conversations stay on top; the rest are grouped by when they last
+ * moved, unless the filter menu beside the section name says otherwise. That menu filters by
+ * status, state, last activity, lead and scheduled runs, groups and sorts, and saves a set of
+ * choices as a section of its own; sections and their choices are kept in this browser.
  *
  * Threads are not listed: like replies in a thread, they are reached from the chat they were
  * opened in. A search finds them too. While a thread is open its chat stays highlighted.
@@ -31,8 +27,25 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
   const current = incognito ? undefined : highlight ?? conversationId
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [showArchived, setShowArchived] = useState(false)
+  const [sections, setSections] = useState<RailSections>(loadSections)
+  const section = sections.sections.find(s => s.id === sections.activeId) ?? sections.sections[0]
+  const filters = section.filters
+  const showArchived = filters.status === 'archived'
+  const withThreads = filters.ledBy !== 'jizza'
   const qc = useQueryClient()
+
+  const update = (next: RailSections) => { setSections(next); saveSections(next) }
+  const setFilters = (f: RailFilters) => update({
+    ...sections, sections: sections.sections.map(s => (s.id === section.id ? { ...s, filters: f } : s)),
+  })
+  const addSection = (name: string) => {
+    const id = `s-${Date.now().toString(36)}`
+    update({ activeId: id, sections: [...sections.sections, { id, name, filters: { ...filters } }] })
+  }
+  const removeSection = (id: string) => update({
+    activeId: sections.activeId === id ? RECENTS_ID : sections.activeId,
+    sections: sections.sections.filter(s => s.id !== id),
+  })
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 250)
@@ -40,9 +53,27 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
   }, [query])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['conversations', debounced, showArchived],
-    queryFn: () => conversationsApi.list({ q: debounced || undefined, archived: showArchived }),
+    queryKey: ['conversations', debounced, filters.status, withThreads],
+    queryFn: async () => {
+      const q = debounced || undefined
+      if (filters.status !== 'all') return conversationsApi.list({ q, archived: showArchived, threads: withThreads })
+      const [active, archived] = await Promise.all([
+        conversationsApi.list({ q, threads: withThreads }),
+        conversationsApi.list({ q, archived: true, threads: withThreads }),
+      ])
+      return [...active, ...archived]
+    },
+    // A conversation that is working changes state on its own; look again until it settles.
+    refetchInterval: q => ((q.state.data as ConversationSummary[] | undefined)?.some(c => c.stage === 'working') ? 5_000 : false),
   })
+
+  const { data: agents } = useQuery({
+    queryKey: ['agents'], queryFn: () => agentsApi.list(), staleTime: 300_000, enabled: !incognito,
+  })
+  const leads = useMemo(
+    () => (Array.isArray(agents) ? agents : []).filter(a => !a.orchestrator && a.status !== 'archived').map(a => ({ key: a.key, name: a.name })),
+    [agents],
+  )
 
   // A sent message, a finished job or a new title moves the list.
   useEffect(() => { void qc.invalidateQueries({ queryKey: ['conversations'] }) }, [conversationsVersion, qc])
@@ -60,13 +91,10 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
     },
   })
 
-  const top = data ?? []
-  const pinned = top.filter(c => c.pinned)
-  const groups = new Map<string, ConversationSummary[]>()
-  for (const c of top.filter(c => !c.pinned)) {
-    const key = bucket(c.lastMessageAt ?? c.createdAt)
-    groups.set(key, [...(groups.get(key) ?? []), c])
-  }
+  const loaded = data ?? []
+  const shown = applyFilters(loaded, filters, !!debounced)
+  const groups = groupRows(shown, filters)
+  const filtering = changedCount({ ...filters, groupBy: 'date', sortBy: 'activity' }) > 0
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -92,6 +120,12 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
             </button>
           )}
         </div>
+        <div className="flex items-center justify-between gap-1 pt-1">
+          <RailSectionPicker sections={sections.sections} activeId={section.id}
+            onPick={id => update({ ...sections, activeId: id })} onRemove={removeSection} />
+          <RailFilterMenu filters={filters} onChange={setFilters} onNewSection={addSection}
+            leads={leads} compact={!!onPicked} />
+        </div>
         <label className="flex items-center gap-2 rounded-lg bg-gray-100 px-2.5 py-1.5 text-sm dark:bg-gray-900">
           <Search className="h-3.5 w-3.5 shrink-0 text-gray-400" />
           <input
@@ -105,22 +139,24 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {isLoading && <p className="px-2 py-3 text-xs text-gray-400">Loading…</p>}
-        {!isLoading && (data ?? []).length === 0 && (
-          <p className="px-2 py-3 text-xs text-gray-500 dark:text-gray-400">
-            {debounced ? 'Nothing matches that.' : showArchived ? 'No archived conversations.' : 'Your conversations will appear here.'}
-          </p>
+        {!isLoading && shown.length === 0 && (
+          <div className="px-2 py-3 text-xs text-gray-500 dark:text-gray-400">
+            <p>
+              {debounced ? 'Nothing matches that.'
+                : filtering && loaded.length > 0 ? 'No conversations match these filters.'
+                  : showArchived ? 'No archived conversations.' : 'Your conversations will appear here.'}
+            </p>
+            {filtering && (
+              <button type="button" onClick={() => setFilters({ ...filters, status: 'active', state: 'any', activity: 'all', ledBy: 'jizza', scheduled: 'shown' })}
+                className="mt-1.5 font-medium text-brand-700 hover:underline dark:text-brand-300">
+                Clear filters
+              </button>
+            )}
+          </div>
         )}
-        {pinned.length > 0 && (
-          <Group label="Pinned">
-            {pinned.map(c => (
-              <Row key={c.id} c={c} active={c.id === current}
-                onPicked={onPicked} patch={patch.mutate} remove={remove.mutate} />
-            ))}
-          </Group>
-        )}
-        {[...groups.entries()].map(([label, rows]) => (
-          <Group key={label} label={label}>
-            {rows.map(c => (
+        {groups.map(g => (
+          <Group key={g.key} label={g.label}>
+            {g.rows.map(c => (
               <Row key={c.id} c={c} active={c.id === current}
                 onPicked={onPicked} patch={patch.mutate} remove={remove.mutate} />
             ))}
@@ -130,7 +166,7 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
 
       <button
         type="button"
-        onClick={() => setShowArchived(!showArchived)}
+        onClick={() => setFilters({ ...filters, status: showArchived ? 'active' : 'archived' })}
         className="flex items-center gap-2 border-t border-gray-200 px-4 py-2.5 text-xs font-medium text-gray-500 hover:text-gray-900 dark:border-gray-800 dark:text-gray-400 dark:hover:text-gray-100"
       >
         {showArchived ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
@@ -143,7 +179,7 @@ export function ConversationRail({ onPicked, highlight }: { onPicked?: () => voi
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-2">
-      <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{label}</p>
+      {label && <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{label}</p>}
       <ul className="flex flex-col gap-0.5">{children}</ul>
     </div>
   )
@@ -167,7 +203,8 @@ function Row({ c, active, onPicked, patch, remove }: {
     return () => document.removeEventListener('mousedown', close)
   }, [menu])
 
-  const label = c.title || c.preview || 'Untitled conversation'
+  const label = labelOf(c)
+  const stage = stageOf(c)
 
   if (renaming) {
     return (
@@ -207,6 +244,13 @@ function Row({ c, active, onPicked, patch, remove }: {
           </span>
         )}
         <span className="truncate">{label}</span>
+        {(stage === 'working' || stage === 'waiting' || c.scheduled) && (
+          <span className="ml-auto flex shrink-0 items-center gap-1" aria-hidden>
+            {c.scheduled && <span title="Has scheduled runs"><CalendarClock className="h-3 w-3 text-gray-400" /></span>}
+            {stage === 'working' && <span title="In process"><Loader2 className="h-3 w-3 animate-spin text-brand-500" /></span>}
+            {stage === 'waiting' && <span title="Waiting on you"><MessageCircleQuestion className="h-3 w-3 text-amber-500" /></span>}
+          </span>
+        )}
       </button>
       <button
         type="button"

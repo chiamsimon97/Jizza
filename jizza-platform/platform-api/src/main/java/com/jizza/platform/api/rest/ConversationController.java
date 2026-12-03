@@ -33,12 +33,16 @@ public class ConversationController {
     this.conversations = conversations;
   }
 
-  /** Newest activity first, pinned on top; {@code q} searches titles and messages. */
+  /**
+   * Newest activity first, pinned on top; {@code q} searches titles and messages. {@code threads}
+   * lists threads beside main chats (the list's "Led by" filter needs them).
+   */
   @GetMapping
   public List<ConversationSummaryDto> list(@RequestParam(defaultValue = "50") int limit,
                                            @RequestParam(defaultValue = "false") boolean archived,
-                                           @RequestParam(required = false) String q) {
-    return conversations.summaries(CurrentUser.userId(), limit, archived, q);
+                                           @RequestParam(required = false) String q,
+                                           @RequestParam(defaultValue = "false") boolean threads) {
+    return conversations.summaries(CurrentUser.userId(), limit, archived, q, threads);
   }
 
   @PostMapping

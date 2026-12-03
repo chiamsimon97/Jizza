@@ -14,7 +14,13 @@ public interface ConversationStore {
   List<ConversationDto> list(UUID userId, int limit);
 
   /** Newest activity first, pinned on top. {@code query} matches titles and message text. */
-  List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query);
+  default List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query) {
+    return summaries(userId, limit, archived, query, false);
+  }
+
+  /** As above; {@code threads} lists threads beside main chats even when not searching. */
+  List<ConversationSummaryDto> summaries(UUID userId, int limit, boolean archived, String query,
+                                         boolean threads);
 
   ConversationDto get(UUID userId, UUID conversationId);
 
