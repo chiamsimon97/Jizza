@@ -26,7 +26,7 @@ function show(props: Partial<Parameters<typeof MetroMap>[0]> = {}) {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('MetroMap', () => {
-  it('draws a station for each stage and a dot for each job, each with words as well as colour', () => {
+  it('draws a station for each step and a dot for each job, each with words as well as colour', () => {
     show()
     const svg = screen.getByRole('group', { name: 'Metro map of live jobs' })
     expect(within(svg).getByRole('group', { name: 'Feature idea, 3 open jobs' })).toBeInTheDocument()
@@ -36,7 +36,7 @@ describe('MetroMap', () => {
     expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
       'JOB-1, Job 1, On track, held by Priya Nair',
       'JOB-2, Job 2, Past due, sent back (attempt 2), held by Priya Nair',
-      'JOB-3, confidential job, Due soon, waiting in the team queue',
+      'JOB-3, confidential job, Due soon, waiting in the shared queue',
     ])
   })
 

@@ -12,7 +12,7 @@ const report: JobReport = {
   ],
   filled: 1, total: 2, gates: [{ stage: 'QA sign-off', decision: 'approved', comment: 'Looks good', by: 'Meera', at: '2026-12-01T00:00:00Z' }],
   stages: [{ stage: 'PM', attempts: 2, seconds: 7200, doneBy: ['Priya Nair'] }], totalSeconds: 86400 * 3, reworkCount: 1, files: [],
-  summary: { text: 'JOB-1 went through 1 stage.', draft: true },
+  summary: { text: 'JOB-1 went through 1 step.', draft: true },
 }
 
 describe('ReportSection', () => {

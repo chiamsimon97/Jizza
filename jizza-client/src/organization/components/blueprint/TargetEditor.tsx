@@ -26,10 +26,10 @@ export function UnitSelect({ value, onChange, units, label, disabled }: {
     <div className="space-y-1">
       <select aria-label={label} className={`${fieldClass} ${gone ? 'border-red-400' : ''}`} disabled={disabled}
         value={gone ? '' : value ?? ''} onChange={e => onChange(e.target.value)}>
-        <option value="">Choose a unit</option>
+        <option value="">Choose a team</option>
         {active.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
       </select>
-      {gone && <p role="alert" className="text-xs text-red-600 dark:text-red-400">This unit no longer exists. Choose a unit.</p>}
+      {gone && <p role="alert" className="text-xs text-red-600 dark:text-red-400">This team no longer exists. Choose a team.</p>}
     </div>
   )
 }
@@ -57,13 +57,13 @@ function Destination({ row, onChange, org, label, disabled }: { row: TargetRow; 
     <div className="flex min-w-0 flex-1 gap-1.5">
       <select aria-label={`${label} goes to`} className={`${fieldClass} w-24 shrink-0`} disabled={disabled} value={toSeat ? 'seat' : 'unit'}
         onChange={e => onChange(e.target.value === 'seat' ? { value: row.value, seatId: '' } : { value: row.value, unitId: '' })}>
-        <option value="unit">Unit</option>
+        <option value="unit">Team</option>
         <option value="seat">Seat</option>
       </select>
       <div className="min-w-0 flex-1">
         {toSeat
           ? <SeatSelect label={`${label} seat`} value={row.seatId} seats={org.seats} units={org.units} disabled={disabled} onChange={id => onChange({ ...row, seatId: id })} />
-          : <UnitSelect label={`${label} unit`} value={row.unitId} units={org.units} disabled={disabled} onChange={id => onChange({ ...row, unitId: id })} />}
+          : <UnitSelect label={`${label} team`} value={row.unitId} units={org.units} disabled={disabled} onChange={id => onChange({ ...row, unitId: id })} />}
       </div>
     </div>
   )
@@ -114,16 +114,16 @@ export function TargetEditor({ value, onChange, org, fields, kinds, label = 'Tar
       )}
       {kind === 'unit' && (
         <>
-          <UnitSelect label={`${label}: unit`} value={value?.unitId} units={org.units} disabled={readOnly} onChange={id => set({ unitId: id })} />
+          <UnitSelect label={`${label}: team`} value={value?.unitId} units={org.units} disabled={readOnly} onChange={id => set({ unitId: id })} />
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700 dark:text-gray-300">
-            <Check label="and the units below it" checked={!!value?.includeBelow} disabled={readOnly} onChange={v => set({ includeBelow: v || undefined })} />
+            <Check label="and the teams below it" checked={!!value?.includeBelow} disabled={readOnly} onChange={v => set({ includeBelow: v || undefined })} />
             {headOption && <Check label="the head seat only" checked={!!value?.headOnly} disabled={readOnly} onChange={v => set({ headOnly: v || undefined })} />}
           </div>
         </>
       )}
       {need && (
         <label className="flex flex-col gap-0.5 text-xs font-medium text-gray-600 dark:text-gray-400">
-          {need === 'unit' ? 'Field that holds the unit' : 'Field that holds the person'}
+          {need === 'unit' ? 'Field that holds the team' : 'Field that holds the person'}
           <select aria-label={`${label}: field`} className={fieldClass} disabled={readOnly} value={value?.field ?? ''} onChange={e => set({ field: e.target.value })}>
             <option value="">Choose a field</option>
             {fieldChoices.map(k => <option key={k.field.key} value={k.field.key}>{k.field.label || k.field.key} ({k.from})</option>)}

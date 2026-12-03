@@ -168,7 +168,7 @@ export function dotWords(d: Pick<PanelDot, 'clock' | 'sentBack' | 'attempt'>): s
 
 /** What a screen reader hears for a dot, and what the readout shows. */
 export function dotLabel(d: PanelDot, now = Date.now()): string {
-  const holder = d.queued ? 'waiting in the team queue' : d.holder ? `held by ${d.holder}${d.actingFor ? ' (acting for someone)' : ''}` : 'nobody assigned yet'
+  const holder = d.queued ? 'waiting in the shared queue' : d.holder ? `held by ${d.holder}${d.actingFor ? ' (acting for someone)' : ''}` : 'nobody assigned yet'
   const left = timeLeft(d.dueAt, now)
   return `${d.number}, ${d.confidential ? 'confidential job' : d.title}, ${dotWords(d)}, ${holder}${left ? `, ${left}` : ''}`
 }

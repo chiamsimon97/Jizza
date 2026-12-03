@@ -36,7 +36,7 @@ describe('UnitNotesDialog', () => {
     expect(screen.queryByRole('button', { name: 'Remove this note' })).toBeNull()
   })
 
-  it('says so when the unit is out of reach', async () => {
+  it('says so when the team is out of reach', async () => {
     vi.spyOn(organizationApi, 'unitNotes').mockRejectedValue(new Error('404'))
     open()
     expect(await screen.findByRole('alert')).toHaveTextContent(/sit in or oversee/)

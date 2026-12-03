@@ -27,10 +27,10 @@ export function UnitNotesDialog({ unitId, unitName, onClose }: { unitId: string;
   return (
     <Dialog open title={`Notes on ${unitName}`} onClose={onClose}>
       {page.isPending && <div className="flex justify-center py-6" role="status"><Spinner /><span className="sr-only">Loading notes</span></div>}
-      {page.isError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">You can read the notes of a unit you sit in or oversee.</p>}
+      {page.isError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">You can read the notes of a team you sit in or oversee.</p>}
       {page.data && (
         <div className="space-y-3">
-          <p className="text-xs text-gray-500 dark:text-gray-400">Short facts about how this unit works. Jizza’s agents may read them when you ask them to help with work; they are never learned or remembered.</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Short facts about how this team works. Jizza’s agents may read them when you ask them to help with work; they are never learned or remembered.</p>
           {page.data.notes.length === 0 && <p className="text-sm text-gray-600 dark:text-gray-400">No notes yet.</p>}
           <ul className="space-y-2">
             {page.data.notes.map(n => (

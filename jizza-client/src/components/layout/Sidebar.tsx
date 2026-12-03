@@ -69,7 +69,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
         {!collapsed && <span className="truncate">{hub.label}</span>}
         {to === '/tasks' && myWork.open > 0 && (
           <span
-            aria-label={`${myWork.open} open stages in My work`}
+            aria-label={`${myWork.open} open steps in My work`}
             className={`grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white ${
               collapsed ? 'absolute right-1 top-0.5 min-w-[1rem] px-1 text-[10px] leading-4' : 'ml-auto'
             }`}

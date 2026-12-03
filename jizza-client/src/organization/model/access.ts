@@ -24,7 +24,7 @@ export const ORG_PERMISSIONS: OrgPermission[] = [
   { name: 'org_tree_view', label: 'See the org chart', roles: ALL, needs: null },
   { name: 'org_tree_manage', label: 'Change the org chart', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_seats_manage', label: 'Manage seats', roles: MANAGERS, needs: 'org_tree_view' },
-  { name: 'org_positions_manage', label: 'Manage positions and access', roles: MANAGERS, needs: 'org_tree_view' },
+  { name: 'org_positions_manage', label: 'Manage job titles and access', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_settings_manage', label: 'Manage Blueprints settings', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_templates_install', label: 'Install template packs', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'blueprint_view', label: 'See blueprints', roles: ALL, needs: 'org_tree_view' },
@@ -52,9 +52,9 @@ export const isCeilingLimited = (permission: string) => (BY_NAME.get(permission)
 
 export const SCOPES: { value: GrantScope; label: string; covers: string }[] = [
   { value: 'ORG', label: 'Whole organization', covers: 'The whole tree' },
-  { value: 'SUBTREE', label: 'Own unit and below', covers: "The seat's unit and every unit below it" },
-  { value: 'UNIT', label: 'Own unit', covers: "The seat's unit only" },
-  { value: 'SEAT', label: 'Own seat', covers: "Only jobs and stages on the person's own seats" },
+  { value: 'SUBTREE', label: 'Own team and below', covers: "The seat's team and every team below it" },
+  { value: 'UNIT', label: 'Own team', covers: "The seat's team only" },
+  { value: 'SEAT', label: 'Own seat', covers: "Only jobs and steps on the person's own seats" },
 ]
 
 /** The short word for a scope, as the server names it. */
@@ -184,7 +184,7 @@ export function grantsProblem(grants: Grant[]): string | null {
   const seen = new Set<string>()
   const held = new Set(grants.map(g => g.permission))
   for (const g of grants) {
-    if (!BY_NAME.has(g.permission)) return `'${g.permission}' is not a permission a position can grant.`
+    if (!BY_NAME.has(g.permission)) return `'${g.permission}' is not a permission a job title can grant.`
     const key = `${g.permission}@${g.scope ?? ''}`
     if (seen.has(key)) return `'${g.permission}' is granted twice at the same scope.`
     seen.add(key)
@@ -210,9 +210,9 @@ export interface CheckRow {
 }
 
 export function givenBy(g: AccessGrant | AccessBlocked): string {
-  if ('source' in g && g.source !== 'POSITION') return g.source === 'OWNER' ? 'Owner, without a position' : 'Admin, without a position'
+  if ('source' in g && g.source !== 'POSITION') return g.source === 'OWNER' ? 'Owner, without a job title' : 'Admin, without a job title'
   const seat = g.seatTitle ? ` (seat ${g.seatTitle})` : ''
-  return `${g.positionName ?? 'A position'}${seat}`
+  return `${g.positionName ?? 'A job title'}${seat}`
 }
 
 /** All fourteen permissions for one person, grants first as the server lists them, then blocked, then not given. */

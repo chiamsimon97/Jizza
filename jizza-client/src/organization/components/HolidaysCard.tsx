@@ -58,7 +58,7 @@ export function CalendarCard({ settings }: { settings: OrgSettings | undefined }
       )}
 
       <h3 className="mt-4 text-sm font-semibold text-gray-900 dark:text-gray-100">Holidays</h3>
-      <p className="text-xs text-gray-600 dark:text-gray-400">Days nobody works. The list starts empty; Jizza does not know your holidays. Stages do not count a holiday as working time.</p>
+      <p className="text-xs text-gray-600 dark:text-gray-400">Days nobody works. The list starts empty; Jizza does not know your holidays. Steps do not count a holiday as working time.</p>
       {list.isPending ? <div className="py-3" role="status"><Spinner /><span className="sr-only">Loading holidays</span></div>
         : list.isError ? <div className="mt-2"><LoadError what="the holidays" onRetry={() => void list.refetch()} /></div>
           : holidays.length === 0 ? <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">No holidays yet.</p> : (

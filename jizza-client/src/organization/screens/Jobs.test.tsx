@@ -33,7 +33,7 @@ function open(opts: { jobs?: JobPage | Error; permissions?: string[]; seats?: Re
 afterEach(() => vi.restoreAllMocks())
 
 describe('Jobs list', () => {
-  it('lists open jobs with their number, priority, blueprint, poster and where each stage is', async () => {
+  it('lists open jobs with their number, priority, blueprint, poster and where each step is', async () => {
     open({ jobs: page([
       summary({ priority: 'urgent', reworkCount: 2 }),
       summary({ id: 'job-2', number: 'JOB-1043', title: 'A secret', confidential: true, stations: [] }),
@@ -45,7 +45,7 @@ describe('Jobs list', () => {
     expect(first).toHaveTextContent('Sent back 2 times')
     expect(first).toHaveTextContent('Feature idea · posted by Sanjay Iyer')
     expect(first).toHaveTextContent('BA · Rohit Bansal')
-    expect(first).toHaveTextContent('UI · in the team queue')
+    expect(first).toHaveTextContent('UI · in the shared queue')
     expect(within(list).getByRole('link', { name: /JOB-1043/ })).toHaveTextContent('Confidential')
   })
 
@@ -116,15 +116,15 @@ const waits: OrgInsights = {
 }
 
 describe('Blueprint panel: where work waits', () => {
-  it('shows median time, past due and sent back per stage from the server, for a person who may see insights', async () => {
+  it('shows median time, past due and sent back per step from the server, for a person who may see insights', async () => {
     const insights = vi.spyOn(organizationApi, 'insights').mockResolvedValue(waits)
     open({ permissions: ['org_tree_view', 'job_post', 'org_insights_view'] })
-    const table = await screen.findByRole('table', { name: /Open stages, median working time/ })
+    const table = await screen.findByRole('table', { name: /Open steps, median working time/ })
     const ba = within(table).getByRole('row', { name: /BA/ })
     expect(within(ba).getAllByRole('cell').map(c => c.textContent)).toEqual(['Feature idea', '2', '2 h 30 min(4 done)', '1', '1'])
     expect(within(table).getByRole('row', { name: /UI/ })).toHaveTextContent('—')
     expect(within(table).queryByRole('row', { name: /Idle/ })).toBeNull()
-    expect(screen.getByText(/This is about stages, not people/)).toBeInTheDocument()
+    expect(screen.getByText(/This is about steps, not people/)).toBeInTheDocument()
     expect(insights).toHaveBeenCalledTimes(1)
   })
 
@@ -134,7 +134,7 @@ describe('Blueprint panel: where work waits', () => {
     const region = await screen.findByRole('region', { name: 'Where work waits' })
     await within(region).findByRole('table')
     expect(region.textContent).not.toMatch(/rank|score|leaderboard|slowest/i)
-    expect(within(region).queryAllByRole('columnheader').map(h => h.textContent)).toEqual(['Stage', 'Blueprint', 'Open now', 'Median time', 'Past due', 'Sent back'])
+    expect(within(region).queryAllByRole('columnheader').map(h => h.textContent)).toEqual(['Step', 'Blueprint', 'Open now', 'Median time', 'Past due', 'Sent back'])
   })
 
   it('says who to ask when the person may not see where work waits, and does not ask the server for it', async () => {

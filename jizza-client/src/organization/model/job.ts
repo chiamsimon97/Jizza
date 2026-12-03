@@ -22,7 +22,7 @@ export type StatusIcon = 'waiting' | 'active' | 'done' | 'back' | 'skipped' | 'q
 
 export const STAGE_STATUS: Record<RunStatus, { label: string; icon: StatusIcon }> = {
   waiting: { label: 'Waiting to start', icon: 'waiting' },
-  queued: { label: 'In the team queue', icon: 'queue' },
+  queued: { label: 'In the shared queue', icon: 'queue' },
   active: { label: 'In progress', icon: 'active' },
   done: { label: 'Done', icon: 'done' },
   sent_back: { label: 'Sent back', icon: 'back' },
@@ -98,7 +98,7 @@ export function routeItems(stages: StageView[]): RouteItem[] {
 
 /** Who has a stage, in words: the person, the queue, or nobody yet. */
 export function holderText(s: StageView): string {
-  if (s.status === 'queued') return 'Waiting in the team queue'
+  if (s.status === 'queued') return 'Waiting in the shared queue'
   if (s.status === 'skipped') return 'Not needed on this job'
   return s.assigneeName ?? (s.unitName ? `${s.unitName}, nobody assigned yet` : 'Nobody assigned yet')
 }
@@ -114,10 +114,10 @@ const enteredEvent = (events: JobEvent[], s: StageView) =>
 export function stageNote(s: StageView, events: JobEvent[]): string | null {
   const badge = (enteredEvent(events, s)?.payload?.badge as string | null | undefined) ?? s.badge
   if (!badge) return null
-  if (badge === 'account Owner') return 'Nobody else could take this stage, so it went to the account Owner.'
+  if (badge === 'account Owner') return 'Nobody else could take this step, so it went to the account Owner.'
   if (badge.startsWith('vacant seat')) {
     const planned = badge.slice('vacant seat'.length).replace(/^\s*for\s+/, '').trim()
-    return `The seat is vacant${planned ? `, planned for ${planned}` : ''}. It is held for now by the head of the unit.`
+    return `The seat is vacant${planned ? `, planned for ${planned}` : ''}. It is held for now by the head of the team.`
   }
   if (badge.startsWith('acting for')) return `Acting for ${badge.slice('acting for'.length).trim() || 'someone'}.`
   if (badge.startsWith('head of')) return `Held by the ${badge}, because the seat is vacant.`
@@ -184,9 +184,9 @@ export const levelLabel = (l: ViewLevel) => (l === 'full' ? 'Full view' : l === 
 
 export const levelHelp = (l: ViewLevel) =>
   l === 'progress'
-    ? 'You see stages, holders, attempts and the hand-back, not comments, files or other returns.'
+    ? 'You see steps, holders, attempts and the hand-back, not comments, files or other returns.'
     : l === 'brief'
-      ? 'You see the title, brief, start form and poster only, and your own stage.'
+      ? 'You see the title, brief, start form and poster only, and your own step.'
       : ''
 
 /**
@@ -195,14 +195,14 @@ export const levelHelp = (l: ViewLevel) =>
  */
 export function whyYouCanSee(view: JobView, me: { userId: string; isOwner: boolean }): string {
   if (view.poster.userId === me.userId) return 'you posted it'
-  if (view.stages.some(s => s.assigneeUserId === me.userId)) return view.level === 'full' ? 'you hold, or held, a stage on it' : 'you hold a stage on it'
+  if (view.stages.some(s => s.assigneeUserId === me.userId)) return view.level === 'full' ? 'you hold, or held, a step on it' : 'you hold a step on it'
   if (view.participants.some(p => p.userId === me.userId)) return 'you are on its list of participants'
   if (view.level === 'progress') return view.parent ? `it is a child of ${view.parent.number}, which you can see in full` : 'it is a child of a job you can see in full'
   if (view.level === 'brief') return view.children.length > 0 || view.parent
     ? 'it is linked to a job you can see'
-    : 'you may take a stage that is waiting in a team queue, or you can see one of its child jobs'
+    : 'you may take a step that is waiting in a shared queue, or you can see one of its child jobs'
   if (me.isOwner) return 'you are the Owner of this account'
-  return 'your seat gives you a view of the units this job passes through'
+  return 'your seat gives you a view of the teams this job passes through'
 }
 
 // ── Header words ────────────────────────────────────────────────────────────

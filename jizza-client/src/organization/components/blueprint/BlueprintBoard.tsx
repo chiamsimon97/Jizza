@@ -617,7 +617,7 @@ function StepCard({ node, box, names, isSel, target, canTarget, busyFrom, waitin
         <span className="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{meta.label}</span>
         <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{node.label}</span>
         <span className={`block truncate font-mono text-[11px] ${gone ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}`}>
-          {gone ? 'Choose a unit' : stepSummary(node, names)}
+          {gone ? 'Choose a team' : stepSummary(node, names)}
         </span>
       </span>
       {place !== undefined && (

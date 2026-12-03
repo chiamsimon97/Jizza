@@ -38,7 +38,7 @@ export function settingName(p: CheckProblem): string | null {
     case 'rule': return 'How it is given out'
     case 'exclude': return 'Not the person who held'
     case 'sendBackTo': return 'Can send back to'
-    case 'positions': return 'Positions that may claim'
+    case 'positions': return 'Job titles that may claim'
     case 'teamBlueprintId': return 'Team blueprint'
     case 'to': return 'Whom to tell'
     default: return null

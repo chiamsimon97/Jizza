@@ -14,7 +14,7 @@ const uses: ParentUse[] = [
 const mine = [field('build_link', 'link'), field('release_version'), field('effort_days', 'number'), field('known_limits', 'long_text', false)]
 
 describe('team contract', () => {
-  it('joins what every stage that opens the blueprint relies on, naming who relies on each field', () => {
+  it('joins what every step that opens the blueprint relies on, naming who relies on each field', () => {
     const lines = mustHandBack(uses, mine)
     expect(lines.map(l => l.key)).toEqual(['build_link', 'release_version', 'effort_days', 'known_limits'])
     expect(lines.every(l => l.met)).toBe(true)
@@ -37,25 +37,25 @@ describe('team contract', () => {
     expect(screen.getByText('effort days').closest('li')).toHaveAttribute('data-state', 'met')
   })
 
-  it('reads what a stage returns from its published route, by the name used in "used by"', () => {
+  it('reads what a step returns from its published route, by the name used in "used by"', () => {
     const g = decodeGraph(featureGraph())
     expect(stageReturns(g, 'Engineering')!.map(f => f.key)).toEqual(['build_link', 'release_version'])
-    expect(stageReturns(g, 'No such stage')).toBeNull()
+    expect(stageReturns(g, 'No such step')).toBeNull()
   })
 
-  it('says nothing is promised while no stage opens it', () => {
+  it('says nothing is promised while no step opens it', () => {
     render(<MustHandBackCard lines={[]} hasUses={false} />)
-    expect(screen.getByText(/no stage opens this blueprint/)).toBeInTheDocument()
+    expect(screen.getByText(/no step opens this blueprint/)).toBeInTheDocument()
   })
 })
 
 describe('Used by', () => {
-  it('lists blueprint, stage and what the stage relies on, and handles loading, error and empty', () => {
+  it('lists blueprint, step and what the step relies on, and handles loading, error and empty', () => {
     const { rerender } = render(<UsedByCard uses={uses} loading={false} error={false} onRetry={() => {}} />)
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Feature idea v5Engineeringbuild_link, release_version, effort_days, known_limits')
     rerender(<UsedByCard uses={[]} loading={false} error={false} onRetry={() => {}} />)
-    expect(screen.getByText('No stage opens this blueprint yet.')).toBeInTheDocument()
+    expect(screen.getByText('No step opens this blueprint yet.')).toBeInTheDocument()
     rerender(<UsedByCard uses={[]} loading error={false} onRetry={() => {}} />)
     expect(screen.getByRole('status')).toHaveTextContent('Loading where this is used')
     rerender(<UsedByCard uses={[]} loading={false} error onRetry={() => {}} />)

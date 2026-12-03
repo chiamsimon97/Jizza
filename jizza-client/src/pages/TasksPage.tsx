@@ -54,7 +54,7 @@ export function TasksPage() {
             <Link to="/tasks/my-work" aria-current={active === 'my-work' ? 'page' : undefined} className={tabClass(active === 'my-work')}>
               <Building2 className="h-4 w-4" />My work
               {work.open > 0 && (
-                <span aria-label={`${work.open} open stages`} className="grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white">{badgeText(work.open)}</span>
+                <span aria-label={`${work.open} open steps`} className="grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white">{badgeText(work.open)}</span>
               )}
             </Link>
             <Link to="/tasks/agent" aria-current={active === 'agent' ? 'page' : undefined} className={tabClass(active === 'agent')}>
@@ -67,7 +67,7 @@ export function TasksPage() {
         ? (
           <div className="page">
             <PageHeader icon={Building2} title="My work"
-              description={work.open > 0 ? `${work.open} open stage${work.open === 1 ? '' : 's'} waiting for you.` : 'Stages from the shared accounts you belong to.'} />
+              description={work.open > 0 ? `${work.open} open step${work.open === 1 ? '' : 's'} waiting for you.` : 'Steps from the shared accounts you belong to.'} />
             <MyWork />
           </div>
         )

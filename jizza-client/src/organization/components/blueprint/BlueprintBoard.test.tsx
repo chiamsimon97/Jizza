@@ -31,7 +31,7 @@ const card = (name: string) => screen.getByRole('button', { name })
 describe('BlueprintBoard', () => {
   it('draws a card for each step, and the send-back paths dashed', () => {
     const { container } = render(<Board />)
-    expect(['Start: Start', 'Stage: PM', 'Side by side: Side by side', 'Stage: BA', 'Stage: UI', 'Wait for all: Wait for all', 'Stage: Engineering', 'Hand back: Hand back']
+    expect(['Start: Start', 'Step: PM', 'Side by side: Side by side', 'Step: BA', 'Step: UI', 'Wait for all: Wait for all', 'Step: Engineering', 'Hand back: Hand back']
       .every(n => screen.queryByRole('button', { name: n }))).toBe(true)
     const back = container.querySelectorAll('[data-send-back]')
     expect([...back].map(b => b.getAttribute('data-send-back'))).toEqual(['pm>start', 'ba>pm', 'ui>pm', 'eng>ba', 'eng>ui'])
@@ -41,40 +41,40 @@ describe('BlueprintBoard', () => {
     expect(container.querySelector('svg path[data-wire]')).not.toHaveAttribute('stroke-dasharray')
   })
 
-  it('says what each card is for, and "Choose a unit" where the unit is gone', () => {
+  it('says what each card is for, and "Choose a team" where the team is gone', () => {
     const g = decodeGraph({ nodes: [node('start', 'start', 'Start'), stage('a', 'Review', 'u-gone', 'head_of_unit'), stage('b', 'Build', 'u-eng', 'head_of_unit'), node('done', 'hand_back', 'Hand back')], edges: [edge('start', 'a'), edge('a', 'b'), edge('b', 'done')] })
     render(<Board initial={g} />)
-    expect(card('Stage: Review')).toHaveTextContent('Choose a unit')
-    expect(card('Stage: Build')).toHaveTextContent('Engineering, head of unit')
+    expect(card('Step: Review')).toHaveTextContent('Choose a team')
+    expect(card('Step: Build')).toHaveTextContent('Engineering, head of team')
     expect(card('Start: Start')).toHaveTextContent('The start form')
   })
 
   it('marks a step the check found an error in, with the count in words for a screen reader', () => {
     render(<Board problems={[problem({ node: 'eng' }), problem({ node: 'eng', code: 'b' }), problem({ node: 'ba', severity: 'WARNING' })]} />)
-    expect(card('Stage: Engineering')).toHaveTextContent('2 things to fix')
-    expect(card('Stage: BA')).not.toHaveTextContent('to fix')
+    expect(card('Step: Engineering')).toHaveTextContent('2 things to fix')
+    expect(card('Step: BA')).not.toHaveTextContent('to fix')
   })
 
   it('selects a step on click, and unselects it on a second click', () => {
     render(<Board />)
-    fireEvent.click(card('Stage: BA'))
+    fireEvent.click(card('Step: BA'))
     expect(screen.getByTestId('selected')).toHaveTextContent('ba')
-    expect(card('Stage: BA')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(card('Stage: BA'))
+    expect(card('Step: BA')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(card('Step: BA'))
     expect(screen.getByTestId('selected')).toHaveTextContent('')
   })
 
   it('adds a step after the selected one from the palette, wired in, and selects it; undo takes it back', () => {
     render(<Board />)
-    fireEvent.click(card('Stage: Engineering'))
-    fireEvent.click(screen.getByRole('button', { name: 'Add Gate' }))
+    fireEvent.click(card('Step: Engineering'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add Approval step' }))
     const g = read()
     expect(g.ids).toContain('gate1')
     expect(g.edges).toContain('eng>gate1')
     expect(g.edges).toContain('gate1>done')
     expect(g.edges).not.toContain('eng>done')
     expect(screen.getByTestId('selected')).toHaveTextContent('gate1')
-    expect(card('Gate: Gate')).toBeInTheDocument()
+    expect(card('Approval step: Approval step')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(read().ids).not.toContain('gate1')
@@ -95,11 +95,11 @@ describe('BlueprintBoard', () => {
     expect(read().edges).toContain('b>done')
     // A's exit is wired already; picking it and then B re-wires it, and B can then go nowhere back to A.
     fireEvent.click(screen.getByRole('button', { name: /^Exit of A\./ }))
-    fireEvent.click(card('Stage: B'))
+    fireEvent.click(card('Step: B'))
     expect(read().edges).toContain('a>b')
     expect(read().edges).not.toContain('a>done')
     fireEvent.click(screen.getByRole('button', { name: /^Exit of B\./ }))
-    fireEvent.click(card('Stage: A')) // would loop: refused
+    fireEvent.click(card('Step: A')) // would loop: refused
     expect(read().edges).toContain('b>done')
     expect(read().edges).not.toContain('b>a')
   })
@@ -118,8 +118,8 @@ describe('BlueprintBoard', () => {
 
   it('deletes the selected step with Delete and steps over it, then undo brings it back', () => {
     render(<Board />)
-    fireEvent.click(card('Stage: Engineering'))
-    fireEvent.keyDown(card('Stage: Engineering'), { key: 'Delete' })
+    fireEvent.click(card('Step: Engineering'))
+    fireEvent.keyDown(card('Step: Engineering'), { key: 'Delete' })
     expect(read().ids).not.toContain('eng')
     expect(read().edges).toContain('w1>done')
     fireEvent.keyDown(screen.getByRole('group', { name: 'Blueprint board' }), { key: 'z', ctrlKey: true })
@@ -139,9 +139,9 @@ describe('BlueprintBoard', () => {
     expect(screen.queryByRole('complementary', { name: 'Add a step' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Exit of/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
-    fireEvent.click(card('Stage: BA'))
+    fireEvent.click(card('Step: BA'))
     expect(screen.getByTestId('selected')).toHaveTextContent('ba')
-    fireEvent.keyDown(card('Stage: BA'), { key: 'Delete' })
+    fireEvent.keyDown(card('Step: BA'), { key: 'Delete' })
     expect(read().ids).toContain('ba')
     expect(within(screen.getByRole('group', { name: 'Blueprint board' })).getByRole('status')).toHaveTextContent('Read-only')
   })
@@ -150,7 +150,7 @@ describe('BlueprintBoard', () => {
     render(<Board />)
     const palette = screen.getByRole('complementary', { name: 'Add a step' })
     expect(within(palette).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual([
-      'Add Stage', 'Add Gate', 'Add Side by side', 'Add Wait for all', 'Add Choose path', 'Add Notify', 'Add Hand back',
+      'Add Step', 'Add Approval step', 'Add Side by side', 'Add Wait for all', 'Add Choose path', 'Add Notify', 'Add Hand back',
     ])
   })
 })

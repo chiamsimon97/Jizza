@@ -32,7 +32,7 @@ export function ReturnsForm({ fields, saved, busy, onSaveDraft, onHandBack, unit
   if (fields.length === 0) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-gray-600 dark:text-gray-400">This stage has nothing to fill in. Hand it back when the work is done.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">This step has nothing to fill in. Hand it back when the work is done.</p>
         {canHandBack && <Button size="sm" loading={busy} onClick={() => onHandBack({})}><Send className="h-4 w-4" />{handBackLabel}</Button>}
       </div>
     )

@@ -30,9 +30,9 @@ const state = () => JSON.parse(screen.getByTestId('state').textContent!) as { no
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
 
 describe('Step panel: target and rule', () => {
-  it('chooses a unit target and keeps a rule that fits it; a seat target brings the seat holder rule', () => {
+  it('chooses a team target and keeps a rule that fits it; a seat target brings the seat holder rule', () => {
     render(<Harness selected="ba" />)
-    expect(screen.getByLabelText('Target: unit')).toHaveValue('u-back')
+    expect(screen.getByLabelText('Target: team')).toHaveValue('u-back')
     expect(screen.getByLabelText('Assignment rule')).toHaveValue('least_busy')
     change(screen.getByLabelText('Target: who it is for'), 'seat')
     expect(state().node.config.target).toEqual({ kind: 'seat' })
@@ -44,35 +44,35 @@ describe('Step panel: target and rule', () => {
     expect(within(rule).getAllByRole('option').map(o => o.textContent)).toEqual(['Seat holder'])
   })
 
-  it('offers the unit rules for a unit, and positions to claim from a queue', () => {
+  it('offers the team rules for a team, and job titles to claim from a queue', () => {
     render(<Harness selected="pm" />)
     expect(within(screen.getByLabelText('Assignment rule')).getAllByRole('option').map(o => o.textContent))
-      .toEqual(['Head of unit', 'Team queue (claim)', 'Round robin', 'Least busy'])
-    const claim = screen.getByRole('group', { name: 'Positions that may claim it' })
+      .toEqual(['Head of team', 'Shared queue (claim)', 'Round robin', 'Least busy'])
+    const claim = screen.getByRole('group', { name: 'Job titles that may claim it' })
     expect(within(claim).getByLabelText('Team Head')).toBeChecked()
     fireEvent.click(within(claim).getByLabelText('CEO'))
     expect(state().node.config.positions).toEqual(['p-lead', 'p-ceo'])
     change(screen.getByLabelText('Assignment rule'), 'head_of_unit')
-    expect(screen.queryByRole('group', { name: 'Positions that may claim it' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Job titles that may claim it' })).toBeNull()
   })
 
-  it('includes the units below, and says a unit that no longer exists must be chosen again', () => {
+  it('includes the teams below, and says a team that no longer exists must be chosen again', () => {
     render(<Harness selected="eng" />)
-    fireEvent.click(screen.getByLabelText('and the units below it'))
+    fireEvent.click(screen.getByLabelText('and the teams below it'))
     expect(state().node.config.target.includeBelow).toBe(true)
   })
 
-  it('shows "choose a unit" for a unit that is gone', () => {
+  it('shows "choose a team" for a team that is gone', () => {
     const g = decodeGraph({ nodes: [node('start', 'start', 'Start'), stage('a', 'A', 'u-gone', 'head_of_unit'), node('done', 'hand_back', 'Hand back')], edges: [edge('start', 'a'), edge('a', 'done')] })
     render(<Harness graph={g} selected="a" />)
-    expect(screen.getByLabelText('Target: unit')).toHaveValue('')
-    expect(screen.getByRole('alert')).toHaveTextContent('This unit no longer exists. Choose a unit.')
-    change(screen.getByLabelText('Target: unit'), 'u-eng')
+    expect(screen.getByLabelText('Target: team')).toHaveValue('')
+    expect(screen.getByRole('alert')).toHaveTextContent('This team no longer exists. Choose a team.')
+    change(screen.getByLabelText('Target: team'), 'u-eng')
     expect(state().node.config.target.unitId).toBe('u-eng')
     expect(screen.queryByText(/no longer exists/)).toBeNull()
   })
 
-  it('reads the unit or the person from a required field of the right type', () => {
+  it('reads the team or the person from a required field of the right type', () => {
     const start = [...FEATURE_START, field('owner_unit', 'unit'), field('lead', 'person'), field('optional_unit', 'unit', false)]
     render(<Harness selected="ba" startForm={start} />)
     change(screen.getByLabelText('Target: who it is for'), 'unit_in_field')
@@ -85,19 +85,19 @@ describe('Step panel: target and rule', () => {
     expect(state().node.config.rule).toBe('seat_holder')
   })
 
-  it('builds a routing table: a field, rows of value to unit, and a default row', () => {
+  it('builds a routing table: a field, rows of value to team, and a default row', () => {
     const start = [...FEATURE_START, field('product_line', 'choice', true, { choices: ['web', 'mobile'] })]
     render(<Harness selected="ba" startForm={start} />)
     change(screen.getByLabelText('Target: who it is for'), 'routing_table')
     change(screen.getByLabelText('Target: routing field'), 'product_line')
     fireEvent.click(screen.getByRole('button', { name: 'Add a row' }))
     change(screen.getByLabelText('Row 1 value'), 'web')
-    change(screen.getByLabelText('Row 1 unit'), 'u-eng')
+    change(screen.getByLabelText('Row 1 team'), 'u-eng')
     fireEvent.click(screen.getByRole('button', { name: 'Add a row' }))
     change(screen.getByLabelText('Row 2 value'), 'mobile')
     change(screen.getByLabelText('Row 2 goes to'), 'seat')
     change(screen.getByLabelText('Row 2 seat'), 's-lead')
-    change(screen.getByLabelText('Default row unit'), 'u-back')
+    change(screen.getByLabelText('Default row team'), 'u-back')
     expect(state().node.config.target).toEqual({
       kind: 'routing_table', field: 'product_line',
       rows: [{ value: 'web', unitId: 'u-eng' }, { value: 'mobile', seatId: 's-lead' }],
@@ -108,8 +108,8 @@ describe('Step panel: target and rule', () => {
   })
 })
 
-describe('Step panel: a stage', () => {
-  it('keeps a review away from the people who held other stages', () => {
+describe('Step panel: a step', () => {
+  it('keeps a review away from the people who held other steps', () => {
     render(<Harness selected="eng" />)
     const group = screen.getByRole('group', { name: 'Not the person who held' })
     expect(within(group).getAllByRole('checkbox').map(c => c.parentElement!.textContent)).toEqual(['PM', 'BA', 'UI'])
@@ -182,7 +182,7 @@ describe('Step panel: a stage', () => {
     expect(state().node.config.maxAttempts).toBeUndefined()
   })
 
-  it('chooses where it can send back to: Start and earlier stages only', () => {
+  it('chooses where it can send back to: Start and earlier steps only', () => {
     render(<Harness selected="eng" />)
     const back = screen.getByRole('group', { name: 'Can send back to' })
     expect(within(back).getAllByRole('checkbox').map(c => c.parentElement!.textContent)).toEqual(['Start', 'PM', 'BA', 'UI'])
@@ -192,7 +192,7 @@ describe('Step panel: a stage', () => {
     expect(state().node.config.sendBackTo).toEqual(['ui', 'start'])
   })
 
-  it('picks a team blueprint only from the published team blueprints of the target unit', () => {
+  it('picks a team blueprint only from the published team blueprints of the target team', () => {
     const team = [
       summary({ id: 'tb1', name: 'Engineering delivery', kind: 'team', ownerUnitId: 'u-eng', currentVersion: 3 }),
       summary({ id: 'tb2', name: 'Draft only', kind: 'team', ownerUnitId: 'u-eng', status: 'draft', currentVersion: null }),
@@ -201,21 +201,21 @@ describe('Step panel: a stage', () => {
     ]
     render(<Harness selected="eng" team={team} />)
     const pick = screen.getByRole('combobox', { name: 'Team blueprint' })
-    expect(within(pick).getAllByRole('option').map(o => o.textContent)).toEqual(['None, the unit does the work itself', 'Engineering delivery (v3)'])
+    expect(within(pick).getAllByRole('option').map(o => o.textContent)).toEqual(['None, the team does the work itself', 'Engineering delivery (v3)'])
     change(pick, 'tb1')
     expect(state().node.config.teamBlueprintId).toBe('tb1')
     change(pick, '')
     expect(state().node.config.teamBlueprintId).toBeUndefined()
   })
 
-  it('asks for a unit target before offering a team blueprint, and flags one that is not available', () => {
+  it('asks for a team target before offering a team blueprint, and flags one that is not available', () => {
     const g = decodeGraph({ nodes: [node('start', 'start', 'Start'), node('a', 'stage', 'A', { rule: 'seat_holder', target: { kind: 'seat', seatId: 's-lead' } }), node('done', 'hand_back', 'Hand back')], edges: [] })
     const { unmount } = render(<Harness graph={g} selected="a" />)
-    expect(screen.getByText(/Choose a unit as the target first/)).toBeInTheDocument()
+    expect(screen.getByText(/Choose a team as the target first/)).toBeInTheDocument()
     unmount()
     const withGone = { ...g, nodes: g.nodes.map(n => (n.id === 'a' ? { ...n, config: { ...n.config, target: { kind: 'unit', unitId: 'u-eng' }, teamBlueprintId: 'tb-gone' } } : n)) }
     render(<Harness graph={withGone} selected="a" team={[]} />)
-    expect(screen.getAllByRole('alert').some(a => /not published for this unit/.test(a.textContent ?? ''))).toBe(true)
+    expect(screen.getAllByRole('alert').some(a => /not published for this team/.test(a.textContent ?? ''))).toBe(true)
   })
 
   it('is read-only when the person may not change the blueprint', () => {
@@ -249,24 +249,24 @@ describe('Step panel: the other steps', () => {
     expect(state().edges).toEqual([{ from: 'start', to: 'c', branch: null }, { from: 'c', to: 'y', branch: 'else' }])
   })
 
-  it('names the seats and units a Notify step tells, and can limit a unit to its head', () => {
+  it('names the seats and teams a Notify step tells, and can limit a team to its head', () => {
     const g: BpGraph = { nodes: [node('start', 'start', 'Start'), node('n', 'notify', 'Tell QA', { to: [] }), node('done', 'hand_back', 'Hand back')], edges: [] }
     render(<Harness graph={g} selected="n" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or unit' }))
-    change(screen.getByLabelText('Tell 1: unit'), 'u-back')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or team' }))
+    change(screen.getByLabelText('Tell 1: team'), 'u-back')
     fireEvent.click(screen.getByLabelText('the head seat only'))
     expect(state().node.config.to).toEqual([{ kind: 'unit', unitId: 'u-back', headOnly: true }])
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or unit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or team' }))
     change(screen.getByLabelText('Tell 2: who it is for'), 'seat')
     change(screen.getByLabelText('Tell 2: seat'), 's-lead')
     expect(state().node.config.to[1]).toEqual({ kind: 'seat', seatId: 's-lead' })
     // A Notify step can tell seats and units, not the poster's manager or a field.
-    expect(within(screen.getByLabelText('Tell 2: who it is for')).getAllByRole('option').map(o => o.textContent)).toEqual(['A seat', 'A unit'])
+    expect(within(screen.getByLabelText('Tell 2: who it is for')).getAllByRole('option').map(o => o.textContent)).toEqual(['A seat', 'A team'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove tell 1' }))
     expect(state().node.config.to).toEqual([{ kind: 'seat', seatId: 's-lead' }])
   })
 
-  it('says what a Gate hands back and gives it the same send-back and limit settings', () => {
+  it('says what an Approval step hands back and gives it the same send-back and limit settings', () => {
     const g = decodeGraph({
       nodes: [node('start', 'start', 'Start'), stage('review', 'Review', 'u-eng', 'head_of_unit'), node('qa', 'gate', 'QA sign-off', { target: { kind: 'unit', unitId: 'u-back' }, rule: 'head_of_unit', sendBackTo: [] }), node('done', 'hand_back', 'Hand back')],
       edges: [edge('start', 'review'), edge('review', 'qa'), edge('qa', 'done')],
@@ -274,7 +274,7 @@ describe('Step panel: the other steps', () => {
     render(<Harness graph={g} selected="qa" />)
     expect(screen.getByText(/qa_decision/)).toBeInTheDocument()
     expect(screen.getByText(/qa_comment/)).toBeInTheDocument()
-    expect(screen.getByText(/Nobody decides a gate on a job they posted/)).toBeInTheDocument()
+    expect(screen.getByText(/Nobody decides an approval step on a job they posted/)).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'Can send back to' })).getByLabelText('Review'))
     expect(state().node.config.sendBackTo).toEqual(['review'])
     expect(screen.queryByRole('group', { name: 'Returns' })).toBeNull()

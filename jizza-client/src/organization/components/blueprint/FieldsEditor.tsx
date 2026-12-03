@@ -12,7 +12,7 @@ export const FIELD_TYPES: { value: FieldType; label: string }[] = [
   { value: 'file', label: 'File' },
   { value: 'choice', label: 'Choice' },
   { value: 'person', label: 'Person' },
-  { value: 'unit', label: 'Unit' },
+  { value: 'unit', label: 'Team' },
   { value: 'text_list', label: 'List of text' },
 ]
 

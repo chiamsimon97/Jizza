@@ -19,8 +19,8 @@ describe('templates', () => {
 
   it('previews each mode, and says merge changes nothing that exists', () => {
     expect(installPreview(it_, 'merge').join(' ')).toMatch(/drafts/)
-    expect(installPreview(it_, 'merge').join(' ')).toMatch(/Changes no unit/)
-    expect(installPreview(it_, 'empty')[0]).toBe('Creates 15 units, 6 levels, 12 positions and 20 seats, all vacant.')
+    expect(installPreview(it_, 'merge').join(' ')).toMatch(/Changes no team/)
+    expect(installPreview(it_, 'empty')[0]).toBe('Creates 15 teams, 6 levels, 12 job titles and 20 seats, all vacant.')
   })
 
   it('has the right checklist for each pack', () => {
@@ -33,7 +33,7 @@ describe('templates', () => {
     const r = { pack: 'it-firm', version: 1, mode: 'merge', at: '', created: { units: 0, levels: 0, positions: 3, seats: 0, blueprints: 2, companyBlueprints: 1, teamBlueprints: 1, published: 0, drafts: 2, repeats: 1 },
       skipped: [{ kind: 'position', name: 'CEO', reason: 'exists' }], chooseUnit: [], notPublished: [], invitationsSent: 0, holidaysAdded: 0 } as InstallReport
     const lines = reportLines(r)
-    expect(lines[0]).toBe('3 positions added, 2 draft blueprints added, 0 units created.')
+    expect(lines[0]).toBe('3 job titles added, 2 draft blueprints added, 0 teams created.')
     expect(lines).toContain('1 repeating job added, switched off until you fill them in.')
     expect(lines).toContain('1 item already here and left alone.')
     expect(lines.at(-1)).toBe('Invitations sent: 0. Holidays added: 0.')
@@ -48,7 +48,7 @@ describe('templates', () => {
 
   it('summarises a preview and an applied import', () => {
     const base = { unitsToCreate: 2, seatsToCreate: 5, seatsToFill: 3, unchanged: 1, errors: [], notes: [] }
-    expect(importSummary({ ...base, applied: false })).toBe('5 seats to add, 3 planned names to fill, 2 units to create, 1 unchanged.')
-    expect(importSummary({ ...base, applied: true })).toMatch(/^Done: 5 seats added, 3 planned names filled, 2 units created, 1 unchanged\. Nobody was invited\.$/)
+    expect(importSummary({ ...base, applied: false })).toBe('5 seats to add, 3 planned names to fill, 2 teams to create, 1 unchanged.')
+    expect(importSummary({ ...base, applied: true })).toMatch(/^Done: 5 seats added, 3 planned names filled, 2 teams created, 1 unchanged\. Nobody was invited\.$/)
   })
 })

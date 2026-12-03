@@ -55,7 +55,7 @@ function JobRow({ job }: { job: JobSummary }) {
               return (
                 <li key={`${s}-${i}`} className="flex items-center gap-1">
                   {who === 'queue' ? <Users className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                  <span className="font-medium">{stage}</span>{who && <> · {who === 'queue' ? 'in the team queue' : who === '—' ? 'nobody assigned yet' : who}</>}
+                  <span className="font-medium">{stage}</span>{who && <> · {who === 'queue' ? 'in the shared queue' : who === '—' ? 'nobody assigned yet' : who}</>}
                 </li>
               )
             })}

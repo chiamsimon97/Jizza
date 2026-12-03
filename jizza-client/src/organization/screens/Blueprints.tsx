@@ -77,7 +77,7 @@ export function Blueprints() {
       ) : (
         <div className="space-y-6">
           <Group title="Company blueprints" rows={company} empty="No company blueprint yet." />
-          <Group title="Team blueprints" rows={team} empty="No team blueprint yet. A unit’s head can make one." />
+          <Group title="Team blueprints" rows={team} empty="No team blueprint yet. A team’s head can make one." />
         </div>
       )}
 

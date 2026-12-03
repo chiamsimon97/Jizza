@@ -40,16 +40,16 @@ describe('OrgChart states', () => {
     expect(await screen.findByRole('region', { name: 'Backend' })).toBeInTheDocument()
   })
 
-  it('invites a first unit when the chart is empty', async () => {
+  it('invites a first team when the chart is empty', async () => {
     open({ tree: { ...acmeTree(), units: [unitRow({})], seats: [] } })
-    expect(await screen.findByText('Start from a template or add your first unit.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add a unit' })).toBeInTheDocument()
+    expect(await screen.findByText('Start from a template or add your first team.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a team' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a seat' })).toBeInTheDocument()
   })
 
   it('offers no add button on an empty chart to someone who may only look', async () => {
     open({ tree: { ...acmeTree(), units: [unitRow({})], seats: [] }, access: memberOnly(), role: 'USER' })
-    expect(await screen.findByText('Start from a template or add your first unit.')).toBeInTheDocument()
+    expect(await screen.findByText('Start from a template or add your first team.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add a/ })).not.toBeInTheDocument()
   })
 
@@ -83,7 +83,7 @@ describe('OrgChart views', () => {
     expect(await screen.findByRole('region', { name: 'Backend' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tree' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Diagram' }))
-    expect(screen.getByRole('group', { name: 'Org diagram of units and their heads' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Org diagram of teams and their heads' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Directory' }))
     expect(screen.getByRole('searchbox')).toBeInTheDocument()
     expect(screen.getByText('Showing 1–8 of 8')).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('OrgChart views', () => {
     expect(await screen.findByRole('searchbox')).toBeInTheDocument()
   })
 
-  it('collapses and expands every unit at once', async () => {
+  it('collapses and expands every team at once', async () => {
     open()
     await screen.findByRole('region', { name: 'Backend' })
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
@@ -103,7 +103,7 @@ describe('OrgChart views', () => {
     expect(screen.getAllByText('Ravi Kumar').length).toBeGreaterThan(0)
   })
 
-  it('opens a unit from the diagram in the tree', async () => {
+  it('opens a team from the diagram in the tree', async () => {
     open({ view: 'diagram' })
     fireEvent.click(await screen.findByRole('button', { name: 'Backend, open in the tree' }))
     expect(screen.getByRole('button', { name: 'Tree' })).toHaveAttribute('aria-pressed', 'true')
@@ -111,15 +111,15 @@ describe('OrgChart views', () => {
   })
 })
 
-describe('OrgChart units', () => {
-  it('adds a unit under the top unit', async () => {
+describe('OrgChart teams', () => {
+  it('adds a team under the top team', async () => {
     open()
     const create = vi.spyOn(organizationApi, 'createUnit').mockResolvedValue(unitRow({ id: 'new', name: 'Design' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Add unit' }))
-    const dialog = within(screen.getByRole('dialog', { name: 'Add a unit under Acme Soft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add team' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a team under Acme Soft' }))
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Design' } })
     fireEvent.change(dialog.getByLabelText(/^Kind/), { target: { value: 'DEPARTMENT' } })
-    fireEvent.click(dialog.getByRole('button', { name: 'Add unit' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Add team' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({ parentId: 'u-root', kind: 'DEPARTMENT', name: 'Design' }))
     expect(await screen.findByText('Added Design under Acme Soft.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -127,16 +127,16 @@ describe('OrgChart units', () => {
 
   it('shows the server\'s reason when a change is refused', async () => {
     open()
-    vi.spyOn(organizationApi, 'createUnit').mockRejectedValue(new ApiError(422, { type: 'about:blank', title: 'Invalid', detail: 'A unit with that name already exists here.', status: 422 }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a unit under Backend' }))
+    vi.spyOn(organizationApi, 'createUnit').mockRejectedValue(new ApiError(422, { type: 'about:blank', title: 'Invalid', detail: 'A team with that name already exists here.', status: 422 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a team under Backend' }))
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Platform' } })
-    fireEvent.click(dialog.getByRole('button', { name: 'Add unit' }))
-    expect(await dialog.findByRole('alert')).toHaveTextContent('A unit with that name already exists here.')
+    fireEvent.click(dialog.getByRole('button', { name: 'Add team' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent('A team with that name already exists here.')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('renames a unit', async () => {
+  it('renames a team', async () => {
     open()
     const update = vi.spyOn(organizationApi, 'updateUnit').mockResolvedValue(unitRow({}))
     fireEvent.click(await screen.findByRole('button', { name: 'Rename Backend' }))
@@ -148,7 +148,7 @@ describe('OrgChart units', () => {
     expect(await screen.findByText('Renamed Backend to Platform.')).toBeInTheDocument()
   })
 
-  it('moves a unit, never offering itself or anything below it', async () => {
+  it('moves a team, never offering itself or anything below it', async () => {
     open()
     const update = vi.spyOn(organizationApi, 'updateUnit').mockResolvedValue(unitRow({}))
     fireEvent.click(await screen.findByRole('button', { name: 'Move Engineering' }))
@@ -160,24 +160,24 @@ describe('OrgChart units', () => {
     expect(await screen.findByText('Moved Engineering under Architecture guild.')).toBeInTheDocument()
   })
 
-  it('refuses to archive a unit that still has seats, and archives an empty one', async () => {
+  it('refuses to archive a team that still has seats, and archives an empty one', async () => {
     const tree = acmeTree()
     tree.units.push(unitRow({ id: 'u-empty', parentId: 'u-root', kind: 'TEAM', name: 'Interns', sort: 3, path: 'u-empty' }))
     open({ tree })
     const archive = vi.spyOn(organizationApi, 'archiveUnit').mockResolvedValue(undefined)
     fireEvent.click(await screen.findByRole('button', { name: 'Archive Backend' }))
     let dialog = within(screen.getByRole('dialog', { name: 'Archive Backend' }))
-    expect(dialog.getByText(/still has 5 seats and 0 units/)).toBeInTheDocument()
-    expect(dialog.getByRole('button', { name: 'Archive unit' })).toBeDisabled()
+    expect(dialog.getByText(/still has 5 seats and 0 teams/)).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Archive team' })).toBeDisabled()
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Archive Interns' }))
     dialog = within(screen.getByRole('dialog', { name: 'Archive Interns' }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Archive unit' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Archive team' }))
     await waitFor(() => expect(archive).toHaveBeenCalledWith('u-empty'))
     expect(await screen.findByText('Archived Interns.')).toBeInTheDocument()
   })
 
-  it('makes a seat the head of its unit', async () => {
+  it('makes a seat the head of its team', async () => {
     open()
     const update = vi.spyOn(organizationApi, 'updateUnit').mockResolvedValue(unitRow({}))
     fireEvent.click(await screen.findByRole('button', { name: 'Make Team Head the head of Backend' }))
@@ -187,22 +187,22 @@ describe('OrgChart units', () => {
 
   it('shows why a head seat could not be set', async () => {
     open()
-    vi.spyOn(organizationApi, 'updateUnit').mockRejectedValue(new ApiError(422, { type: 'about:blank', title: 'Invalid', detail: 'The head seat must be in this unit or below it.', status: 422 }))
+    vi.spyOn(organizationApi, 'updateUnit').mockRejectedValue(new ApiError(422, { type: 'about:blank', title: 'Invalid', detail: 'The head seat must be in this team or below it.', status: 422 }))
     fireEvent.click(await screen.findByRole('button', { name: 'Make Team Head the head of Backend' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('The head seat must be in this unit or below it.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The head seat must be in this team or below it.')
   })
 })
 
 describe('OrgChart seats', () => {
   const made: OrgSeat = seat('new', 'u-back', 'Tester')
 
-  it('adds a seat to a unit', async () => {
+  it('adds a seat to a team', async () => {
     open()
     const create = vi.spyOn(organizationApi, 'createSeat').mockResolvedValue({ ...made } as never)
     fireEvent.click(await screen.findByRole('button', { name: 'Add a seat to Backend' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Add a seat to Backend' }))
     fireEvent.change(dialog.getByLabelText('Seat title'), { target: { value: 'Data Engineer' } })
-    fireEvent.change(dialog.getByLabelText(/^Position/), { target: { value: 'p-eng' } })
+    fireEvent.change(dialog.getByLabelText(/^Job title/), { target: { value: 'p-eng' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Add seat' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
       unitId: 'u-back', positionId: 'p-eng', title: 'Data Engineer', reportsToSeatId: null, plannedHolderName: null, plannedHolderEmail: null,

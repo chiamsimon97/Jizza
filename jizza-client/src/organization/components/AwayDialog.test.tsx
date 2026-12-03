@@ -57,8 +57,8 @@ describe('AwayDialog', () => {
     expect(previewCall).toHaveBeenLastCalledWith({ awayFrom: '2026-12-01', awayTo: '2026-12-12', standInUserId: 'u-ravi' })
     expect(region).toHaveTextContent('Business Analyst, Product → Ravi Kumar')
     expect(region).toHaveTextContent('acting for Me')
-    expect(region).toHaveTextContent('2 open stages not started yet could move')
-    expect(region).toHaveTextContent('1 started stage stays')
+    expect(region).toHaveTextContent('2 open steps not started yet could move')
+    expect(region).toHaveTextContent('1 started step stays')
     expect(region).toHaveTextContent('JOB-1042 Approve → Asha Rao')
     expect(setMine).not.toHaveBeenCalled()
 
@@ -70,15 +70,15 @@ describe('AwayDialog', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('sends moveUnstarted when "Also move stages I have not started" is ticked, and says they will move', async () => {
+  it('sends moveUnstarted when "Also move steps I have not started" is ticked, and says they will move', async () => {
     const { setMine } = open()
     await dates('2026-12-01', '2026-12-12')
     fireEvent.change(screen.getByLabelText(/^Stand-in/), { target: { value: 'u-ravi' } })
-    const box = screen.getByRole('checkbox', { name: /Also move stages I have not started/ })
+    const box = screen.getByRole('checkbox', { name: /Also move steps I have not started/ })
     expect(box).not.toBeChecked()
     fireEvent.click(box)
     const region = await screen.findByRole('region', { name: 'What this leave will do' })
-    expect(region).toHaveTextContent('2 open stages not started yet will move to Ravi Kumar')
+    expect(region).toHaveTextContent('2 open steps not started yet will move to Ravi Kumar')
     fireEvent.click(await screen.findByRole('button', { name: /Save the leave/ }))
     await waitFor(() => expect(setMine).toHaveBeenCalledWith('ws-acme', expect.objectContaining({ moveUnstarted: true })))
   })
@@ -105,7 +105,7 @@ describe('AwayDialog', () => {
 
   it('shows the warnings of the preview in words', async () => {
     const { previewCall } = open()
-    previewCall.mockResolvedValue(preview({ standIn: null, warnings: ['No stand-in: new stages for Business Analyst go to the head of the unit.'] }))
+    previewCall.mockResolvedValue(preview({ standIn: null, warnings: ['No stand-in: new steps for Business Analyst go to the head of the team.'] }))
     await dates('2026-12-01', '')
     const warnings = await screen.findByRole('list', { name: 'Warnings' })
     expect(warnings).toHaveTextContent('Warning. No stand-in')
@@ -115,7 +115,7 @@ describe('AwayDialog', () => {
     const { setMine, onDone } = open({ current: { ...none(), awayFrom: '2026-12-01', awayTo: '2026-12-12', standInUserId: 'u-ravi', standInName: 'Ravi Kumar', moveUnstarted: true } })
     expect(await screen.findByLabelText('From')).toHaveValue('2026-12-01')
     expect(screen.getByLabelText(/^Stand-in/)).toHaveValue('u-ravi')
-    expect(screen.getByRole('checkbox', { name: /Also move stages/ })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /Also move steps/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Clear the leave' }))
     await waitFor(() => expect(setMine).toHaveBeenCalledWith('ws-acme', { awayFrom: null, awayTo: null, standInUserId: null, moveUnstarted: false }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining('cleared')))

@@ -35,13 +35,13 @@ describe('seatState and seatStateLine', () => {
 describe('buildChart', () => {
   const chart = buildChart(acmeTree())
 
-  it('nests units by parent and orders them by sort, then name', () => {
+  it('nests teams by parent and orders them by sort, then name', () => {
     expect(chart.roots).toHaveLength(1)
     expect(chart.roots[0].children.map(c => c.unit.name)).toEqual(['Engineering', 'Architecture guild'])
     expect(flatten(chart.roots).map(n => n.depth)).toEqual([0, 1, 2, 1])
   })
 
-  it('counts seats in a unit and below, and finds the head seat', () => {
+  it('counts seats in a team and below, and finds the head seat', () => {
     const root = chart.roots[0]
     expect(root.seats).toHaveLength(1)
     expect(root.head?.holderLabel).toBe('Asha Rao')
@@ -49,20 +49,20 @@ describe('buildChart', () => {
     expect(root.children[0].head).toBeNull()
   })
 
-  it('gives each seat its position and level chip', () => {
+  it('gives each seat its job title and level chip', () => {
     const lead = chart.entries.get('s-lead')!
     expect(lead.position?.name).toBe('Team Head')
     expect(levelLabel(lead.level)).toBe('L3 Lead')
     expect(levelLabel(null)).toBe('')
   })
 
-  it('shows a unit whose parent is missing at the top instead of losing it', () => {
+  it('shows a team whose parent is missing at the top instead of losing it', () => {
     const tree = acmeTree()
     tree.units = tree.units.filter(u => u.id !== 'u-eng')
     expect(buildChart(tree).roots.map(r => r.unit.name).sort()).toEqual(['Acme Soft', 'Backend'])
   })
 
-  it('draws an empty organization as no units', () => {
+  it('draws an empty organization as no teams', () => {
     expect(buildChart(acmeTree({ units: [], seats: [] })).roots).toEqual([])
   })
 })
@@ -71,12 +71,12 @@ describe('moveTargets', () => {
   const chart = buildChart(acmeTree())
   const eng = chart.roots[0].children[0]
 
-  it('never offers the unit itself, anything below it, or where it already is', () => {
+  it('never offers the team itself, anything below it, or where it already is', () => {
     expect([...descendantIds(eng)].sort()).toEqual(['u-back', 'u-eng'])
     expect(moveTargets(chart, eng).map(n => n.unit.name)).toEqual(['Architecture guild'])
   })
 
-  it('offers every other unit for a team', () => {
+  it('offers every other team for a team', () => {
     const back = eng.children[0]
     expect(moveTargets(chart, back).map(n => n.unit.name)).toEqual(['Acme Soft', 'Architecture guild'])
   })
@@ -105,7 +105,7 @@ describe('directory', () => {
     ])
   })
 
-  it('searches every word across name, email, seat, unit and position', () => {
+  it('searches every word across name, email, seat, team and job title', () => {
     expect(searchRows(rows, 'ravi backend').map(r => r.seatTitle)).toEqual(['Team Head'])
     expect(searchRows(rows, 'ACME.TEST nikhil')).toHaveLength(1)
     expect(searchRows(rows, 'guild')).toHaveLength(1)

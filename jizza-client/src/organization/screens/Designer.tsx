@@ -354,7 +354,7 @@ function DesignerBody({ detail, notice, initialHealth, onReplace }: {
           description="No new job can start on an archived blueprint. Jobs already running carry on.">
           {team && teamUses.uses.length > 0 && (
             <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-              Used by {teamUses.uses.map(u => `${u.blueprintName} v${u.version} (stage ${u.stage})`).join(', ')}.
+              Used by {teamUses.uses.map(u => `${u.blueprintName} v${u.version} (step ${u.stage})`).join(', ')}.
             </p>
           )}
           {actions.archive.error && (

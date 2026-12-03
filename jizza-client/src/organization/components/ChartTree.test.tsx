@@ -19,7 +19,7 @@ function renderTree(a = actions(), collapsed = new Set<string>(), toggle = vi.fn
 }
 
 describe('ChartTree', () => {
-  it('shows each unit with its kind, head and seat count', () => {
+  it('shows each team with its kind, head and seat count', () => {
     renderTree()
     const root = screen.getByRole('region', { name: 'Acme Soft' })
     expect(within(root).getAllByText('Company')[0]).toBeInTheDocument()
@@ -30,7 +30,7 @@ describe('ChartTree', () => {
     expect(within(back).getByText('Head: none')).toBeInTheDocument()
   })
 
-  it('shows a person with the email under the name, their seat, position and level', () => {
+  it('shows a person with the email under the name, their seat, job title and level', () => {
     renderTree()
     const back = screen.getByRole('region', { name: 'Backend' })
     expect(within(back).getByText('Ravi Kumar')).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('ChartTree', () => {
     expect(screen.getByText('for Sunita, no invitation waiting')).toBeInTheDocument()
   })
 
-  it('collapses and expands a unit', () => {
+  it('collapses and expands a team', () => {
     const { toggle } = renderTree(actions(), new Set(['u-back']))
     expect(screen.queryByText('Vacant seat')).not.toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Expand Backend' })
@@ -67,13 +67,13 @@ describe('ChartTree', () => {
     expect(a.seatPerson).toHaveBeenCalledTimes(2)
   })
 
-  it('opens the right action for a unit, and keeps the top unit from moving or archiving', () => {
+  it('opens the right action for a team, and keeps the top team from moving or archiving', () => {
     const a = actions()
     renderTree(a)
     fireEvent.click(screen.getByRole('button', { name: 'Move Backend' }))
     fireEvent.click(screen.getByRole('button', { name: 'Archive Backend' }))
     fireEvent.click(screen.getByRole('button', { name: 'Rename Backend' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add a unit under Backend' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a team under Backend' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add a seat to Backend' }))
     expect(a.moveUnit).toHaveBeenCalled(); expect(a.archiveUnit).toHaveBeenCalled(); expect(a.renameUnit).toHaveBeenCalled()
     expect(a.addUnit).toHaveBeenCalled(); expect(a.addSeat).toHaveBeenCalled()
@@ -96,10 +96,10 @@ describe('ChartTree', () => {
     expect(screen.getAllByText('Ravi Kumar')).toHaveLength(2)
   })
 
-  it('gives a seat manager seat buttons but no unit buttons', () => {
+  it('gives a seat manager seat buttons but no team buttons', () => {
     renderTree(actions({ canTree: false }))
     expect(screen.getByRole('button', { name: 'Add a seat to Backend' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add a unit under Backend' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a team under Backend' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Make .* the head/ })).not.toBeInTheDocument()
   })
 })

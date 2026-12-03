@@ -67,12 +67,12 @@ describe('My work as a tab of Tasks', () => {
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('opens first, with the count on its tab, when stages are waiting', async () => {
+  it('opens first, with the count on its tab, when steps are waiting', async () => {
     mocks(myWork([acme(), family]))
     open('/tasks')
     expect(await screen.findByRole('heading', { name: 'My work' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Tasks' })
-    expect(within(nav).getByLabelText('3 open stages')).toHaveTextContent('3')
+    expect(within(nav).getByLabelText('3 open steps')).toHaveTextContent('3')
     expect(within(nav).getByRole('link', { name: /My work/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByText('No tasks yet')).toBeNull()
   })
@@ -84,7 +84,7 @@ describe('My work as a tab of Tasks', () => {
     await screen.findByRole('navigation', { name: 'Tasks' })
     fireEvent.click(screen.getByRole('link', { name: /My work/ }))
     expect(await screen.findByText('Nothing is waiting for you')).toBeInTheDocument()
-    expect(screen.getByText('New stages assigned to you show up here.')).toBeInTheDocument()
+    expect(screen.getByText('New steps assigned to you show up here.')).toBeInTheDocument()
   })
 
   it('groups cards by account, with its initial, name and the person\'s seat, soonest due first, job numbers beside the account', async () => {
@@ -112,7 +112,7 @@ describe('My work as a tab of Tasks', () => {
 })
 
 describe('My work: doing the work without leaving the Individual account', () => {
-  it('starts a stage and claims one from a queue through /api/me/org-work only', async () => {
+  it('starts a step and claims one from a queue through /api/me/org-work only', async () => {
     mocks(myWork([acme({ claimable: [workItem({ runId: 'r-q', jobNumber: 'JOB-1060', jobTitle: 'Queue job', status: 'queued', queued: true, dueAt: '2026-12-02T04:00:00Z' })] })]))
     const post = vi.spyOn(api, 'post').mockResolvedValue(jobView())
     const access = vi.spyOn(organizationApi, 'access')
@@ -122,7 +122,7 @@ describe('My work: doing the work without leaving the Individual account', () =>
     fireEvent.click(within(card).getByRole('button', { name: 'Start' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${PREFIX}/stages/r-soon/start`))
     const queued = screen.getByRole('listitem', { name: 'JOB-1060 BA' })
-    expect(within(queued).getByText('In the team queue')).toBeInTheDocument()
+    expect(within(queued).getByText('In the shared queue')).toBeInTheDocument()
     fireEvent.click(within(queued).getByRole('button', { name: 'Claim' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${PREFIX}/stages/r-q/claim`))
     expect(access).not.toHaveBeenCalled()
@@ -149,7 +149,7 @@ describe('My work: doing the work without leaving the Individual account', () =>
     expect(within(panel).getByRole('button', { name: /Open in Acme Soft/ })).toBeInTheDocument()
   })
 
-  it('sends back from the panel with a reason, and tells the person why a stage was sent back to them', async () => {
+  it('sends back from the panel with a reason, and tells the person why a step was sent back to them', async () => {
     mocks(myWork([acme()]))
     vi.spyOn(orgWorkApi, 'job').mockResolvedValue(panelJob({
       stages: [stageView('r-pm', 'pm', 'PM', { status: 'done' }), myStage({ attempt: 2, enteredAt: T1 })],
@@ -168,7 +168,7 @@ describe('My work: doing the work without leaving the Individual account', () =>
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${PREFIX}/stages/r-soon/send-back`, { target: 'pm', reason: 'Not ready' }))
   })
 
-  it('answers a gate card with Approve, or Send back with a typed reason from the panel', async () => {
+  it('answers an approval step card with Approve, or Send back with a typed reason from the panel', async () => {
     mocks(myWork([{ ...family, assigned: [{ ...family.assigned[0], gate: true }] }]))
     const gate = withActions(stageView('r-bill', 'budget', 'Budget', { kind: 'gate', status: 'waiting', assigneeUserId: ME, sendBackTo: ['start'] }), 'decide', 'send_back', 'ask_help')
     vi.spyOn(orgWorkApi, 'job').mockResolvedValue(jobView({ stages: [gate] }))
@@ -191,11 +191,11 @@ describe('My work: doing the work without leaving the Individual account', () =>
 
   it('shows "someone else has just handed this back" on a 409 and refreshes the list', async () => {
     const list = mocks(myWork([acme()]))
-    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, { type: 'about:blank', title: 'Conflict', status: 409, detail: 'This stage is no longer open.' }))
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, { type: 'about:blank', title: 'Conflict', status: 409, detail: 'This step is no longer open.' }))
     open()
     const card = await screen.findByRole('listitem', { name: 'JOB-1042 BA' })
     fireEvent.click(within(card).getByRole('button', { name: 'Start' }))
-    expect(await within(card).findByRole('alert')).toHaveTextContent('Someone else has just handed this back. Your entries are kept. This stage is no longer open.')
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Someone else has just handed this back. Your entries are kept. This step is no longer open.')
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(1))
   })
 
@@ -231,10 +231,10 @@ describe('My work: doing the work without leaving the Individual account', () =>
 })
 
 describe('The badge on Routines', () => {
-  it('shows the count of open stages on the Routines entry (which holds Tasks) of the Individual menu', async () => {
+  it('shows the count of open steps on the Routines entry (which holds Tasks) of the Individual menu', async () => {
     mocks(myWork([acme(), family]))
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('PERSONAL'))
-    const badge = await screen.findByLabelText('3 open stages in My work')
+    const badge = await screen.findByLabelText('3 open steps in My work')
     expect(badge).toHaveTextContent('3')
     expect(screen.getByRole('link', { name: /Routines/ })).toContainElement(badge)
   })
@@ -243,13 +243,13 @@ describe('The badge on Routines', () => {
     mocks(myWork([]))
     const { unmount } = renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('PERSONAL'))
     await waitFor(() => expect(orgWorkApi.list).toHaveBeenCalled())
-    expect(screen.queryByLabelText(/open stages in My work/)).toBeNull()
+    expect(screen.queryByLabelText(/open steps in My work/)).toBeNull()
     unmount()
     vi.restoreAllMocks()
     const list = mocks(myWork([acme()]), false)
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('PERSONAL'))
     await waitFor(() => expect(orgWorkApi.status).toHaveBeenCalled())
     expect(list).not.toHaveBeenCalled()
-    expect(screen.queryByLabelText(/open stages in My work/)).toBeNull()
+    expect(screen.queryByLabelText(/open steps in My work/)).toBeNull()
   })
 })

@@ -15,7 +15,7 @@ describe('HealthWarnings', () => {
     expect(items).toHaveLength(2)
     expect(items[0]).toHaveTextContent('Warning. A seat on the route is vacant.')
     expect(items[0]).toHaveTextContent('planned: Kavya')
-    expect(items[0]).toHaveTextContent('Stage: BA')
+    expect(items[0]).toHaveTextContent('Step: BA')
     expect(items[0].querySelector('svg')).not.toBeNull()
     expect(items[1]).toHaveTextContent('Nobody may start this blueprint')
   })

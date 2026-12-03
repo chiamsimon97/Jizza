@@ -53,10 +53,10 @@ describe('Post a job', () => {
     expect(screen.getByLabelText(/Confidential/)).toBeInTheDocument()
   })
 
-  it('shows the route and who gets the first stage', async () => {
+  it('shows the route and who gets the first step', async () => {
     open()
     const preview = await screen.findByRole('region', { name: 'Route preview' })
-    expect(await within(preview).findByText(/First stage: PM/)).toBeInTheDocument()
+    expect(await within(preview).findByText(/First step: PM/)).toBeInTheDocument()
     expect(within(preview).getAllByRole('listitem').length).toBeGreaterThan(3)
   })
 
