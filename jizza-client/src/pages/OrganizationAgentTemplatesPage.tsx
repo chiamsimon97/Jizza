@@ -14,6 +14,7 @@ import { agentsApi, orgAgentTemplatesApi } from '@/api/agents'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { CREATED_PROFILE, Section, errorText } from '@/components/agents/agentParts'
 import type { ActionType, AgentBlueprint, GuardrailMode, OrgAgentTemplate } from '@/types'
+import { confirmAction } from '@/components/ui/confirm'
 
 const KEY = ['agent-templates', 'organization'] as const
 
@@ -53,8 +54,8 @@ export function OrganizationAgentTemplatesPage() {
               <Button size="sm" variant="ghost" onClick={() => setEditing(t)}>Edit</Button>
               {t.status !== 'published'
                 ? <Button size="sm" onClick={() => act(() => orgAgentTemplatesApi.publish(t.id))}>Publish</Button>
-                : <Button size="sm" variant="secondary" onClick={() => act(() => orgAgentTemplatesApi.unpublish(t.id,
-                    window.confirm('Also pause the copies members already have? Cancel keeps them working.')))}>Unpublish</Button>}
+                : <Button size="sm" variant="secondary" onClick={() => { void confirmAction('Also pause the copies members already have? Cancel keeps them working.', { title: 'Unpublish this template', confirmLabel: 'Pause the copies', cancelLabel: 'Keep them working' })
+                    .then(pause => act(() => orgAgentTemplatesApi.unpublish(t.id, pause))) }}>Unpublish</Button>}
               {t.status !== 'published' && (
                 <Button size="sm" variant="ghost" aria-label="Delete" onClick={() => act(() => orgAgentTemplatesApi.remove(t.id))}><Trash2 className="h-3.5 w-3.5" /></Button>
               )}

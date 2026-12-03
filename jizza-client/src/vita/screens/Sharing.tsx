@@ -15,6 +15,7 @@ import { errorText } from '../data'
 import { vitaKeys } from '../queryKeys'
 import { PRESET_LABELS, SECTION_LABELS, accessWords } from '../share'
 import { PRINT_CSS } from './VisitPrep'
+import { confirmAction } from '@/components/ui/confirm'
 
 type Cell = ShareAccess | 'none'
 type Matrix = Partial<Record<ShareSection, Cell>>
@@ -115,7 +116,7 @@ function ShareList({ personId, personName, isSelf, view }: { personId: string; p
               </span>
               <Button size="sm" variant="secondary" onClick={() => setEditing(l)}>Change</Button>
               <Button size="sm" variant="ghost" loading={stop.isPending && stop.variables?.granteeUserId === l.granteeUserId}
-                onClick={() => { if (window.confirm(`Stop sharing ${personName}’s record with ${l.granteeEmail ?? 'this member'}? ${view.note}`)) stop.mutate(l) }}>
+                onClick={() => { void confirmAction(`Stop sharing ${personName}’s record with ${l.granteeEmail ?? 'this member'}? ${view.note}`, { confirmLabel: 'Stop sharing', danger: true }).then(ok => { if (ok) stop.mutate(l) }) }}>
                 Stop sharing
               </Button>
             </li>
@@ -283,7 +284,7 @@ function ConsentNotes({ personId, personName, readOnly }: { personId: string; pe
               </span>
               {c.open && !readOnly && (
                 <Button size="sm" variant="ghost" loading={withdraw.isPending && withdraw.variables?.id === c.id}
-                  onClick={() => { if (window.confirm(`Withdraw this note? If no other note is open, every helper’s share of ${personName}’s record ends now.`)) withdraw.mutate(c) }}>
+                  onClick={() => { void confirmAction(`Withdraw this note? If no other note is open, every helper’s share of ${personName}’s record ends now.`, { confirmLabel: 'Withdraw', danger: true }).then(ok => { if (ok) withdraw.mutate(c) }) }}>
                   Withdraw
                 </Button>
               )}

@@ -19,6 +19,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Field, fieldClass } from '@/components/ui/SlideOver'
 import { BlueprintsSetupCard } from '@/organization/components/BlueprintsSetupCard'
 import type { Invitation, InvitationStatus, JoinRequest, Member, WorkspaceRole } from '@/types'
+import { confirmAction } from '@/components/ui/confirm'
 
 const MEMBERS_KEY = ['workspace', 'members']
 const INVITATIONS_KEY = ['workspace', 'invitations']
@@ -114,7 +115,7 @@ export function MembersPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400">You will lose access to {orgName} until someone adds you again.</p>
               </div>
               <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => {
-                if (window.confirm(`Leave ${orgName}?`)) leave.mutate()
+                void confirmAction(`Leave ${orgName}?`, { confirmLabel: 'Leave', danger: true }).then(ok => { if (ok) leave.mutate() })
               }}><LogOut className="h-4 w-4" />Leave {family ? 'the Family' : 'organization'}</Button>
             </div>
             {leave.error && <p className="mt-3 text-sm text-red-500">{errorText(leave.error)}</p>}
@@ -312,7 +313,7 @@ function MembersTable({ kind }: { kind: string }) {
                       {showRemove && (
                         <Can permission={PERMISSIONS.MEMBERS_REMOVE} mode="disable">
                           <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === m.id}
-                            onClick={() => { if (window.confirm(`Remove ${m.email} from the ${kind}?`)) remove.mutate(m.id) }}>
+                            onClick={() => { void confirmAction(`Remove ${m.email} from the ${kind}?`, { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) remove.mutate(m.id) }) }}>
                             Remove
                           </Button>
                         </Can>
@@ -378,7 +379,7 @@ function RequestsSection({ onSent }: { onSent: (notice: string) => void }) {
               {inv.status === 'PENDING' && (
                 <Can permission={PERMISSIONS.MEMBERS_INVITE} mode="disable">
                   <Button size="sm" variant="ghost" loading={revoke.isPending && revoke.variables === inv.id}
-                    onClick={() => { if (window.confirm(`Revoke the request to ${inv.email}?`)) revoke.mutate(inv.id) }}>
+                    onClick={() => { void confirmAction(`Revoke the request to ${inv.email}?`, { confirmLabel: 'Revoke', danger: true }).then(ok => { if (ok) revoke.mutate(inv.id) }) }}>
                     Revoke
                   </Button>
                 </Can>

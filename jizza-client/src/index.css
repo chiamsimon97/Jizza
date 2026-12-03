@@ -3,102 +3,138 @@
 @tailwind utilities;
 
 /*
- * Themes. Each theme sets the gray (surfaces/text), brand (primary) and accent
- * scales as RGB channels. The dark theme also gets the `dark` class on <html>
- * so the existing dark: variants apply.
+ * Themes (web redesign, phase 1). Each theme sets the gray (surfaces and text), brand (actions and
+ * focus) and accent scales as RGB channels, plus semantic status colours and the agent colours.
+ * The values match the Jizza Browser Agent's tokens, so the web app and the extension read as one
+ * product. The dark theme also gets the `dark` class on <html> so the existing dark: variants apply.
+ *
+ * Light: white panels with a soft lift on a lavender-grey canvas, a tinted sidebar, ink with an
+ * indigo cast and a deep violet brand. Dark: violet-tinted greys, a lighter violet. Sunset: warm
+ * greys and one coral (the accent no longer turns pink half-way up the scale).
  */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --gray-50: 248 250 252;
-  --gray-100: 241 245 249;
-  --gray-200: 226 232 240;
-  --gray-300: 203 213 225;
-  --gray-400: 148 163 184;
-  --gray-500: 100 116 139;
-  --gray-600: 71 85 105;
-  --gray-700: 51 65 85;
-  --gray-800: 30 41 59;
-  --gray-900: 15 23 42;
-  --gray-950: 2 6 23;
+  --gray-50: 247 246 252;
+  --gray-100: 238 236 246;
+  --gray-200: 226 223 238;
+  --gray-300: 200 195 220;
+  --gray-400: 155 150 178;
+  --gray-500: 111 107 138;
+  --gray-600: 85 81 110;
+  --gray-700: 69 66 95;
+  --gray-800: 42 39 66;
+  --gray-900: 21 19 43;
+  --gray-950: 11 10 26;
 
-  --brand-50: 238 242 255;
-  --brand-100: 224 231 255;
-  --brand-200: 199 210 254;
-  --brand-300: 165 180 252;
-  --brand-400: 129 140 248;
-  --brand-500: 79 70 229;
-  --brand-600: 67 56 202;
-  --brand-700: 55 48 163;
-  --brand-800: 49 46 129;
-  --brand-900: 30 27 75;
-  --brand-950: 20 18 54;
+  --brand-50: 243 240 255;
+  --brand-100: 236 231 255;
+  --brand-200: 214 205 254;
+  --brand-300: 186 170 252;
+  --brand-400: 146 120 245;
+  --brand-500: 90 59 224;
+  --brand-600: 74 45 204;
+  --brand-700: 62 36 172;
+  --brand-800: 51 31 140;
+  --brand-900: 39 25 104;
+  --brand-950: 24 15 66;
 
-  --accent-50: 236 254 255;
-  --accent-100: 207 250 254;
-  --accent-200: 165 243 252;
-  --accent-300: 103 232 249;
-  --accent-400: 34 211 238;
-  --accent-500: 6 182 212;
-  --accent-600: 8 145 178;
-  --accent-700: 14 116 144;
-  --accent-800: 21 94 117;
-  --accent-900: 22 78 99;
-  --accent-950: 8 51 68;
+  --accent-50: 245 243 255;
+  --accent-100: 237 233 254;
+  --accent-200: 221 214 254;
+  --accent-300: 196 181 253;
+  --accent-400: 167 139 250;
+  --accent-500: 139 92 246;
+  --accent-600: 124 58 237;
+  --accent-700: 109 40 217;
+  --accent-800: 91 33 182;
+  --accent-900: 76 29 149;
+  --accent-950: 46 16 101;
 
-  --app-bg: var(--gray-50);
-  --sidebar-bg: 255 255 255;
+  /* Status colours, kept apart from the brand so they mean the same thing everywhere. */
+  --ok: 26 122 73;
+  --ok-soft: 227 243 233;
+  --warn: 154 90 0;
+  --warn-soft: 252 241 220;
+  --bad: 192 40 43;
+  --bad-soft: 252 235 235;
 
-  /* Memory Cosmos: one colour per agent, as RGB channels. */
-  --agent-jizza: 79 70 229;
-  --agent-health: 225 29 72;
-  --agent-finance: 217 119 6;
-  --agent-professional: 8 145 178;
-  --agent-other: 100 116 139;
-  --cosmos-bg: 248 250 252;
-  --cosmos-orbit: 203 213 225;
-  --cosmos-text: 30 41 59;
-  --cosmos-pending: 217 119 6;
+  --app-bg: 243 242 249;
+  --sidebar-bg: 233 231 245;
+  --nav-active: 255 255 255;
+  --card-shadow: 0 1px 2px rgb(21 19 43 / 0.05), 0 3px 10px rgb(21 19 43 / 0.04);
+
+  /* One colour per agent, as RGB channels (Memory Cosmos, avatars, agent accents). */
+  --agent-jizza: 90 59 224;
+  --agent-health: 200 30 77;
+  --agent-finance: 180 95 6;
+  --agent-professional: 11 111 128;
+  --agent-other: 111 107 138;
+  --cosmos-bg: 247 246 252;
+  --cosmos-orbit: 200 195 220;
+  --cosmos-text: 42 39 66;
+  --cosmos-pending: 180 95 6;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --gray-50: 248 250 252;
-  --gray-100: 236 239 245;
-  --gray-200: 214 219 229;
-  --gray-300: 178 186 202;
-  --gray-400: 136 146 166;
-  --gray-500: 103 113 134;
-  --gray-600: 69 78 98;
-  --gray-700: 43 51 69;
-  --gray-800: 27 33 47;
-  --gray-900: 18 22 33;
-  --gray-950: 10 13 21;
+  --gray-50: 247 246 251;
+  --gray-100: 236 235 243;
+  --gray-200: 214 212 226;
+  --gray-300: 182 179 196;
+  --gray-400: 139 136 155;
+  --gray-500: 107 104 124;
+  --gray-600: 61 59 75;
+  --gray-700: 45 43 57;
+  --gray-800: 35 34 45;
+  --gray-900: 26 25 34;
+  --gray-950: 17 16 23;
 
-  --brand-50: 238 242 255;
-  --brand-100: 224 231 255;
-  --brand-200: 199 210 254;
-  --brand-300: 165 180 252;
-  --brand-400: 140 150 250;
-  --brand-500: 109 104 245;
-  --brand-600: 92 84 232;
-  --brand-700: 74 66 200;
-  --brand-800: 58 52 150;
-  --brand-900: 44 40 110;
-  --brand-950: 26 24 70;
+  --brand-50: 243 240 255;
+  --brand-100: 231 226 255;
+  --brand-200: 208 199 255;
+  --brand-300: 179 166 255;
+  --brand-400: 160 144 255;
+  --brand-500: 128 104 255;
+  --brand-600: 110 84 240;
+  --brand-700: 92 68 210;
+  --brand-800: 72 56 160;
+  --brand-900: 52 44 118;
+  --brand-950: 41 36 75;
+
+  --accent-50: 245 243 255;
+  --accent-100: 237 233 254;
+  --accent-200: 221 214 254;
+  --accent-300: 196 181 253;
+  --accent-400: 180 160 252;
+  --accent-500: 167 139 250;
+  --accent-600: 139 92 246;
+  --accent-700: 124 58 237;
+  --accent-800: 91 33 182;
+  --accent-900: 60 34 120;
+  --accent-950: 36 20 80;
+
+  --ok: 85 207 142;
+  --ok-soft: 17 48 31;
+  --warn: 240 180 80;
+  --warn-soft: 48 37 15;
+  --bad: 255 115 115;
+  --bad-soft: 58 26 27;
 
   --app-bg: var(--gray-950);
-  --sidebar-bg: var(--gray-900);
+  --sidebar-bg: 21 20 28;
+  --nav-active: 41 36 75;
+  --card-shadow: 0 0 #0000;
 
-  --agent-jizza: 140 150 250;
-  --agent-health: 251 113 133;
-  --agent-finance: 251 191 36;
-  --agent-professional: 34 211 238;
-  --agent-other: 148 163 184;
-  --cosmos-bg: 7 9 16;
-  --cosmos-orbit: 43 51 69;
-  --cosmos-text: 226 232 240;
-  --cosmos-pending: 251 191 36;
+  --agent-jizza: 160 144 255;
+  --agent-health: 251 113 147;
+  --agent-finance: 243 165 60;
+  --agent-professional: 88 199 214;
+  --agent-other: 139 136 155;
+  --cosmos-bg: 10 9 15;
+  --cosmos-orbit: 45 43 57;
+  --cosmos-text: 214 212 226;
+  --cosmos-pending: 243 165 60;
 }
 
 [data-theme='sunset'] {
@@ -115,32 +151,34 @@
   --gray-900: 42 27 25;
   --gray-950: 26 16 15;
 
-  --brand-50: 255 241 238;
-  --brand-100: 255 225 218;
-  --brand-200: 254 199 186;
-  --brand-300: 252 160 140;
-  --brand-400: 248 120 98;
-  --brand-500: 234 88 62;
-  --brand-600: 210 66 46;
-  --brand-700: 175 50 38;
-  --brand-800: 140 42 34;
-  --brand-900: 110 36 30;
-  --brand-950: 66 18 14;
+  --brand-50: 255 243 239;
+  --brand-100: 253 233 226;
+  --brand-200: 250 205 190;
+  --brand-300: 243 166 144;
+  --brand-400: 227 115 88;
+  --brand-500: 201 71 44;
+  --brand-600: 177 60 35;
+  --brand-700: 147 49 30;
+  --brand-800: 120 42 28;
+  --brand-900: 96 35 25;
+  --brand-950: 60 18 12;
 
   --accent-50: 255 247 237;
   --accent-100: 255 237 213;
   --accent-200: 254 215 170;
   --accent-300: 253 186 116;
   --accent-400: 251 146 60;
-  --accent-500: 236 72 153;
-  --accent-600: 219 39 119;
-  --accent-700: 190 24 93;
-  --accent-800: 157 23 77;
-  --accent-900: 131 24 67;
-  --accent-950: 80 7 36;
+  --accent-500: 234 108 40;
+  --accent-600: 214 86 28;
+  --accent-700: 178 64 22;
+  --accent-800: 142 52 24;
+  --accent-900: 116 44 22;
+  --accent-950: 66 22 10;
 
-  --app-bg: var(--gray-50);
-  --sidebar-bg: 255 246 238;
+  --app-bg: 251 246 241;
+  --sidebar-bg: 246 237 228;
+  --nav-active: 255 253 250;
+  --card-shadow: 0 1px 2px rgb(42 27 25 / 0.05), 0 3px 10px rgb(42 27 25 / 0.04);
   --cosmos-bg: 255 250 245;
 }
 
@@ -185,6 +223,11 @@
   }
   .sidebar-bg {
     background-color: rgb(var(--sidebar-bg));
+  }
+  /* The current page in a tinted menu: a lifted tab in light themes, a violet wash in dark. */
+  .nav-active {
+    background-color: rgb(var(--nav-active));
+    box-shadow: var(--card-shadow);
   }
   .brand-gradient {
     background-image: linear-gradient(135deg, rgb(var(--brand-500)), rgb(var(--accent-500)));

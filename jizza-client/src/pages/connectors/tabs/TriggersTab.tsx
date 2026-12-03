@@ -11,6 +11,7 @@ import { Empty, JsonBlock, SectionHeader, Table, errorText, toMachineName } from
 import type { TabProps } from '../ServiceEditorPage'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
+import { confirmAction } from '@/components/ui/confirm'
 
 /**
  * Events in the service: found by polling a list API for items not seen before, or sent by the
@@ -52,7 +53,7 @@ export function TriggersTab({ detail, refresh }: TabProps) {
                   onClick={() => { setTested(t.id); test.mutate(t.id, { onSettled: refresh }) }}><FlaskConical className="h-3.5 w-3.5" /></Button></Can>
                 <Can permission={PERMISSIONS.CONNECTOR_MODIFY} mode="disable"><Button size="sm" variant="ghost" aria-label={`Edit ${t.label}`} onClick={() => setEditing(t)}><Pencil className="h-3.5 w-3.5" /></Button></Can>
                 <Can permission={PERMISSIONS.CONNECTOR_DELETE} mode="disable"><Button size="sm" variant="ghost" aria-label={`Delete ${t.label}`} onClick={() => {
-                  if (window.confirm(`Delete ${t.label}?`)) remove.mutate(t.id)
+                  void confirmAction(`Delete ${t.label}?`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(t.id) })
                 }}><Trash2 className="h-3.5 w-3.5" /></Button></Can>
               </td>
             </tr>

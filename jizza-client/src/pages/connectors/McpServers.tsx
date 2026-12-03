@@ -21,6 +21,7 @@ import { usePermission } from '@/auth/usePermission'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { McpCatalogSection } from './McpCatalog'
+import { confirmAction } from '@/components/ui/confirm'
 
 export const MCP_AUTH_LABELS: Record<McpAuthType, string> = {
   NONE: 'No sign-in, or the server signs you in itself',
@@ -340,7 +341,7 @@ export function McpServerPage() {
             <Button size="sm" variant="ghost" loading={toggle.isPending} onClick={() => toggle.mutate()}><Power className="h-4 w-4" />{server.enabled ? 'Turn off' : 'Turn on'}</Button>
           </Can>
           <Can permission={PERMISSIONS.CONNECTOR_DELETE}>
-            <Button size="sm" variant="danger" loading={remove.isPending} onClick={() => { if (confirm(`Remove ${server.name}? Workflow steps that use it will stop working.`)) remove.mutate() }}><Trash2 className="h-4 w-4" /></Button>
+            <Button size="sm" variant="danger" loading={remove.isPending} onClick={() => { void confirmAction(`Remove ${server.name}? Workflow steps that use it will stop working.`, { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) remove.mutate() }) }}><Trash2 className="h-4 w-4" /></Button>
           </Can>
         </div>
       </div>

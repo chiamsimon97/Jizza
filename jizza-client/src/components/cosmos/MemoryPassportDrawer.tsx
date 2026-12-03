@@ -12,6 +12,7 @@ import { cosmosApi } from '@/api/cosmos'
 import { ApiError } from '@/lib/api'
 import type { ItemKind, MemoryCategory, Passport, PassportStamp } from '@/types'
 import { CATEGORIES, label, type CosmosAgentOption } from './CosmosFilters'
+import { confirmAction } from '@/components/ui/confirm'
 
 interface Props {
   item: { kind: ItemKind; id: string } | null
@@ -85,8 +86,8 @@ export function MemoryPassportDrawer({ item, agents, onClose, onLocate }: Props)
   const busy = act.isPending
 
   const run = (fn: () => Promise<unknown>) => act.mutate(fn)
-  const forget = () => {
-    if (!window.confirm('Forget this for good? No agent will be able to use it again, and it can’t be undone.')) return
+  const forget = async () => {
+    if (!(await confirmAction('Forget this for good? No agent will be able to use it again, and it can’t be undone.', { confirmLabel: 'Forget it', danger: true }))) return
     act.mutate(async () => {
       if (isFact) await cosmosApi.forgetFact(item.id)
       else await cosmosApi.forgetNote(ownerId!, item.id)

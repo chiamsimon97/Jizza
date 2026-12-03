@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import type { MemoryFile, MemoryNode } from '@/types'
 import type { CosmosLayout, PlacedBody } from './useCosmosLayout'
 import { FilePreview } from './FilePreview'
+import { confirmAction } from '@/components/ui/confirm'
 
 interface Props {
   layout: CosmosLayout
@@ -241,7 +242,7 @@ function FileActions({ agentId, fileId, depth, onPreview }: {
       <span>{file.readableChars > 0 ? 'Readable' : 'Stored, not readable yet'}</span>
       <Button size="sm" variant="ghost" onClick={() => onPreview({ agentId, file })}><Eye className="h-3.5 w-3.5" /> View</Button>
       <Button size="sm" variant="ghost" loading={remove.isPending}
-        onClick={() => { if (window.confirm(`Remove "${file.filename}" from this agent’s memory?`)) remove.mutate() }}>
+        onClick={() => { void confirmAction(`Remove "${file.filename}" from this agent’s memory?`, { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) remove.mutate() }) }}>
         <Trash2 className="h-3.5 w-3.5" /> Delete
       </Button>
     </li>

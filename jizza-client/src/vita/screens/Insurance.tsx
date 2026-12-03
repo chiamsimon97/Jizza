@@ -15,6 +15,7 @@ import { errorText, useVitaPeople } from '../data'
 import { personName } from '../labels'
 import { vitaKeys } from '../queryKeys'
 import { canEdit, useShareScope } from '../share'
+import { confirmAction } from '@/components/ui/confirm'
 
 export const POLICY_KINDS: Record<PolicyKind, string> = {
   health: 'Health insurance', super_topup: 'Super top-up', critical_illness: 'Critical illness',
@@ -147,7 +148,7 @@ function PolicyCard({ p, covers, manager, onEdit, onDetail, onOpenDocument }: {
         {manager && <Button size="sm" variant="secondary" onClick={onDetail}>Card and policy details</Button>}
         {manager && (
           <Button size="sm" variant="ghost" loading={remove.isPending}
-            onClick={() => { if (window.confirm(`Remove ${p.providerName ?? 'this policy'}? Its claims stay in each person’s record.`)) remove.mutate() }}>Remove</Button>
+            onClick={() => { void confirmAction(`Remove ${p.providerName ?? 'this policy'}? Its claims stay in each person’s record.`, { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) remove.mutate() }) }}>Remove</Button>
         )}
       </div>
       {remove.error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errorText(remove.error, 'Could not remove the policy.')}</p>}
@@ -330,7 +331,7 @@ function Claims({ personId, name, policies, readOnly, manager }: { personId: str
                   <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>Edit</Button>
                   {manager && (
                     <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables?.id === c.id}
-                      onClick={() => { if (window.confirm('Remove this claim?')) remove.mutate(c) }}>Remove</Button>
+                      onClick={() => { void confirmAction('Remove this claim?', { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) remove.mutate(c) }) }}>Remove</Button>
                   )}
                 </div>
               )}

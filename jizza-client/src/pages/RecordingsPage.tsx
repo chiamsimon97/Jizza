@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { EmptyState, LoadError } from '@/components/ui/EmptyState'
+import { confirmAction } from '@/components/ui/confirm'
 
 /**
  * Tasks recorded in Chrome or in Windows apps: the saved modules, and recordings still being made
@@ -108,7 +109,7 @@ export function RecordingsPage() {
                   <Button size="sm" variant="ghost" aria-label={`Discard ${d.name}`} title="Discard draft"
                     className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
                     loading={discard.isPending && discard.variables === d.id}
-                    onClick={() => { if (window.confirm(`Discard the draft "${d.name}"? Its recorded steps are thrown away.`)) discard.mutate(d.id) }}>
+                    onClick={() => { void confirmAction(`Discard the draft "${d.name}"? Its recorded steps are thrown away.`, { confirmLabel: 'Discard', danger: true }).then(ok => { if (ok) discard.mutate(d.id) }) }}>
                     <Trash2 className="h-4 w-4" />Discard
                   </Button>
                 </Card>

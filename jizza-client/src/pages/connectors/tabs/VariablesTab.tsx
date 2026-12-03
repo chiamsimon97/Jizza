@@ -10,6 +10,7 @@ import { Empty, SectionHeader, Table, errorText } from '../shared'
 import type { TabProps } from '../ServiceEditorPage'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
+import { confirmAction } from '@/components/ui/confirm'
 
 /** Service-wide values the APIs reference as {{var.name}}. */
 export function VariablesTab({ detail, refresh }: TabProps) {
@@ -35,7 +36,7 @@ export function VariablesTab({ detail, refresh }: TabProps) {
               <td className="px-4 py-3 text-right whitespace-nowrap">
                 <Can permission={PERMISSIONS.CONNECTOR_MODIFY} mode="disable"><Button size="sm" variant="ghost" aria-label={`Edit ${v.name}`} onClick={() => setEditing(v)}><Pencil className="h-3.5 w-3.5" /></Button></Can>
                 <Can permission={PERMISSIONS.CONNECTOR_DELETE} mode="disable"><Button size="sm" variant="ghost" aria-label={`Delete ${v.name}`} onClick={() => {
-                  if (window.confirm(`Delete ${v.name}? APIs that use it will stop working.`)) remove.mutate(v.id)
+                  void confirmAction(`Delete ${v.name}? APIs that use it will stop working.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(v.id) })
                 }}><Trash2 className="h-3.5 w-3.5" /></Button></Can>
               </td>
             </tr>
