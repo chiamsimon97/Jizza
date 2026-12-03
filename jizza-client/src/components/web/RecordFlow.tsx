@@ -67,9 +67,17 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
   const r = recording.data
   // The logins saved in the browser it was recorded in, so a password step's login is chosen by
   // name. Asked for only when a step needs one.
-  const needsLogin = r?.status === 'review' && r.kind !== 'desktop' && liveSteps(r.steps).some(s => s.step.meta?.sensitive === true)
+  const needsLogin = r?.status === 'review' && r.kind !== 'desktop'
+    && liveSteps(r.steps).some(s => s.step.meta?.sensitive === true || !!s.step.meta?.loginName)
   const devices = useQuery({ queryKey: ['devices'], queryFn: devicesApi.list, enabled: open && !!needsLogin })
-  const logins = devices.data?.find(d => d.id === r?.deviceId)?.items?.logins
+  // A draft made from a file has no browser of its own: the logins saved in any of this
+  // person's browsers are offered.
+  const logins = r && !r.deviceId
+    ? (devices.data ? uniqueLogins(devices.data.flatMap(d => d.items?.logins ?? [])) : undefined)
+    : devices.data?.find(d => d.id === r?.deviceId)?.items?.logins
+  // A Jizza file's description of the recording starts the description here.
+  const importedDescription = r?.imported?.description
+  useEffect(() => { if (importedDescription) setDescription(d => d || importedDescription) }, [importedDescription])
   const editing = !!r?.sourceWorkflowId
   // Only a draft takes a new version here; one past draft is saved as a new recording.
   const source = useQuery({ queryKey: ['workflow', r?.sourceWorkflowId], queryFn: () => workflowsApi.get(r!.sourceWorkflowId!), enabled: open && editing })
@@ -187,6 +195,12 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
       )}
     </SlideOver>
   )
+}
+
+/** Each saved login once, by its id, in the order the browsers list them. */
+function uniqueLogins<T extends { id: string }>(logins: T[]): T[] {
+  const seen = new Set<string>()
+  return logins.filter(l => (seen.has(l.id) ? false : (seen.add(l.id), true)))
 }
 
 /** What the floating window shows while Chrome records: the live steps and Stop. */

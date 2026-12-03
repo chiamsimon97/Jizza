@@ -318,8 +318,9 @@ export function choosesEachItem(steps: RecordedStep[], s: RecordedStep): boolean
 export interface EarlierValue { variable: string; label: string; asValue: boolean }
 
 /**
- * The named values read before a step, that it can use. Inside a loop, only those read in the same
- * loop; outside, only those read outside any loop (as the server allows).
+ * The named values read before a step, that it can use: those read outside any loop, and inside a
+ * loop also those read earlier in the same loop. A value read inside a loop is never offered after
+ * it (as the server allows; a value read before a loop is given to each item).
  */
 export function earlierValues(steps: RecordedStep[], s: RecordedStep): EarlierValue[] {
   const live = liveSteps(steps)
@@ -328,7 +329,8 @@ export function earlierValues(steps: RecordedStep[], s: RecordedStep): EarlierVa
   for (const step of live) {
     if (step.seq === s.seq) break
     const variable = step.step.meta?.variable
-    if (step.step.action !== 'browser.getText' || !variable || loopOf(live, step)?.seq !== here) continue
+    const readIn = loopOf(live, step)?.seq
+    if (step.step.action !== 'browser.getText' || !variable || (readIn !== undefined && readIn !== here)) continue
     out.push({ variable, label: step.step.label ?? variable, asValue: !!step.step.meta?.readAs && step.step.meta.readAs.as !== 'text' })
   }
   return out

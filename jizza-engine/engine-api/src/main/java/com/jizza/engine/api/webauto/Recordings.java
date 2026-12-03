@@ -30,6 +30,27 @@ public interface Recordings {
     throw new UnsupportedOperationException("Editing recordings is not supported here");
   }
 
+  /**
+   * A saved browser recording (a RECORDED workflow the person owns) as a file to share: its steps
+   * with loops put back in, its inputs, and nothing personal (no input defaults or recorded
+   * values, no saved login ids, previews, file names, address queries or node ids).
+   */
+  default Exported export(Access access, UUID workflowId) {
+    throw new UnsupportedOperationException("Exporting recordings is not supported here");
+  }
+
+  /**
+   * A recording file made into a draft in review, with no browser: a Jizza recording file
+   * ({@code "format": "jizza-recording"}) or a Chrome DevTools Recorder recording, told apart by
+   * their contents. The person reviews and saves it as any other recording.
+   */
+  default Recording importFile(Access access, JsonNode file) {
+    throw new UnsupportedOperationException("Importing recordings is not supported here");
+  }
+
+  /** An exported recording: the name to save it under ({@code <name>.jizza.json}) and the file. */
+  record Exported(String fileName, JsonNode file) {}
+
   /** The workflows that run {@code workflowId} as a step (Run a workflow, For each). */
   default List<Linked> linked(Access access, UUID workflowId) {
     return List.of();
@@ -65,13 +86,23 @@ public interface Recordings {
   /**
    * {@code steps} is null in lists. {@code kind} is {@code web} (a browser, from {@code startUrl})
    * or {@code desktop} (Windows apps, started with a hotkey on the PC; {@code app} is the app it
-   * started in, and there is no start URL).
+   * started in, and there is no start URL). {@code imported}: a draft made from a file, {@code
+   * {"from": "jizza" | "devtools", "skipped": ["Set the window size", ...]}}; it has no browser
+   * ({@code deviceId} is null).
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
                    String startUrl, int stepCount, UUID workflowId, Instant updatedAt,
                    List<RecordedStep> steps, String kind, String app, UUID sourceWorkflowId,
-                   Integer sourceVersion) {
+                   Integer sourceVersion, JsonNode imported) {
+
+    public Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
+                     String startUrl, int stepCount, UUID workflowId, Instant updatedAt,
+                     List<RecordedStep> steps, String kind, String app, UUID sourceWorkflowId,
+                     Integer sourceVersion) {
+      this(id, name, status, deviceId, deviceName, startUrl, stepCount, workflowId, updatedAt,
+          steps, kind, app, sourceWorkflowId, sourceVersion, null);
+    }
 
     public Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
                      String startUrl, int stepCount, UUID workflowId, Instant updatedAt,

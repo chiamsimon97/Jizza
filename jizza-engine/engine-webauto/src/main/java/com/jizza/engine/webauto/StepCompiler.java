@@ -210,6 +210,8 @@ final class StepCompiler {
     final Set<String> outputNames = new HashSet<>();
     /** Inputs of the recording that the loop's steps use, given to each item's run. */
     final Set<String> forwarded = new java.util.LinkedHashSet<>();
+    /** Named values read before the loop that its steps use, given to each item's run whole. */
+    final Set<String> forwardedValues = new java.util.LinkedHashSet<>();
     // Node ids a step brought from the workflow it was opened from (Edit recording) stay the same,
     // so a later step's {{ nodes.step_3.text }} still finds what it reads.
     final Set<String> ids = new HashSet<>(RESERVED_IDS);
@@ -500,17 +502,18 @@ final class StepCompiler {
         if (skip.contains(mapping.getKey())) continue;
         JsonNode from = mapping.getValue().get("from");
         if (from != null && from.isObject()) {
-          String variable = fromVariable(from, at);
           String key = from.path("key").asText("text");
           if (!VARIABLE_KEYS.contains(key)) {
             throw new ValidationException("A value read earlier is used as its text or its value");
           }
+          // "nodes.fare", or inside a loop, a value read before it: "input.fare", given to each item.
+          String source = fromVariable(from, at);
           JsonNode value = valueAt(stepInputs, mapping.getKey());
           if (value != null && value.isValueNode() && !value.asText("").isBlank()) {
             recorded.set(mapping.getKey(), value.deepCopy());
           }
           setAt(stepInputs, mapping.getKey(), Json.mapper().getNodeFactory()
-              .textNode("{{ nodes." + variable + "." + key + " }}"));
+              .textNode("{{ " + source + "." + key + " }}"));
           continue;
         }
         String name = mapping.getValue().path("name").asText("");
@@ -566,16 +569,22 @@ final class StepCompiler {
 
     /** An input of this graph; inside a loop also one of the recording, given to each item. */
     private void addInput(String name, ObjectNode field) {
+      if (forwardedValues.contains(name)) throw sameName(name);
       if (inputNames.add(name)) inputs.add(field);
       if (parent != null) forward(name, field);
     }
 
     private void forward(String name, ObjectNode field) {
+      if (forwardedValues.contains(name)) throw sameName(name);
       forwarded.add(name);
       if (field != null && parent.inputNames.add(name)) parent.inputs.add(field.deepCopy());
     }
 
-    /** The named value a field takes, checked to be read earlier and in the same place. */
+    /**
+     * The named value a field takes, checked to be read earlier and in the same place, as the
+     * expression it is read from: {@code nodes.fare}. A value read before a loop and used inside
+     * it is given to each item's run whole, as an input of the same name: {@code input.fare}.
+     */
     private String fromVariable(JsonNode from, int at) {
       String name = from.path("variable").asText("").strip();
       Variable read = variables.get(name);
@@ -585,12 +594,28 @@ final class StepCompiler {
             + "Use a value read before it");
       }
       if (read.loop() != loopNumber()) {
-        if (read.loop() < 0) {
-          throw new ValidationException("A value read before the loop can't be used inside it yet");
+        if (read.loop() < 0 && loop != null) {
+          forwardValue(name);
+          return "input." + name;
         }
         throw new ValidationException("A value read inside the loop can't be used after it");
       }
-      return name;
+      return "nodes." + name;
+    }
+
+    /** A value read before this loop: each item's run gets it as an input (the read's output). */
+    private void forwardValue(String name) {
+      if (forwardedValues.contains(name)) return;
+      if (inputNames.contains(name) || forwarded.contains(name)) throw sameName(name);
+      forwardedValues.add(name);
+      inputNames.add(name);
+      inputs.add(Json.obj().put("name", name).put("type", "map").put("required", false)
+          .put("label", "The value read as '" + name + "'"));
+    }
+
+    private static ValidationException sameName(String name) {
+      return new ValidationException("'" + name + "' names both a value read before the loop and "
+          + "an input or the loop's item. Give one of them another name");
     }
 
     /**
@@ -747,6 +772,9 @@ final class StepCompiler {
       StringBuilder expr = new StringBuilder("{'").append(inputName).append("': item.label, 'index': index");
       for (String forwarded : child.forwarded) {
         expr.append(", '").append(forwarded).append("': input.").append(forwarded);
+      }
+      for (String value : child.forwardedValues) {
+        expr.append(", '").append(value).append("': nodes.").append(value);
       }
       expr.append('}');
       ObjectNode each = Json.obj().put("workflowId", saved.id().toString())

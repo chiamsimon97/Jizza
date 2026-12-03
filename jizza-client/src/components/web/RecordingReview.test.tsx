@@ -262,4 +262,29 @@ describe('RecordingReview list choices', () => {
       expect(onEdit).toHaveBeenLastCalledWith([{ op: 'delete', seq: 8 }])
     })
   })
+
+  it('says where an imported draft came from, and lets its turned-off steps be turned on', () => {
+    const onEdit = vi.fn()
+    const imported: Recording = { ...recording, deviceId: null, imported: { from: 'jizza', skipped: ['A step made in the builder (Notify me)'] }, steps: [
+      { seq: 0, position: 0, deleted: false, step: { action: 'browser.click', label: 'Click "Inside"', disabled: true, input: {},
+        meta: { imported: 'jizza', note: 'This step was inside a frame; pick its element again', preview: 'p1' } } },
+      { seq: 1, position: 1, deleted: false, step: { action: 'browser.setText', label: 'Set Username', disabled: true, input: { text: '' },
+        meta: { imported: 'jizza', loginName: 'Portal login', loginField: 'username' } } },
+    ] }
+    render(<RecordingReview recording={imported} onEdit={onEdit} />)
+    expect(screen.getByRole('note', { name: 'Imported' })).toHaveTextContent(
+      'Imported from a Jizza recording file. Not imported: A step made in the builder (Notify me).')
+    expect(screen.getByText(/test each step before relying on it/)).toBeInTheDocument()
+    expect(screen.getByTestId('step-note')).toHaveTextContent('inside a frame')
+    expect(screen.getByTestId('login-hint')).toHaveTextContent('The file used the saved login “Portal login”: choose it, then turn the step on.')
+    // No browser recorded it: no page views to show.
+    expect(screen.queryByRole('button', { name: 'See on page' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getAllByLabelText('Turn step on')[0])
+    expect(onEdit).toHaveBeenLastCalledWith([{ op: 'update', seq: 0, patch: { disabled: false } }])
+  })
+
+  it('offers no turning off for a plain recording', () => {
+    render(<RecordingReview recording={recording} onEdit={vi.fn()} />)
+    expect(screen.queryByLabelText('Turn step off')).not.toBeInTheDocument()
+  })
 })

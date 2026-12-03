@@ -122,6 +122,24 @@ public class WebAutomationUseCase {
     return saved;
   }
 
+  /** A saved recording as a file to share, with nothing personal in it. */
+  public Recordings.Exported exportRecording(Access access, UUID workflowId) {
+    Recordings.Exported exported = recordings.export(access, workflowId);
+    audit.record(access.userId(), ActorType.USER, null, "web.recording_exported",
+        workflowId.toString(), Json.obj().put("workflowId", workflowId.toString()));
+    return exported;
+  }
+
+  /** A recording file (Jizza's own, or Chrome DevTools Recorder's) made into a draft in review. */
+  public Recordings.Recording importRecording(Access access, JsonNode file) {
+    Recordings.Recording imported = recordings.importFile(access, file);
+    audit.record(access.userId(), ActorType.USER, null, "web.recording_imported", imported.name(),
+        Json.obj().put("recordingId", imported.id().toString())
+            .put("from", imported.imported() == null ? null : imported.imported().path("from").asText(null))
+            .put("steps", imported.stepCount()));
+    return imported;
+  }
+
   public JsonNode insertableRecording(Access access, UUID id) {
     JsonNode graph = recordings.insertable(access, id);
     audit.record(access.userId(), ActorType.USER, null, "web.recording_inserted", id.toString(),

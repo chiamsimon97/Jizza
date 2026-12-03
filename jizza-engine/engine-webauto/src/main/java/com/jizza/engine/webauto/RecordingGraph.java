@@ -39,6 +39,12 @@ final class RecordingGraph {
   /** A value read earlier by a step named after it: {@code {{ nodes.fare.text }}}. */
   private static final Pattern WHOLE_VARIABLE =
       Pattern.compile("^\\{\\{\\s*nodes\\.([A-Za-z][A-Za-z0-9_]{0,63})\\.(text|value)\\s*}}$");
+  /** Inside a loop, a value read before it, given to each item: {@code {{ input.fare.text }}}. */
+  private static final Pattern WHOLE_OUTER_VALUE =
+      Pattern.compile("^\\{\\{\\s*input\\.([A-Za-z][A-Za-z0-9_]{0,63})\\.(text|value)\\s*}}$");
+  /** A value a loop gives each item's run whole: {@code 'fare': nodes.fare} in its input. */
+  private static final Pattern FORWARDED_VALUE =
+      Pattern.compile("'([A-Za-z][A-Za-z0-9_]{0,63})'\\s*:\\s*nodes\\.([A-Za-z][A-Za-z0-9_]{0,63})\\b");
   private static final int MAX_STEPS = 500;
 
   private RecordingGraph() {}
@@ -103,6 +109,8 @@ final class RecordingGraph {
     final Set<String> variables = new HashSet<>();
     /** Inside a loop: the names of each item and its place, given by the loop itself. */
     Set<String> loopInputs = Set.of();
+    /** Inside a loop: the values read before it that each item's run is given. */
+    Set<String> outerValues = Set.of();
     String loopItemCss;
     java.util.function.Function<String, JsonNode> children;
     int seq;
@@ -272,6 +280,14 @@ final class RecordingGraph {
       childDefaults.putAll(defaults);
       Walk inner = new Walk(childNodes, childOutgoing, childDefaults);
       inner.loopInputs = Set.of(inputName, "index");
+      Set<String> given = new HashSet<>();
+      Matcher forwarded = FORWARDED_VALUE.matcher(config.path("inputExpr").asText(""));
+      while (forwarded.find()) {
+        if (forwarded.group(1).equals(forwarded.group(2)) && variables.contains(forwarded.group(1))) {
+          given.add(forwarded.group(1));
+        }
+      }
+      inner.outerValues = given;
       inner.loopItemCss = inputs.path("itemCss").asText(null);
       inner.seq = seq;
       out.addAll(inner.line(inner.next(start.path("id").asText()), null));
@@ -489,16 +505,24 @@ final class RecordingGraph {
       return !known;
     }
 
-    /** The named value {@code value} takes, when it is exactly one read by a step here. */
+    /**
+     * The named value {@code value} takes, when it is exactly one read by a step here, or inside
+     * a loop one read before it that the loop gives each item.
+     */
     private String variableName(JsonNode value) {
       if (value == null || !value.isTextual()) return null;
       Matcher m = WHOLE_VARIABLE.matcher(value.asText().strip());
-      return m.matches() && variables.contains(m.group(1)) ? m.group(1) : null;
+      if (m.matches()) return variables.contains(m.group(1)) ? m.group(1) : null;
+      Matcher outer = WHOLE_OUTER_VALUE.matcher(value.asText().strip());
+      return outer.matches() && outerValues.contains(outer.group(1)) ? outer.group(1) : null;
     }
 
     private static ObjectNode fromVariable(JsonNode value) {
       Matcher m = WHOLE_VARIABLE.matcher(value.asText().strip());
-      m.matches();
+      if (!m.matches()) {
+        m = WHOLE_OUTER_VALUE.matcher(value.asText().strip());
+        m.matches();
+      }
       ObjectNode mapping = Json.obj();
       mapping.putObject("from").put("variable", m.group(1)).put("key", m.group(2));
       return mapping;

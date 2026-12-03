@@ -557,6 +557,47 @@ class WebAutomationWorkflowTest {
   }
 
   @Test
+  void aValueReadBeforeARecordedLoopIsGivenToEachItemsSteps() {
+    EngineHarness harness = new EngineHarness(line());
+    // Recorder Phase 3: the loop's steps type the fare read before the loop.
+    var child = harness.addWorkflow("Invoices - for each Invoice", new WorkflowGraph(List.of(
+        node("start", NodeType.TRIGGER, "{\"recordedEach\":true,\"inputs\":["
+            + "{\"name\":\"invoice\",\"type\":\"text\",\"required\":true},"
+            + "{\"name\":\"index\",\"type\":\"number\",\"required\":false,\"default\":0},"
+            + "{\"name\":\"fare\",\"type\":\"map\",\"required\":false}]}"),
+        node("amount", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.setText\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"inputs\":{\"element\":" + LIST_ELEMENT
+            + ",\"text\":\"{{ input.fare.text }} = {{ input.fare.value }} for {{ input.invoice }}\"}}"),
+        node("end", NodeType.END, null)),
+        List.of(edge("start", "amount"), edge("amount", "end"))));
+    child.setStatus(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);
+    harness.workflow.setGraph(line(
+        node("open", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.open\","
+            + "\"version\":2,\"target\":\"sameBrowser\",\"inputs\":{\"url\":\"https://example.test\"}}"),
+        node("fare", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.getText\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"variable\":\"fare\",\"inputs\":{\"element\":"
+            + LIST_ELEMENT + "}}"),
+        node("list", NodeType.DEVICE_ACTION, "{\"preset\":\"web\",\"action\":\"browser.listItems\","
+            + "\"version\":1,\"target\":\"sameBrowser\",\"eachList\":true,\"inputs\":{\"element\":"
+            + LIST_ELEMENT + ",\"itemCss\":\"li.inv\",\"max\":10}}"),
+        node("each", NodeType.FOR_EACH, "{\"workflowId\":\"" + child.getId() + "\",\"items\":\"nodes.list.items\","
+            + "\"inputExpr\":\"{'invoice': item.label, 'index': index, 'fare': nodes.fare}\","
+            + "\"concurrency\":1,\"maxItems\":10,\"continueOnError\":false,\"recordedEach\":true,"
+            + "\"inputName\":\"invoice\",\"childFingerprint\":\"" + child.getGraphFingerprint() + "\"}"))
+        .toJson());
+    harness.deviceOutputs.put("browser.open", Json.obj().put("sessionId", "s_parent"));
+    harness.deviceOutputs.put("browser.getText", Json.obj().put("text", "Rs 2,345").put("value", 2345));
+    harness.deviceOutputs.put("browser.listItems", listed("INV-1", "INV-2"));
+
+    var run = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "manual");
+
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+    assertThat(harness.deviceRequests.stream().filter(r -> "browser.setText".equals(r.action()))
+        .map(r -> r.input().path("text").asText()).toList())
+        .containsExactly("Rs 2,345 = 2345 for INV-1", "Rs 2,345 = 2345 for INV-2");
+  }
+
+  @Test
   void aValueConditionTakesItsPathFromTheSoftChecksPassed() {
     for (boolean passed : List.of(true, false)) {
       WorkflowNode check = once("check", """

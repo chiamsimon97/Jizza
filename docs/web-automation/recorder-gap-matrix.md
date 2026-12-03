@@ -1,10 +1,11 @@
 # Web recorder: gap matrix against Claude and other recorders
 
-Status: **Phase 1 (G1–G6) built** on 2026-12-03 (`jizza-agent-browser` 0.39.0). **Phase 2 (G7–G10,
-G13) built** on the Jizza side on 2026-12-03, branch `feature/recorder-phase-2`, against
-`jizza-agent-browser` 0.40.0. Phase 3 is not started. The matrix below describes things as they
-stood **before** Phase 1; sections 5 and 6 say what changed. Written against `Jizza` `release/M3_0_0`
-(82d7fbb0) and `jizza-agent-browser` `main` (3653271, 0.38.0).
+Status: **all three phases are built.** Phase 1 (G1–G6) on 2026-12-03 (`jizza-agent-browser`
+0.39.0); Phase 2 (G7–G10, G13) on the Jizza side, branch `feature/recorder-phase-2`, against
+0.40.0; Phase 3 (G11, G12, and values read before a loop used inside it) on branch
+`feature/recorder-phase-3`, with G11 built in the extension (0.41.0) and only a catalog text change
+here. The matrix below describes things as they stood **before** Phase 1; sections 5 to 7 say what
+changed. Written against `Jizza` `release/M3_0_0` (82d7fbb0) and `jizza-agent-browser` `main` (3653271, 0.38.0).
 
 The goal: a person can record any kind of web application, turn the recording into a workflow, and
 run it as often as they like. The rule stays: **replay is deterministic.** Every recorded event
@@ -239,6 +240,35 @@ Known limits:
   (`continueOnError: false`); the For each step can be changed in the builder.
 - The child's Start lists the recording's inputs again; renaming an input in the builder on one
   side only breaks the forward, so rename it by editing the recording.
+
+## 7. Phase 3: what was built
+
+The extension side (closed shadow roots, drags across frames) is `jizza-agent-browser` 0.41.0;
+the Jizza side is the catalog text, values into loops, and export and import
+(`docs/web-automation-v1.md`, "Recorder Phase 3").
+
+| Gap | Recorder (extension 0.41.0) | Jizza | Review and Recordings page | Tests |
+|---|---|---|---|---|
+| G11a Closed shadow roots | records, picks and replays inside closed roots too | none: locators already carry `shadow` | – | extension |
+| G11b Drag across frames | an HTML5 drag picked up in one frame and dropped in another records one `browser.dragDrop` with `to` in the other frame; "Drag this onto that" takes picks in two frames; replay uses real input | catalog description of `browser.dragDrop@1` | – | extension |
+| G8+ Values into loops | – | the For each step's `inputExpr` gives `nodes.<name>`; the child's Start has a `map` input; inside, `{{ input.<name>.text }}`; read back as the value read earlier | **A value read earlier** inside a loop offers values read before it | compiler, read-back round trip, name clashes, engine (each item's step gets the value) |
+| G12 Export | – | `GET /api/web/recordings/export/{id}`: steps with loops spliced in, inputs, nothing personal | **Export** on each saved recording | export stripping (defaults, recorded values, login ids, previews, file names, address queries, node ids, builder steps), file name, owner and kind checks |
+| G12 Import | – | `POST /api/web/recordings/import` (≤ 1 MB): Jizza file or DevTools Recorder JSON, a draft in review with no browser (`deviceId` null, `imported` note, V110) | **Import** (file picker) opens the draft's review; the review says where it came from and what was not imported; steps can be turned off and on; a login's name is shown beside the choice | DevTools mapping (each step type, selectors, aria roles, xpath, pierce, shadow chains, frames, pop-ups, modifiers, skipped list, passwords), step checks, limits, export → import → save gives the same graph, page and review |
+
+Known limits:
+- An imported draft has no browser, so nothing in it has run: save it, then **Edit** it in a
+  browser to step through it. A step inside a frame (DevTools) has to be picked again there.
+- DevTools' `change` becomes typing even on a `<select>`; a dropdown may need its step changed.
+  `waitForElement`'s `count`, `assertedEvents` and per-step timeouts other than
+  `waitForElement`'s are not carried over. A field is taken as a password by its selectors or name
+  (password, PIN, one-time code); one named otherwise keeps the text DevTools wrote down.
+- Export keeps labels and typed text of fields that are not inputs, which can still say what was
+  done (for example a search typed in). Only a list choice's label loses the item recorded.
+- An export has no builder steps (Notify, Run a workflow) and no builder settings (retries,
+  timeouts) on steps; they are listed or left as Jizza's defaults on import.
+- A username from a saved login comes back turned off until a login is chosen, and saved logins
+  are matched by name only on export: import offers the logins of every browser the person has.
+- Like any draft, an imported one is discarded after 7 days in review untouched.
 
 ## Sources
 
