@@ -20,7 +20,7 @@ export function Directory({ chart, members }: { chart: Chart; members: OrgMember
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Search people and seats</span>
         <span className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-          <input type="search" className={`${fieldClass} pl-9`} value={query} placeholder="Name, email, seat or unit"
+          <input type="search" className={`${fieldClass} pl-9`} value={query} placeholder="Name, email, seat or team"
             onChange={e => { setQuery(e.target.value); setPage(1) }} />
         </span>
       </label>
@@ -35,7 +35,7 @@ export function Directory({ chart, members }: { chart: Chart; members: OrgMember
               <tr>
                 <th scope="col" className="px-4 py-2.5 font-medium">Person</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Seat</th>
-                <th scope="col" className="px-4 py-2.5 font-medium">Unit</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Team</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Level</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Seats held</th>
               </tr>

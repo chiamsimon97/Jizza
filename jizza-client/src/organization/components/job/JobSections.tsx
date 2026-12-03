@@ -88,7 +88,7 @@ function StepCard({ step, view, full, me, linkTo }: { step: RouteStep; view: Job
     <li className="rounded-lg border border-gray-200 p-3 dark:border-gray-700" aria-label={step.label}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{step.label}</h3>
-        {step.kind === 'gate' && <span className="text-xs text-gray-600 dark:text-gray-400">Gate</span>}
+        {step.kind === 'gate' && <span className="text-xs text-gray-600 dark:text-gray-400">Approval step</span>}
         <StatusChip status={s.status} />
         {step.attempts.length > 1 && <span className="font-mono text-xs text-gray-600 dark:text-gray-400">Attempt {s.attempt}</span>}
         <StageBadge badge={s.badge} />
@@ -122,8 +122,8 @@ export function RouteSection({ view, me, linkTo }: { view: JobView; me: string; 
   const full = view.level === 'full'
   const items = routeItems(view.stages)
   return (
-    <SectionCard title="Route" hint={`Stages in order. Side-by-side stages are grouped. Sent back: ${view.reworkCount} time${view.reworkCount === 1 ? '' : 's'}.`}>
-      {items.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No stage has opened yet.</p> : (
+    <SectionCard title="Route" hint={`Steps in order. Side-by-side steps are grouped. Sent back: ${view.reworkCount} time${view.reworkCount === 1 ? '' : 's'}.`}>
+      {items.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No step has opened yet.</p> : (
         <ol className="space-y-2">
           {items.map(item => item.kind === 'step'
             ? <StepCard key={item.step.nodeId} step={item.step} view={view} full={full} me={me} linkTo={linkTo} />
@@ -210,7 +210,7 @@ export function ConfidentialNote({ view, canSee }: { view: JobView; canSee: bool
     <Callout icon={Lock} role="note">
       <p className="font-medium">Confidential: only the people on this job and the Owner can see it.</p>
       {canSee && view.participants.length > 0 && <p className="mt-0.5">On the job: {view.participants.map(p => p.name).join(', ')}.</p>}
-      <p className="mt-0.5 text-xs">View access given by units does not reach it. Every view and change is recorded. Its notifications carry no title.</p>
+      <p className="mt-0.5 text-xs">View access given by teams does not reach it. Every view and change is recorded. Its notifications carry no title.</p>
     </Callout>
   )
 }

@@ -64,9 +64,9 @@ export function CreateBlueprintDialog({ org, canCompany, canTeam, unitId, onClos
           </label>
         </fieldset>
         {kind === 'team' && (
-          <Field label="Owner unit">
+          <Field label="Owner team">
             <select className={fieldClass} value={unit} onChange={e => setUnit(e.target.value)} required>
-              <option value="">Choose a unit</option>
+              <option value="">Choose a team</option>
               {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </Field>

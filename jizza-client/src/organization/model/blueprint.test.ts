@@ -55,7 +55,7 @@ describe('adding steps', () => {
   it('adds a step on a free exit, wired from it, named so that no two share a label', () => {
     const g = small()
     const first = insertOnEdge(g, wireAt(g, 'a', null)!, 'stage')!
-    expect(first.graph.nodes.find(n => n.id === first.id)!.label).toBe('Stage 2')
+    expect(first.graph.nodes.find(n => n.id === first.id)!.label).toBe('Step 2')
     const tail = addAfter(first.graph, first.id, null, 'notify')
     expect(tail).toBeNull() // that exit already leads on
     const loose = addAfter({ ...g, edges: g.edges.filter(e => e.from !== 'a') }, 'a', null, 'notify')!
@@ -186,7 +186,7 @@ describe('cases of a Choose path', () => {
 })
 
 describe('what a step can name', () => {
-  it('lets a step send back to Start and the stages before it on its own path, not those beside or after it', () => {
+  it('lets a step send back to Start and the steps before it on its own path, not those beside or after it', () => {
     const g = feature()
     expect(sendBackChoices(g, 'eng').map(c => c.id)).toEqual(['start', 'pm', 'ba', 'ui'])
     expect(sendBackChoices(g, 'ba').map(c => c.id)).toEqual(['start', 'pm'])
@@ -200,7 +200,7 @@ describe('what a step can name', () => {
     expect(fieldsBeside(g, FEATURE_START, 'eng').map(k => k.field.key)).not.toContain('user_stories')
   })
 
-  it('goes with a seat target the seat holder rule, and with a unit target a unit rule', () => {
+  it('goes with a seat target the seat holder rule, and with a team target a team rule', () => {
     expect(ruleFor('seat', 'team_queue')).toBe('seat_holder')
     expect(ruleFor('unit', 'seat_holder')).toBe('head_of_unit')
     expect(ruleFor('unit', 'round_robin')).toBe('round_robin')
@@ -209,16 +209,16 @@ describe('what a step can name', () => {
 })
 
 describe('putting names to ids', () => {
-  it('describes a stage by its target and rule, a Choose path by its cases, a Notify step by whom it tells', () => {
+  it('describes a step by its target and rule, a Choose path by its cases, a Notify step by whom it tells', () => {
     const g = feature()
-    expect(stepSummary(g.nodes.find(n => n.id === 'eng')!, names)).toBe('Engineering, head of unit')
+    expect(stepSummary(g.nodes.find(n => n.id === 'eng')!, names)).toBe('Engineering, head of team')
     expect(targetText({ kind: 'seat', seatId: 's-lead' }, names)).toBe('Team Head')
     expect(targetText({ kind: 'routing_table', field: 'product', rows: [{ value: 'a', unitId: 'u-eng' }], default: { value: '', unitId: 'u-back' } }, names)).toBe('By product, 2 rows')
     expect(stepSummary(node('c', 'choose_path', 'C', { cases: [{ id: 'k', label: 'Big', condition: 'x' }] }), names)).toBe('Big · otherwise')
     expect(stepSummary(node('n', 'notify', 'N', { to: [{ kind: 'unit', unitId: 'u-eng', includeBelow: true }] }), names)).toBe('Tells Engineering and below')
   })
 
-  it('says "choose a unit" for a stage whose unit no longer exists, or was never chosen', () => {
+  it('says "choose a team" for a step whose team no longer exists, or was never chosen', () => {
     expect(needsUnit(stage('a', 'A', 'u-old', 'head_of_unit'), names)).toBe(true)
     expect(needsUnit(stage('a', 'A', 'u-nowhere', 'head_of_unit'), names)).toBe(true)
     expect(needsUnit(stage('a', 'A', 'u-eng', 'head_of_unit'), names)).toBe(false)

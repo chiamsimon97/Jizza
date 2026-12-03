@@ -140,7 +140,7 @@ describe('what a dot says', () => {
   it('reads out number, title, state, holder and time left; a confidential title is not spoken', () => {
     const now = Date.parse('2026-12-01T00:00:00Z')
     expect(dotLabel(dot('pm', { clock: 'due_soon', dueAt: '2026-12-01T02:00:00Z' }), now)).toBe('JOB-1, UPI autopay, Due soon, held by Priya Nair, 2 h left')
-    expect(dotLabel(dot('pm', { queued: true, holder: null }), now)).toContain('waiting in the team queue')
+    expect(dotLabel(dot('pm', { queued: true, holder: null }), now)).toContain('waiting in the shared queue')
     expect(dotLabel(dot('pm', { holder: null }), now)).toContain('nobody assigned yet')
     expect(dotLabel(dot('pm', { confidential: true }), now)).toBe('JOB-1, confidential job, On track, held by Priya Nair')
     expect(dotLabel(dot('pm', { actingFor: true }), now)).toContain('acting for someone')

@@ -85,7 +85,7 @@ function UnitSection({ node, collapsed, toggle, actions }: {
               {node.seats.map(s => <SeatRow key={s.seat.id} entry={s} node={node} actions={actions} />)}
             </ul>
           )}
-          {node.seats.length === 0 && <p className="py-3 text-sm text-gray-500 dark:text-gray-400">No seats in this unit yet.</p>}
+          {node.seats.length === 0 && <p className="py-3 text-sm text-gray-500 dark:text-gray-400">No seats in this team yet.</p>}
           {actions.notes && (
             <div className="pt-1">
               <Button size="sm" variant="ghost" aria-label={`Notes on ${unit.name}`} onClick={() => actions.notes?.(node)}>Notes</Button>
@@ -94,7 +94,7 @@ function UnitSection({ node, collapsed, toggle, actions }: {
           {(actions.canSeats || actions.canTree) && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a seat to ${unit.name}`} onClick={() => actions.addSeat(node)}>Add seat</Button>}
-              {actions.canTree && <Button size="sm" variant="secondary" aria-label={`Add a unit under ${unit.name}`} onClick={() => actions.addUnit(node)}>Add unit</Button>}
+              {actions.canTree && <Button size="sm" variant="secondary" aria-label={`Add a team under ${unit.name}`} onClick={() => actions.addUnit(node)}>Add team</Button>}
               {actions.canTree && <Button size="sm" variant="ghost" aria-label={`Rename ${unit.name}`} onClick={() => actions.renameUnit(node)}>Rename</Button>}
               {actions.canTree && !isRoot && <Button size="sm" variant="ghost" aria-label={`Move ${unit.name}`} onClick={() => actions.moveUnit(node)}>Move</Button>}
               {actions.canTree && !isRoot && <Button size="sm" variant="ghost" aria-label={`Archive ${unit.name}`} onClick={() => actions.archiveUnit(node)}>Archive</Button>}

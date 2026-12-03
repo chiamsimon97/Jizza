@@ -68,7 +68,7 @@ describe('ReturnsForm', () => {
     expect(screen.getByLabelText('effort days')).toHaveValue('3')
   })
 
-  it('a stage with nothing to fill in is handed back with one click', () => {
+  it('a step with nothing to fill in is handed back with one click', () => {
     const onHandBack = vi.fn()
     render(<ReturnsForm fields={[]} saved={null} busy={false} onSaveDraft={vi.fn()} onHandBack={onHandBack} />)
     expect(screen.getByText(/nothing to fill in/)).toBeInTheDocument()

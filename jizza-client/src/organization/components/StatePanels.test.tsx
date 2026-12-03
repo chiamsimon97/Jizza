@@ -25,8 +25,8 @@ describe('StatePanels', () => {
   it('draws the empty chart with its two starting points', () => {
     const onUnit = vi.fn(); const onSeat = vi.fn()
     render(<ChartEmpty onAddUnit={onUnit} onAddSeat={onSeat} />)
-    expect(screen.getByText('Start from a template or add your first unit.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Add a unit' }))
+    expect(screen.getByText('Start from a template or add your first team.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a team' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add a seat' }))
     expect(onUnit).toHaveBeenCalled(); expect(onSeat).toHaveBeenCalled()
   })

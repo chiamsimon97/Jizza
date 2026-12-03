@@ -23,14 +23,14 @@ export function StartRuleEditor({ value, onChange, org, readOnly }: { value: Sta
       {!value.everyoneInScope && (
         <>
           <div>
-            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">These positions</p>
-            <PickList label="Start positions" options={org.positions.filter(p => p.status === 'active').map(p => ({ id: p.id, label: p.name }))} chosen={value.positions}
-              readOnly={readOnly} empty="There are no positions yet." onChange={positions => onChange({ ...value, positions })} />
+            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">These job titles</p>
+            <PickList label="Start job titles" options={org.positions.filter(p => p.status === 'active').map(p => ({ id: p.id, label: p.name }))} chosen={value.positions}
+              readOnly={readOnly} empty="There are no job titles yet." onChange={positions => onChange({ ...value, positions })} />
           </div>
           <div>
-            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">People in these units</p>
-            <PickList label="Start units" options={activeUnits(org.units).map(u => ({ id: u.id, label: u.name }))} chosen={value.units}
-              readOnly={readOnly} empty="There are no units yet." onChange={units => onChange({ ...value, units })} />
+            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">People in these teams</p>
+            <PickList label="Start teams" options={activeUnits(org.units).map(u => ({ id: u.id, label: u.name }))} chosen={value.units}
+              readOnly={readOnly} empty="There are no teams yet." onChange={units => onChange({ ...value, units })} />
           </div>
           {value.positions.length === 0 && value.units.length === 0 && (
             <p className="text-xs text-amber-700 dark:text-amber-400">Nobody may start this yet except the Owner.</p>

@@ -8,11 +8,11 @@ export const DRY_PRIORITIES: { value: 'low' | 'normal' | 'high' | 'urgent'; labe
 export function whoText(step: Pick<DryRunStep, 'kind' | 'assignee' | 'assigneeKind' | 'unit'>): { kind: 'person' | 'queue' | 'none' | 'notice'; text: string } {
   if (step.kind === 'notify') return { kind: 'notice', text: 'Tells the people it names, then moves on' }
   if (step.assigneeKind === 'person' && step.assignee) return { kind: 'person', text: step.assignee }
-  if (step.assigneeKind === 'queue') return { kind: 'queue', text: step.unit ? `The team queue of ${step.unit}` : 'The team queue' }
+  if (step.assigneeKind === 'queue') return { kind: 'queue', text: step.unit ? `The shared queue of ${step.unit}` : 'The shared queue' }
   return { kind: 'none', text: 'Nobody can take it yet' }
 }
 
-export const stepKindText = (kind: string) => (kind === 'gate' ? 'Gate' : kind === 'notify' ? 'Notice' : 'Stage')
+export const stepKindText = (kind: string) => (kind === 'gate' ? 'Approval step' : kind === 'notify' ? 'Notice' : 'Step')
 
 /** "8 working hours", "1.5 working hours"; nothing for a step with no length of its own. */
 export function hoursText(h: number | null | undefined): string | null {
@@ -51,9 +51,9 @@ export function tally(result: DryRunResult): DryRunTally {
 
 export const HEALTH_TITLE: Record<string, string> = {
   vacant_seat: 'A seat on the route is vacant',
-  single_seat: 'A unit with one seat and no stand-in',
-  gate_reaches_poster: 'A gate can come to the person who posted',
-  team_longer_than_stage: 'A team blueprint is longer than its stage',
+  single_seat: 'A team with one seat and no stand-in',
+  gate_reaches_poster: 'An approval step can come to the person who posted',
+  team_longer_than_stage: 'A team blueprint is longer than its step',
   nobody_may_start: 'Nobody may start this blueprint',
 }
 

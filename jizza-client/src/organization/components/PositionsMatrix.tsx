@@ -25,10 +25,10 @@ export function PositionsMatrix({ rows, onEdit, onRemove }: {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
       <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
-        <caption className="sr-only">Positions against permissions</caption>
+        <caption className="sr-only">Job titles against permissions</caption>
         <thead>
           <tr className="bg-gray-50 text-xs text-gray-600 dark:bg-gray-800/50 dark:text-gray-300">
-            <th scope="col" className="sticky left-0 z-10 min-w-[11rem] bg-gray-50 px-3 py-2 font-semibold dark:bg-gray-800">Position</th>
+            <th scope="col" className="sticky left-0 z-10 min-w-[11rem] bg-gray-50 px-3 py-2 font-semibold dark:bg-gray-800">Job title</th>
             <th scope="col" className="px-3 py-2 font-semibold">Level</th>
             <th scope="col" className="px-3 py-2 font-semibold">Scope</th>
             {ORG_PERMISSIONS.map(p => (
@@ -98,8 +98,8 @@ export function PositionsMatrix({ rows, onEdit, onRemove }: {
               {i === 0 && (
                 <td rowSpan={rows.length} className="border-l border-gray-100 px-3 py-2 align-top text-xs text-gray-600 dark:border-gray-800 dark:text-gray-400">
                   <Lock className="mb-1 h-3.5 w-3.5" aria-hidden="true" />
-                  Members, connectors, devices and guardrails come from the person's account role. A position
-                  cannot give them. An Owner holds every permission here without a position.
+                  Members, connectors, devices and guardrails come from the person's account role. A job title
+                  cannot give them. An Owner holds every permission here without a job title.
                 </td>
               )}
             </tr>

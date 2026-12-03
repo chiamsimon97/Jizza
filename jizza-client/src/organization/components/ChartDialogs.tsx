@@ -64,7 +64,7 @@ function AddUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
     })
   }
   return (
-    <Dialog open title={`Add a unit under ${node.unit.name}`} onClose={onClose}>
+    <Dialog open title={`Add a team under ${node.unit.name}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>
         <Field label="Kind" hint="A label for the chart. Every kind behaves the same.">
@@ -73,7 +73,7 @@ function AddUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
           </select>
         </Field>
         <Problem error={createUnit.error} />
-        <Actions onClose={onClose} label="Add unit" pending={createUnit.isPending} disabled={!name.trim()} />
+        <Actions onClose={onClose} label="Add team" pending={createUnit.isPending} disabled={!name.trim()} />
       </form>
     </Dialog>
   )
@@ -112,15 +112,15 @@ function MoveUnit({ node, chart, onClose, onDone }: Common & { node: UnitNode })
   }
   return (
     <Dialog open title={`Move ${node.unit.name}`} onClose={onClose}
-      description="Its seats and the units below it move with it. Open jobs keep their holders.">
+      description="Its seats and the teams below it move with it. Open jobs keep their holders.">
       {targets.length === 0 ? (
         <>
-          <p className="text-sm text-gray-500 dark:text-gray-400">There is no other unit to move it under.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">There is no other team to move it under.</p>
           <div className="mt-5 flex justify-end"><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
         </>
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <Field label="Move under" hint="A unit can't go under itself or one of its own units.">
+          <Field label="Move under" hint="A team can't go under itself or one of its own teams.">
             <select className={fieldClass} value={parentId} onChange={e => setParentId(e.target.value)}>
               {targets.map(t => <option key={t.unit.id} value={t.unit.id}>{'– '.repeat(t.depth)}{t.unit.name}</option>)}
             </select>
@@ -145,7 +145,7 @@ function ArchiveUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
       <form onSubmit={submit}>
         {inUse > 0 ? (
           <p className="text-sm text-gray-600 dark:text-gray-300">
-            {node.unit.name} still has {node.seats.length} {node.seats.length === 1 ? 'seat' : 'seats'} and {node.children.length} {node.children.length === 1 ? 'unit' : 'units'} under it.
+            {node.unit.name} still has {node.seats.length} {node.seats.length === 1 ? 'seat' : 'seats'} and {node.children.length} {node.children.length === 1 ? 'team' : 'teams'} under it.
             Move or archive them first.
           </p>
         ) : (
@@ -156,7 +156,7 @@ function ArchiveUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
         <Problem error={archiveUnit.error} />
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="submit" size="sm" variant="danger" loading={archiveUnit.isPending} disabled={inUse > 0}>Archive unit</Button>
+          <Button type="submit" size="sm" variant="danger" loading={archiveUnit.isPending} disabled={inUse > 0}>Archive team</Button>
         </div>
       </form>
     </Dialog>
@@ -183,14 +183,14 @@ function AddSeat({ node, chart, positions, onClose, onDone }: Common & { node: U
       description="A seat is a place for one person. It starts vacant; seat someone after.">
       <form onSubmit={submit} className="space-y-3">
         <Field label="Seat title"><input className={fieldClass} value={title} onChange={e => setTitle(e.target.value)} autoFocus required maxLength={80} /></Field>
-        <Field label="Position" hint="The job title the seat belongs to. It sets the level and what the seat may do.">
+        <Field label="Job title" hint="It sets the level and what the seat may do.">
           <select className={fieldClass} value={positionId} onChange={e => setPositionId(e.target.value)}>
             {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label="Reports to" hint="Leave as it is for the unit's head seat.">
+        <Field label="Reports to" hint="Leave as it is for the team's head seat.">
           <select className={fieldClass} value={reportsTo} onChange={e => setReportsTo(e.target.value)}>
-            <option value="">The unit's head seat</option>
+            <option value="">The team's head seat</option>
             {[...chart.entries.values()].map(s => <option key={s.seat.id} value={s.seat.id}>{s.seat.title}{s.holderLabel ? `, ${s.holderLabel}` : ''}</option>)}
           </select>
         </Field>
@@ -282,7 +282,7 @@ function SeatPerson({ entry, members, onClose, onDone }: Common & { entry: SeatE
               <Field label="Email"><input type="email" className={fieldClass} value={email} onChange={e => setEmail(e.target.value)} /></Field>
               <Field label="Name in the organization"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
             </div>
-            <Field label="Account role" hint="What they can do in the account itself. The seat's position decides the rest.">
+            <Field label="Account role" hint="What they can do in the account itself. The seat's job title decides the rest.">
               <select className={fieldClass} value={role} onChange={e => setRole(e.target.value as WorkspaceRole)}>
                 {roles.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
               </select>
@@ -321,7 +321,7 @@ function HandOver({ entry, members, onClose, onDone }: Common & { entry: SeatEnt
         <MemberChoice members={candidates} value={userId} query={query}
           onChange={m => { setUserId(m.userId); setName(m.displayName ?? '') }} />
         <Field label="Name in the organization"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
-        <Field label="Hand-over note" hint="What the next person needs to know. It stays on the seat's open stages.">
+        <Field label="Hand-over note" hint="What the next person needs to know. It stays on the seat's open steps.">
           <textarea className={`${fieldClass} min-h-[5rem]`} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
         </Field>
         <p className="text-xs text-gray-500 dark:text-gray-400">

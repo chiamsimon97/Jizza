@@ -67,7 +67,7 @@ function PassOn({ units, busy, onPass, idPrefix }: { units: UnitOption[]; busy: 
       <div className="flex flex-col gap-1">
         <label htmlFor={`${idPrefix}-unit`} className="text-sm font-medium text-gray-700 dark:text-gray-300">Pass it on to</label>
         <select id={`${idPrefix}-unit`} className={fieldClass} value={unit} onChange={e => setUnit(e.target.value)}>
-          <option value="">Choose a unit…</option>
+          <option value="">Choose a team…</option>
           {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       </div>
@@ -121,7 +121,7 @@ export function StageActions({ stage, view, busy, run, units, compact, clock }: 
 
   if (!any) return null
   return (
-    <section aria-label={`Your stage: ${stage.label}`} className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
+    <section aria-label={`Your step: ${stage.label}`} className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
       {!compact && (
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {stage.label}</h2>
@@ -141,7 +141,7 @@ export function StageActions({ stage, view, busy, run, units, compact, clock }: 
 
       {can('claim') && (
         <div className="space-y-2">
-          <p className="text-sm text-gray-700 dark:text-gray-300">This stage is waiting in a team queue. Claim it to make it yours.</p>
+          <p className="text-sm text-gray-700 dark:text-gray-300">This step is waiting in a shared queue. Claim it to make it yours.</p>
           <Button size="sm" loading={busy} onClick={() => run(a => a.claim(stage.id))}><UserCheck className="h-4 w-4" />Claim</Button>
         </div>
       )}
@@ -152,7 +152,7 @@ export function StageActions({ stage, view, busy, run, units, compact, clock }: 
 
       {gate && can('decide') && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-700 dark:text-gray-300">This is a gate. Approve it, or send it back with a typed reason.</p>
+          <p className="text-sm text-gray-700 dark:text-gray-300">This is an approval step. Approve it, or send it back with a typed reason.</p>
           <Button size="sm" loading={busy} onClick={() => run(a => a.decide(stage.id, 'approved', ''))}><Check className="h-4 w-4" />Approve</Button>
           {can('send_back') && targets.length > 0 ? (
             <Disclosure label="Send back with a reason" icon={<Undo2 className="h-4 w-4" aria-hidden="true" />}>
@@ -160,7 +160,7 @@ export function StageActions({ stage, view, busy, run, units, compact, clock }: 
                 onSend={(target, reason) => run(a => a.decide(stage.id, 'declined', reason, target))} />
             </Disclosure>
           ) : (
-            <p className="text-xs text-gray-600 dark:text-gray-400">This gate has nowhere to send a job back to, so it can only be approved.</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400">This approval step has nowhere to send a job back to, so it can only be approved.</p>
           )}
         </div>
       )}

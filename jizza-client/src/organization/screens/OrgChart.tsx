@@ -113,7 +113,7 @@ export function OrgChart() {
   return (
     <div className="page">
       <PageHeader icon={Network} title="Org chart"
-        description={`Units, seats and the people in them at ${orgName}.`}
+        description={`Teams, seats and the people in them at ${orgName}.`}
         actions={(
           <>
             {hasSeat && me && (
@@ -121,7 +121,7 @@ export function OrgChart() {
                 <Plane className="h-4 w-4" />My out of office
               </Button>
             )}
-            {canTree && root && <Button size="sm" onClick={() => actions.addUnit(root)}><Plus className="h-4 w-4" />Add unit</Button>}
+            {canTree && root && <Button size="sm" onClick={() => actions.addUnit(root)}><Plus className="h-4 w-4" />Add team</Button>}
           </>
         )} />
       <ViewingAs access={access.data} />
@@ -170,7 +170,7 @@ export function OrgChart() {
                 <Button size="sm" variant="ghost" onClick={() => setCollapsed(new Set())}><ChevronsUpDown className="h-4 w-4" />Expand all</Button>
               </>
             )}
-            <span className="text-xs text-gray-500 dark:text-gray-400">{chart.units} {chart.units === 1 ? 'unit' : 'units'}, {chart.seats} {chart.seats === 1 ? 'seat' : 'seats'}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{chart.units} {chart.units === 1 ? 'team' : 'teams'}, {chart.seats} {chart.seats === 1 ? 'seat' : 'seats'}</span>
           </div>
           {view === 'tree' && <ChartTree roots={chart.roots} collapsed={collapsed} toggle={toggle} actions={actions} />}
           {view === 'diagram' && <ChartDiagram roots={chart.roots} onOpen={openInTree} />}

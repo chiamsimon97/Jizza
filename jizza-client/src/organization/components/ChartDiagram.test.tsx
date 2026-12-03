@@ -5,7 +5,7 @@ import { acmeTree } from '@/organization/model/fixtures'
 import { ChartDiagram } from './ChartDiagram'
 
 describe('ChartDiagram', () => {
-  it('draws every unit with the .org-tree styles, its kind, head and seat count', () => {
+  it('draws every team with the .org-tree styles, its kind, head and seat count', () => {
     const { container } = render(<ChartDiagram roots={buildChart(acmeTree()).roots} onOpen={() => {}} />)
     expect(container.querySelector('.org-tree')).not.toBeNull()
     expect(container.querySelectorAll('.org-tree li')).toHaveLength(4)
@@ -14,19 +14,19 @@ describe('ChartDiagram', () => {
     expect(screen.getByRole('button', { name: 'Architecture guild, open in the tree' })).toHaveTextContent('Guild')
   })
 
-  it('opens a unit in the tree when its card is chosen', () => {
+  it('opens a team in the tree when its card is chosen', () => {
     const onOpen = vi.fn()
     render(<ChartDiagram roots={buildChart(acmeTree()).roots} onOpen={onOpen} />)
     fireEvent.click(screen.getByRole('button', { name: 'Backend, open in the tree' }))
     expect(onOpen).toHaveBeenCalledWith('u-back')
   })
 
-  it('hides and shows the units under a unit', () => {
+  it('hides and shows the teams under a team', () => {
     render(<ChartDiagram roots={buildChart(acmeTree()).roots} onOpen={() => {}} />)
-    const hide = screen.getByRole('button', { name: 'Hide the 1 unit under Engineering' })
+    const hide = screen.getByRole('button', { name: 'Hide the 1 team under Engineering' })
     fireEvent.click(hide)
     expect(screen.queryByRole('button', { name: 'Backend, open in the tree' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 unit under Engineering' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 team under Engineering' }))
     expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toBeInTheDocument()
   })
 

@@ -4,7 +4,7 @@ import { dryResult, dryStep } from '@/organization/model/dryrunFixtures'
 import { DryRunList } from './DryRunList'
 
 describe('DryRunList', () => {
-  it('names the person for a stage, with the unit, the why and the working hours', () => {
+  it('names the person for a step, with the team, the why and the working hours', () => {
     render(<DryRunList result={dryResult({ steps: [dryStep('ba', 'BA', { why: 'Holds the Business Analyst seat.' })] })} />)
     const item = screen.getByRole('listitem', { name: '1. BA' })
     expect(within(item).getByText('Rohit Bansal')).toBeInTheDocument()
@@ -15,10 +15,10 @@ describe('DryRunList', () => {
 
   it('says a queue is a queue and nobody is nobody, in words', () => {
     render(<DryRunList result={dryResult({ steps: [
-      dryStep('ui', 'UI', { assignee: 'the queue', assigneeKind: 'queue', unit: 'Design', why: 'Team queue.' }),
+      dryStep('ui', 'UI', { assignee: 'the queue', assigneeKind: 'queue', unit: 'Design', why: 'Shared queue.' }),
       dryStep('qa', 'QA', { assignee: 'nobody', assigneeKind: 'none', unit: null, why: null }),
     ] })} />)
-    expect(screen.getByText('The team queue of Design')).toBeInTheDocument()
+    expect(screen.getByText('The shared queue of Design')).toBeInTheDocument()
     expect(screen.getByText('Nobody can take it yet')).toBeInTheDocument()
   })
 
@@ -38,7 +38,7 @@ describe('DryRunList', () => {
     expect(missing).toHaveTextContent('No earlier step returns them')
   })
 
-  it('indents the steps of a team blueprint under its stage', () => {
+  it('indents the steps of a team blueprint under its step', () => {
     const child = [dryStep('c1', 'Plan', { assignee: 'Meera Joshi' }), dryStep('c2', 'Build', { assignee: 'Dev Patel' })]
     render(<DryRunList result={dryResult({ steps: [dryStep('eng', 'Engineering', { teamBlueprint: 'Engineering delivery', childSteps: child })] })} />)
     expect(screen.getByText(/Opens the team blueprint “Engineering delivery”/)).toBeInTheDocument()

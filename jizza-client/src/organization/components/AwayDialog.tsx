@@ -42,16 +42,16 @@ export function LeavePreview({ preview, moveUnstarted }: { preview: AwayPreview;
           </div>
         )}
       <p className="text-gray-700 dark:text-gray-300">
-        {preview.couldMove === 0 ? 'No open stage is waiting to be started.' : moveUnstarted
-          ? <><b>{preview.couldMove}</b> open {preview.couldMove === 1 ? 'stage' : 'stages'} not started yet will move{preview.standIn ? ` to ${preview.standIn}` : ' to the head of the unit'}.</>
-          : <><b>{preview.couldMove}</b> open {preview.couldMove === 1 ? 'stage' : 'stages'} not started yet could move. They stay unless you choose to move them below.</>}
+        {preview.couldMove === 0 ? 'No open step is waiting to be started.' : moveUnstarted
+          ? <><b>{preview.couldMove}</b> open {preview.couldMove === 1 ? 'step' : 'steps'} not started yet will move{preview.standIn ? ` to ${preview.standIn}` : ' to the head of the team'}.</>
+          : <><b>{preview.couldMove}</b> open {preview.couldMove === 1 ? 'step' : 'steps'} not started yet could move. They stay unless you choose to move them below.</>}
       </p>
       <p className="text-gray-700 dark:text-gray-300">
-        {preview.startedStay === 0 ? 'No stage has been started.' : <><b>{preview.startedStay}</b> started {preview.startedStay === 1 ? 'stage stays' : 'stages stay'} where {preview.startedStay === 1 ? 'it is' : 'they are'}.</>}
+        {preview.startedStay === 0 ? 'No step has been started.' : <><b>{preview.startedStay}</b> started {preview.startedStay === 1 ? 'step stays' : 'steps stay'} where {preview.startedStay === 1 ? 'it is' : 'they are'}.</>}
       </p>
       {preview.gatesReturning.length > 0 && (
         <div>
-          <p className="text-gray-700 dark:text-gray-300">A gate would come back to the person who posted it, so it goes elsewhere:</p>
+          <p className="text-gray-700 dark:text-gray-300">An approval step would come back to the person who posted it, so it goes elsewhere:</p>
           <ul className="mt-1 list-disc pl-5">
             {preview.gatesReturning.map(g => <li key={`${g.jobId}-${g.stage}`}><span className="font-mono">{g.number}</span> {g.stage} → {g.movesTo}</li>)}
           </ul>
@@ -118,7 +118,7 @@ export function AwayDialog({ person, self, members, onClose, onDone }: Props) {
     })
   }
   const clear = () => save.mutate(leaveBody({ from: '', to: '', standIn: '', moveUnstarted: false }), {
-    onSuccess: () => { onDone(`${self ? 'Your' : `${person.name}’s`} leave is cleared. Stages a stand-in had not started come back.`); onClose() },
+    onSuccess: () => { onDone(`${self ? 'Your' : `${person.name}’s`} leave is cleared. Steps a stand-in had not started come back.`); onClose() },
   })
   const hasLeave = !!current.data?.awayFrom
   const choices = members.filter(m => m.userId !== person.userId)
@@ -127,7 +127,7 @@ export function AwayDialog({ person, self, members, onClose, onDone }: Props) {
 
   return (
     <Dialog open size="lg" title={self ? 'Out of office' : `Out of office for ${person.name}`} onClose={onClose}
-      description="Days are in the organization’s time zone. New stages for the seat go to the stand-in, marked “acting for” you. They get the stages and nothing else.">
+      description="Days are in the organization’s time zone. New steps for the seat go to the stand-in, marked “acting for” you. They get the steps and nothing else.">
       {current.isPending ? <p role="status" className="text-sm text-gray-600 dark:text-gray-400">Loading…</p> : current.isError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">Couldn’t load the current leave. {errorText(current.error)}</p>
       ) : (
@@ -138,14 +138,14 @@ export function AwayDialog({ person, self, members, onClose, onDone }: Props) {
           </div>
           <Field label="Stand-in" hint="Another member of the account. They are added to those jobs as a participant.">
             <select className={fieldClass} value={form.standIn} onChange={e => set({ standIn: e.target.value })}>
-              <option value="">Nobody: stages go to the head of the unit</option>
+              <option value="">Nobody: steps go to the head of the team</option>
               {choices.map(m => <option key={m.userId} value={m.userId}>{m.displayName ?? m.email}</option>)}
             </select>
           </Field>
           <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
             <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-600" checked={form.moveUnstarted}
               onChange={e => set({ moveUnstarted: e.target.checked })} />
-            <span>Also move stages {self ? 'I have' : 'they have'} not started<span className="block text-xs text-gray-600 dark:text-gray-400">Stages already started stay with {who}. The due time of a moved stage does not change.</span></span>
+            <span>Also move steps {self ? 'I have' : 'they have'} not started<span className="block text-xs text-gray-600 dark:text-gray-400">Steps already started stay with {who}. The due time of a moved step does not change.</span></span>
           </label>
 
           {problem && form.from + form.to !== '' && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{problem}</p>}

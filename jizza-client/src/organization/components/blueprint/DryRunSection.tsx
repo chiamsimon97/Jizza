@@ -90,7 +90,7 @@ export function DryRunSection({ blueprintId, beforeRun, version, onCurrent }: Pr
       {result && t && (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-gray-700 dark:text-gray-300">
-            {result.blueprint}, {result.version}: {t.steps} {t.steps === 1 ? 'step' : 'steps'}, {t.people} to a person{t.queues > 0 ? `, ${t.queues} to a team queue` : ''}
+            {result.blueprint}, {result.version}: {t.steps} {t.steps === 1 ? 'step' : 'steps'}, {t.people} to a person{t.queues > 0 ? `, ${t.queues} to a shared queue` : ''}
             {t.nobody > 0 ? `, ${t.nobody} with nobody to take ${t.nobody === 1 ? 'it' : 'them'}` : ''}.
           </p>
           {stale && <p role="note" className="text-sm text-amber-800 dark:text-amber-300">The draft has changed since this run. Run again to see the new route.</p>}

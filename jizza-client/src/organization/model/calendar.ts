@@ -18,10 +18,10 @@ export const calendarText = (c: OrgCalendar) => `${workingDaysText(c.days)}, ${c
 /** The notice points in words: "25% of the time, the reminder at 75%, past due at 100%, the next unit up at 150%". */
 export function escalationText(e: OrgEscalation): string[] {
   return [
-    `Unclaimed in a team queue: told at ${e.queueUnclaimedPct}% of the time`,
+    `Unclaimed in a shared queue: told at ${e.queueUnclaimedPct}% of the time`,
     `Reminder to the holder: ${e.reminderPct}%`,
     `Past due, and the seat it reports to is told: ${e.pastDuePct}%`,
-    `The head of the next unit up is told: ${e.upPct}%`,
+    `The head of the next team up is told: ${e.upPct}%`,
   ]
 }
 

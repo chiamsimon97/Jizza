@@ -25,9 +25,9 @@ function JobComparison({ job }: { job: ReplayJob }) {
         )}
         {rows.length > 0 && (
           <table className="w-full min-w-[28rem] text-left text-sm">
-            <caption className="sr-only">What really happened beside what the draft would do, for each stage of {job.number}</caption>
+            <caption className="sr-only">What really happened beside what the draft would do, for each step of {job.number}</caption>
             <thead className="text-xs text-gray-500 dark:text-gray-400">
-              <tr><th scope="col" className="py-1 pr-3 font-medium">Stage</th><th scope="col" className="py-1 pr-3 font-medium">What happened</th><th scope="col" className="py-1 font-medium">With this draft</th></tr>
+              <tr><th scope="col" className="py-1 pr-3 font-medium">Step</th><th scope="col" className="py-1 pr-3 font-medium">What happened</th><th scope="col" className="py-1 font-medium">With this draft</th></tr>
             </thead>
             <tbody>
               {rows.map(r => (

@@ -36,14 +36,14 @@ export function UsedByCard({ uses, loading, error, onRetry }: { uses: ParentUse[
   return (
     <section aria-label="Used by" className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
       <h2 className="font-semibold text-gray-900 dark:text-gray-100">Used by</h2>
-      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The company stages that open this blueprint as a child job.</p>
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The company steps that open this blueprint as a child job.</p>
       {loading && <div role="status"><Spinner /><span className="sr-only">Loading where this is used</span></div>}
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           Couldn’t load where this is used. <button type="button" onClick={onRetry} className="underline">Try again</button>
         </p>
       )}
-      {!loading && !error && uses.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">No stage opens this blueprint yet.</p>}
+      {!loading && !error && uses.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">No step opens this blueprint yet.</p>}
       {uses.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -51,7 +51,7 @@ export function UsedByCard({ uses, loading, error, onRetry }: { uses: ParentUse[
             <thead>
               <tr className="text-xs text-gray-500 dark:text-gray-400">
                 <th scope="col" className="py-1 pr-3 font-medium">Blueprint</th>
-                <th scope="col" className="py-1 pr-3 font-medium">Stage</th>
+                <th scope="col" className="py-1 pr-3 font-medium">Step</th>
                 <th scope="col" className="py-1 font-medium">Relies on</th>
               </tr>
             </thead>
@@ -76,8 +76,8 @@ export function MustHandBackCard({ lines, hasUses }: { lines: MustLine[]; hasUse
   return (
     <section aria-label="Must hand back" className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
       <h2 className="font-semibold text-gray-900 dark:text-gray-100">Must hand back</h2>
-      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The contract this blueprint has to meet for the stages that open it.</p>
-      {!hasUses && <p className="text-sm text-gray-500 dark:text-gray-400">Nothing is promised yet, because no stage opens this blueprint.</p>}
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The contract this blueprint has to meet for the steps that open it.</p>
+      {!hasUses && <p className="text-sm text-gray-500 dark:text-gray-400">Nothing is promised yet, because no step opens this blueprint.</p>}
       {broken.length > 0 && (
         <p role="alert" className="mb-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
           <b>This draft no longer hands back {broken.length === 1 ? 'a promised field' : `${broken.length} promised fields`}.</b>{' '}

@@ -37,14 +37,14 @@ export function WhereWorkWaits() {
             <>
               <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
                 Last {q.data.windowDays} days, for the units in your scope. Times are working time. Confidential jobs you are not on are left out of every count.
-                This is about stages, not people.{q.data.truncated ? ' Only the most recent stages are counted.' : ''}
+                This is about steps, not people.{q.data.truncated ? ' Only the most recent steps are counted.' : ''}
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[34rem] text-left text-sm">
-                  <caption className="sr-only">Open stages, median working time, past due and sent back, for each stage</caption>
+                  <caption className="sr-only">Open steps, median working time, past due and sent back, for each step</caption>
                   <thead className="text-xs text-gray-500 dark:text-gray-400">
                     <tr>
-                      <th scope="col" className="py-1 pr-3 font-medium">Stage</th><th scope="col" className="py-1 pr-3 font-medium">Blueprint</th>
+                      <th scope="col" className="py-1 pr-3 font-medium">Step</th><th scope="col" className="py-1 pr-3 font-medium">Blueprint</th>
                       <th scope="col" className="py-1 pr-3 font-medium">Open now</th><th scope="col" className="py-1 pr-3 font-medium">Median time</th>
                       <th scope="col" className="py-1 pr-3 font-medium">Past due</th><th scope="col" className="py-1 font-medium">Sent back</th>
                     </tr>

@@ -42,11 +42,11 @@ export function FieldInput({ field, value, onChange, error, disabled, units, idP
       control = units && units.length > 0
         ? (
           <select {...common} className={fieldClass} value={value} onChange={e => onChange(e.target.value)}>
-            <option value="">Choose a unit…</option>
+            <option value="">Choose a team…</option>
             {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )
-        : <input {...common} type="text" className={`${fieldClass} font-mono`} value={value} onChange={e => onChange(e.target.value)} placeholder="Unit id" />
+        : <input {...common} type="text" className={`${fieldClass} font-mono`} value={value} onChange={e => onChange(e.target.value)} placeholder="Team id" />
       break
     case 'file':
       control = <FileValueInput id={id} label={field.label} value={value} onChange={onChange} invalid={!!error} />

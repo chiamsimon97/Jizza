@@ -5,7 +5,7 @@ import { coverageGaps, hoursText, tally, trailOf, whoText } from './dryrun'
 describe('whoText', () => {
   it('names a person, a queue and nobody in words', () => {
     expect(whoText(dryStep('a', 'BA'))).toEqual({ kind: 'person', text: 'Rohit Bansal' })
-    expect(whoText(dryStep('a', 'BA', { assignee: 'the queue', assigneeKind: 'queue', unit: 'Design' }))).toEqual({ kind: 'queue', text: 'The team queue of Design' })
+    expect(whoText(dryStep('a', 'BA', { assignee: 'the queue', assigneeKind: 'queue', unit: 'Design' }))).toEqual({ kind: 'queue', text: 'The shared queue of Design' })
     expect(whoText(dryStep('a', 'BA', { assignee: 'nobody', assigneeKind: 'none', unit: null })).kind).toBe('none')
     expect(whoText(dryStep('n', 'Tell', { kind: 'notify', assigneeKind: 'none' })).kind).toBe('notice')
   })

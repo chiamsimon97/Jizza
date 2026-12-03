@@ -29,7 +29,7 @@ describe('orgHubs', () => {
 })
 
 describe('menuFor', () => {
-  it('shows Blueprints only to a person whose positions give blueprint_view, from access/me', () => {
+  it('shows Blueprints only to a person whose job titles give blueprint_view, from access/me', () => {
     const snapshot = orgSnapshot('OWNER')
     const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')

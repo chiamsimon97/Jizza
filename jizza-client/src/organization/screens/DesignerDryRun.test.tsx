@@ -41,7 +41,7 @@ describe('Designer: health check', () => {
   it('shows the warnings under the check strip, with icon and words', async () => {
     open(detail(), [{ code: 'single_seat', stage: 'BA', message: 'Backend has one seat and nobody stands in for it.' }])
     const card = await screen.findByRole('region', { name: 'Health check' })
-    expect(await within(card).findByText('A unit with one seat and no stand-in.')).toBeInTheDocument()
+    expect(await within(card).findByText('A team with one seat and no stand-in.')).toBeInTheDocument()
     expect(card).toHaveTextContent('Warning.')
   })
 
@@ -49,7 +49,7 @@ describe('Designer: health check', () => {
     const d = detail({ draft: version(5, { publishedAt: null, publishedByName: null }), summary: summary({ hasDraft: true }) })
     const { healthCall } = open(d)
     vi.spyOn(organizationApi, 'saveBlueprintDraft').mockResolvedValue({ draft: version(5), report: { problems: [] } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Step: BA' }))
     await waitFor(() => expect(healthCall).toHaveBeenCalledTimes(1))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
     await waitFor(() => expect(healthCall.mock.calls.length).toBeGreaterThan(1), { timeout: 4000 })
@@ -63,7 +63,7 @@ describe('Designer: health check', () => {
       ...detail({ summary: summary({ currentVersion: 5 }), published: version(5) }),
       health: [{ code: 'vacant_seat', stage: 'BA', message: '\'BA\' goes to Business Analyst, which has no one in it yet.' }],
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
     fireEvent.click(screen.getByRole('button', { name: 'Publish v5' }))
     expect(await screen.findByText(/Published v5\./)).toBeInTheDocument()
@@ -75,7 +75,7 @@ describe('Designer: health check', () => {
 })
 
 describe('Designer: dry run', () => {
-  it('runs the draft at the chosen priority, saving it first, and lists who gets each stage', async () => {
+  it('runs the draft at the chosen priority, saving it first, and lists who gets each step', async () => {
     const d = detail({ draft: version(5, { publishedAt: null, publishedByName: null }), summary: summary({ hasDraft: true }) })
     open(d)
     const dry = vi.spyOn(organizationApi, 'dryRun').mockResolvedValue(pretend())
@@ -83,10 +83,10 @@ describe('Designer: dry run', () => {
     fireEvent.change(screen.getByLabelText('Priority of the pretend job'), { target: { value: 'urgent' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
     await waitFor(() => expect(dry).toHaveBeenCalledWith('bp-feature', { version: 'draft', priority: 'urgent' }))
-    const list = await screen.findByRole('list', { name: 'Who gets each stage' })
+    const list = await screen.findByRole('list', { name: 'Who gets each step' })
     expect(within(list).getByText('Priya Nair')).toBeInTheDocument()
     expect(within(list).getByText('Acting for Ravi Kumar')).toBeInTheDocument()
-    expect(within(list).getByText('The team queue of Engineering')).toBeInTheDocument()
+    expect(within(list).getByText('The shared queue of Engineering')).toBeInTheDocument()
     expect(within(list).getByRole('listitem', { name: '3.1 Plan' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Route estimate' })).toHaveTextContent('About 3 working days')
   })
@@ -95,7 +95,7 @@ describe('Designer: dry run', () => {
     open()
     vi.spyOn(organizationApi, 'dryRun').mockResolvedValue(pretend())
     fireEvent.click(await screen.findByRole('button', { name: 'Dry run' }))
-    await screen.findByRole('list', { name: 'Who gets each stage' })
+    await screen.findByRole('list', { name: 'Who gets each step' })
     // The first step is where the pretend job starts; stop it playing on.
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
     expect(await screen.findByLabelText('Dry run: the pretend job is here, step 1')).toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('Designer: dry run', () => {
     open(d)
     vi.spyOn(organizationApi, 'saveBlueprintDraft').mockRejectedValue(new Error('offline'))
     const dry = vi.spyOn(organizationApi, 'dryRun').mockResolvedValue(pretend())
-    fireEvent.click(await screen.findByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
     expect(await screen.findByText(/The draft could not be saved, so it was not run/)).toBeInTheDocument()

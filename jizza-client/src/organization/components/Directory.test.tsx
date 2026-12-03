@@ -8,7 +8,7 @@ import { Directory } from './Directory'
 const show = (tree: OrgTree) => render(<Directory chart={buildChart(tree)} members={tree.members} />)
 
 describe('Directory', () => {
-  it('lists people with the email under the name, their seat, unit, level and load', () => {
+  it('lists people with the email under the name, their seat, team, level and load', () => {
     show(acmeTree())
     const rows = screen.getAllByRole('row')
     const ravi = rows.find(r => within(r).queryByText('Team Head'))!

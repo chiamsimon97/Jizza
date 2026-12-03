@@ -72,7 +72,7 @@ export function fieldError(field: JobField, raw: string | undefined): string | n
     case 'file':
       return UUID.test(text) ? null : `${field.label} must be a file you added.`
     case 'unit':
-      return UUID.test(text) ? null : `${field.label} must be the id of a unit.`
+      return UUID.test(text) ? null : `${field.label} must be the id of a team.`
     case 'choice':
       return (field.choices ?? []).includes(text) ? null : `${field.label} must be one of: ${(field.choices ?? []).join(', ')}.`
     case 'person':

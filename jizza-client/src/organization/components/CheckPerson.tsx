@@ -58,8 +58,8 @@ export function AccessResult({ access }: { access: OrgAccessView }) {
       {!seated && access.role !== 'OWNER' && (
         <p role="note" className="rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">
           {access.role === 'ADMIN'
-            ? 'An Admin with no seat sees the structure and no job. Everything about jobs comes from a position.'
-            : 'With no seat, no position gives this person anything yet.'}
+            ? 'An Admin with no seat sees the structure and no job. Everything about jobs comes from a job title.'
+            : 'With no seat, no job title gives this person anything yet.'}
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
@@ -127,7 +127,7 @@ export function CheckPerson({ members, canCheck, orgName }: { members: OrgMember
       {!canCheck ? (
         <p role="note" className="mt-3 flex items-start gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Checking needs the Positions and access permission. {askAnAdmin(orgName)}</span>
+          <span>Checking needs the Job titles and access permission. {askAnAdmin(orgName)}</span>
         </p>
       ) : (
         <div className="mt-3 space-y-4">

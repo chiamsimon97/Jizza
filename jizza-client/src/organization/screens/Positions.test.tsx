@@ -24,11 +24,11 @@ const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${nam
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('Positions and access: the matrix', () => {
-  it('shows a loading state, then positions against permissions with level and scope', async () => {
+describe('Job titles and access: the matrix', () => {
+  it('shows a loading state, then job titles against permissions with level and scope', async () => {
     open()
-    expect(screen.getByRole('status')).toHaveTextContent('Loading positions and access')
-    const table = await screen.findByRole('table', { name: 'Positions against permissions' })
+    expect(screen.getByRole('status')).toHaveTextContent('Loading job titles and access')
+    const table = await screen.findByRole('table', { name: 'Job titles against permissions' })
     const ceo = within(table).getByRole('row', { name: /^CEO/ })
     expect(ceo).toHaveTextContent('L1 Executive')
     expect(ceo).toHaveTextContent('Whole organization')
@@ -39,9 +39,9 @@ describe('Positions and access: the matrix', () => {
     expect(within(row('Team Head')).getAllByText('subtree').length).toBeGreaterThan(0)
   })
 
-  it('orders positions by level and has no Confidential jobs column and no Guest row', async () => {
+  it('orders job titles by level and has no Confidential jobs column and no Guest row', async () => {
     open()
-    const table = await screen.findByRole('table', { name: 'Positions against permissions' })
+    const table = await screen.findByRole('table', { name: 'Job titles against permissions' })
     const names = within(table).getAllByRole('row').slice(2).map(r => within(r).getAllByRole('rowheader')[0].textContent ?? '')
     expect(names.map(n => ['CEO', 'Team Head', 'Software Engineer'].find(p => n.startsWith(p)))).toEqual(['CEO', 'Team Head', 'Software Engineer'])
     expect(table).not.toHaveTextContent(/confidential/i)
@@ -49,9 +49,9 @@ describe('Positions and access: the matrix', () => {
     expect(screen.getAllByText('Read-only').length).toBeGreaterThan(0)
   })
 
-  it('reads a position with no grant of a permission as "Not granted", in words', async () => {
+  it('reads a job title with no grant of a permission as "Not granted", in words', async () => {
     open()
-    await screen.findByRole('table', { name: 'Positions against permissions' })
+    await screen.findByRole('table', { name: 'Job titles against permissions' })
     expect(within(row('Software Engineer')).getAllByText('Not granted')).toHaveLength(13)
   })
 
@@ -59,32 +59,32 @@ describe('Positions and access: the matrix', () => {
     const tree = vi.spyOn(organizationApi, 'tree').mockRejectedValueOnce(problem(500, 'Oops'))
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView({ permissions: MANAGER }))
     renderWithSnapshot(<Positions />, orgSnapshot('OWNER'), '/people/access')
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load positions and access")
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load job titles and access")
     tree.mockResolvedValue(acmeTree())
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('table', { name: 'Positions against permissions' })).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Job titles against permissions' })).toBeInTheDocument()
   })
 
-  it('invites a first position when there are none', async () => {
+  it('invites a first job title when there are none', async () => {
     open({ tree: { ...acmeTree(), positions: [] } })
-    expect(await screen.findByText('No positions yet')).toBeInTheDocument()
-    expect(screen.getByText(/Start from a template or add your first position/)).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Add a position' })[0]).toBeEnabled()
+    expect(await screen.findByText('No job titles yet')).toBeInTheDocument()
+    expect(screen.getByText(/Start from a template or add your first job title/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add a job title' })[0]).toBeEnabled()
   })
 
   it('offers no change buttons to someone who may only look, and says who to ask', async () => {
     open({ access: memberOnly(), role: 'USER' })
-    await screen.findByRole('table', { name: 'Positions against permissions' })
-    expect(await screen.findByText(/You can look at positions and levels but not change them\. Ask an Admin of Acme\./)).toBeInTheDocument()
+    await screen.findByRole('table', { name: 'Job titles against permissions' })
+    expect(await screen.findByText(/You can look at job titles and levels but not change them\. Ask an Admin of Acme\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit|Remove|Rename|Add a/ })).not.toBeInTheDocument()
-    expect(screen.getByText(/Checking needs the Positions and access permission\. Ask an Admin of Acme\./)).toBeInTheDocument()
+    expect(screen.getByText(/Checking needs the Job titles and access permission\. Ask an Admin of Acme\./)).toBeInTheDocument()
     expect(screen.queryByLabelText('Person')).not.toBeInTheDocument()
   })
 
   it('draws its buttons from access/me even when the session lists the permission', async () => {
     // The Owner's session lists every org permission it may hold; access/me gives only the view.
     open({ access: memberOnly(), role: 'OWNER' })
-    await screen.findByText(/You can look at positions/)
+    await screen.findByText(/You can look at job titles/)
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument()
   })
 
@@ -100,23 +100,23 @@ describe('Positions and access: the matrix', () => {
   })
 })
 
-describe('Positions and access: editing a position', () => {
+describe('Job titles and access: editing a job title', () => {
   async function edit(name: string) {
     fireEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }))
     return within(screen.getByRole('dialog', { name: `Edit ${name}` }))
   }
 
-  it('shows the position\'s grants and scope, and saves a changed scope and grant in the form the server takes', async () => {
+  it('shows the job title\'s grants and scope, and saves a changed scope and grant in the form the server takes', async () => {
     open()
     const update = vi.spyOn(organizationApi, 'updatePosition').mockResolvedValue(POSITIONS[1])
     const dialog = await edit('Team Head')
     expect(dialog.getByRole('checkbox', { name: /^See the org chart/ })).toBeChecked()
     expect(dialog.getByRole('checkbox', { name: /^Post jobs/ })).not.toBeChecked()
     expect(dialog.getByLabelText('Scope for Manage seats')).toHaveValue('ORG')
-    fireEvent.change(dialog.getByLabelText('Position scope'), { target: { value: 'UNIT' } })
+    fireEvent.change(dialog.getByLabelText('Job title scope'), { target: { value: 'UNIT' } })
     fireEvent.click(dialog.getByRole('checkbox', { name: /^See blueprints/ }))
     fireEvent.change(dialog.getByLabelText('Scope for See blueprints'), { target: { value: 'SUBTREE' } })
-    fireEvent.click(dialog.getByRole('button', { name: 'Save position' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Save job title' }))
     await waitFor(() => expect(update).toHaveBeenCalled())
     expect(update.mock.calls[0][0]).toBe('p-lead')
     expect(update.mock.calls[0][1]).toEqual({
@@ -147,45 +147,45 @@ describe('Positions and access: editing a position', () => {
     open()
     vi.spyOn(organizationApi, 'updatePosition').mockRejectedValue(problem(400, "'job_manage_scope' needs 'job_view_scope' as well."))
     const dialog = await edit('Team Head')
-    fireEvent.click(dialog.getByRole('button', { name: 'Save position' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Save job title' }))
     expect(await dialog.findByRole('alert')).toHaveTextContent("'job_manage_scope' needs 'job_view_scope' as well.")
     expect(screen.getByRole('dialog', { name: 'Edit Team Head' })).toBeInTheDocument()
   })
 
-  it('adds a position that starts at its level\'s scope', async () => {
+  it('adds a job title that starts at its level\'s scope', async () => {
     open()
     const create = vi.spyOn(organizationApi, 'createPosition').mockResolvedValue(POSITIONS[0])
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a position' }))
-    const dialog = within(screen.getByRole('dialog', { name: 'Add a position' }))
-    expect(dialog.getByRole('button', { name: 'Add position' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a job title' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a job title' }))
+    expect(dialog.getByRole('button', { name: 'Add job title' })).toBeDisabled()
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'QA Lead' } })
     fireEvent.change(dialog.getByLabelText('Level'), { target: { value: 'l3' } })
-    expect(dialog.getByLabelText('Position scope')).toHaveValue('SUBTREE')
+    expect(dialog.getByLabelText('Job title scope')).toHaveValue('SUBTREE')
     fireEvent.click(dialog.getByRole('checkbox', { name: /^See the org chart/ }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Add position' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Add job title' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'QA Lead', levelId: 'l3', scope: 'SUBTREE', grants: [{ permission: 'org_tree_view' }] }))
-    expect(await screen.findByText('Added the QA Lead position.')).toBeInTheDocument()
+    expect(await screen.findByText('Added the QA Lead job title.')).toBeInTheDocument()
   })
 
-  it('removes a position, and shows why when the server refuses', async () => {
+  it('removes a job title, and shows why when the server refuses', async () => {
     open()
-    const del = vi.spyOn(organizationApi, 'deletePosition').mockRejectedValueOnce(problem(409, 'This position is used by 2 seats. Give those seats another position first.'))
+    const del = vi.spyOn(organizationApi, 'deletePosition').mockRejectedValueOnce(problem(409, 'This job title is used by 2 seats. Give those seats another job title first.'))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Software Engineer' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Remove Software Engineer' }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Remove position' }))
-    expect(await dialog.findByRole('alert')).toHaveTextContent('This position is used by 2 seats. Give those seats another position first.')
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove job title' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent('This job title is used by 2 seats. Give those seats another job title first.')
     del.mockResolvedValue(undefined)
-    fireEvent.click(dialog.getByRole('button', { name: 'Remove position' }))
-    expect(await screen.findByText('Removed the Software Engineer position.')).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove job title' }))
+    expect(await screen.findByText('Removed the Software Engineer job title.')).toBeInTheDocument()
     expect(del).toHaveBeenCalledWith('p-eng')
   })
 })
 
-describe('Positions and access: levels', () => {
-  it('lists the ladder with its positions and starting scope', async () => {
+describe('Job titles and access: levels', () => {
+  it('lists the ladder with its job titles and starting scope', async () => {
     open()
     expect((await screen.findAllByText('Executive')).length).toBeGreaterThan(1)
-    expect(screen.getByText(/Starts at: Own unit and below · 1 position/)).toBeInTheDocument()
+    expect(screen.getByText(/Starts at: Own team and below · 1 job title/)).toBeInTheDocument()
     expect(screen.getAllByText('L5').length).toBeGreaterThan(1)
   })
 
@@ -224,11 +224,11 @@ describe('Positions and access: levels', () => {
 
   it('refuses to remove a level in use with the server\'s reason, and removes one nothing uses', async () => {
     open()
-    const del = vi.spyOn(organizationApi, 'deleteLevel').mockRejectedValueOnce(problem(409, 'This level is used by 1 position. Move them to another level first.'))
+    const del = vi.spyOn(organizationApi, 'deleteLevel').mockRejectedValueOnce(problem(409, 'This level is used by 1 job title. Move them to another level first.'))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Member' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Remove Member' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Remove level' }))
-    expect(await dialog.findByRole('alert')).toHaveTextContent('This level is used by 1 position. Move them to another level first.')
+    expect(await dialog.findByRole('alert')).toHaveTextContent('This level is used by 1 job title. Move them to another level first.')
     expect(screen.queryByText('Removed the Member level.')).not.toBeInTheDocument()
     del.mockResolvedValue(undefined)
     fireEvent.click(dialog.getByRole('button', { name: 'Remove level' }))
@@ -237,14 +237,14 @@ describe('Positions and access: levels', () => {
   })
 })
 
-describe('Positions and access: Check a person', () => {
+describe('Job titles and access: Check a person', () => {
   const grant = (over: Partial<AccessGrant>): AccessGrant => ({
     permission: 'org_tree_view', label: 'See the org chart', scope: 'SUBTREE', source: 'POSITION', positionName: 'Team Head',
     seatId: 's-lead', seatTitle: 'Team Head', unitId: 'u-back', unitName: 'Backend', ...over,
   })
   const blocked: AccessBlocked = {
     permission: 'org_seats_manage', label: 'Manage seats', scope: 'ORG', positionName: 'Team Head', seatTitle: 'Team Head', role: 'DEVELOPER',
-    reason: 'The account role developer does not allow this permission, so the position cannot give it.',
+    reason: 'The account role developer does not allow this permission, so the job title cannot give it.',
   }
   const ravi = accessView({
     userId: 'u-ravi', email: 'ravi@acme.test', displayName: 'Ravi Kumar', role: 'DEVELOPER',
@@ -268,17 +268,17 @@ describe('Positions and access: Check a person', () => {
     expect(screen.getByRole('option', { name: 'Ravi Kumar (ravi@acme.test)' })).toBeInTheDocument()
   })
 
-  it('shows each grant, the position that gave it, what the role blocks with the reason, and the role\'s own powers apart', async () => {
+  it('shows each grant, the job title that gave it, what the role blocks with the reason, and the role\'s own powers apart', async () => {
     open()
     const spy = await check(ravi)
     await waitFor(() => expect(spy).toHaveBeenCalledWith('u-ravi'))
     const view = within(await screen.findByRole('table', { name: 'Access of Ravi Kumar' }))
     const seeChart = view.getByRole('row', { name: /See the org chart/ })
-    expect(seeChart).toHaveTextContent('Granted, own unit and below (Backend)')
+    expect(seeChart).toHaveTextContent('Granted, own team and below (Backend)')
     expect(seeChart).toHaveTextContent('Team Head (seat Team Head)')
     const seats = view.getByRole('row', { name: /Manage seats/ })
     expect(seats).toHaveTextContent('Blocked')
-    expect(seats).toHaveTextContent('The account role developer does not allow this permission, so the position cannot give it.')
+    expect(seats).toHaveTextContent('The account role developer does not allow this permission, so the job title cannot give it.')
     expect(view.getByRole('row', { name: /Post jobs/ })).toHaveTextContent('Not given')
     const role = within(screen.getByRole('region', { name: 'From account role' }))
     expect(role.getByText('Read-only')).toBeInTheDocument()
@@ -296,7 +296,7 @@ describe('Positions and access: Check a person', () => {
     expect(await screen.findByText('No seat yet')).toBeInTheDocument()
     expect(screen.getByText(/An Admin with no seat sees the structure and no job/)).toBeInTheDocument()
     const view = within(screen.getByRole('table', { name: 'Access of Nikhil Verma' }))
-    expect(view.getByRole('row', { name: /See the org chart/ })).toHaveTextContent('Admin, without a position')
+    expect(view.getByRole('row', { name: /See the org chart/ })).toHaveTextContent('Admin, without a job title')
   })
 
   it('shows an error with a retry', async () => {
@@ -315,7 +315,7 @@ describe('RequireOrgPermission', () => {
     const spy = vi.spyOn(organizationApi, 'access')
     if (access instanceof Error) spy.mockRejectedValue(access); else spy.mockResolvedValue(access)
     renderWithSnapshot(
-      <Routes><Route element={<RequireOrgPermission permission="org_tree_view" what="see positions and access" />}>
+      <Routes><Route element={<RequireOrgPermission permission="org_tree_view" what="see job titles and access" />}>
         <Route path="/people/access" element={<p>the screen</p>} />
       </Route></Routes>, orgSnapshot('USER'), '/people/access')
     return spy
@@ -329,7 +329,7 @@ describe('RequireOrgPermission', () => {
 
   it('says to ask an Admin when access/me does not give the permission, though the session lists it', async () => {
     renderGuard(accessView({ role: 'USER', permissions: [] }))
-    expect(await screen.findByText("You can't see positions and access")).toBeInTheDocument()
+    expect(await screen.findByText("You can't see job titles and access")).toBeInTheDocument()
     expect(screen.getByText(/Ask an Admin of Acme\./)).toBeInTheDocument()
     expect(screen.queryByText('the screen')).not.toBeInTheDocument()
   })

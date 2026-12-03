@@ -73,7 +73,7 @@ export function DryRunList({ result, current = null }: { result: DryRunResult; c
           <span><b>The pretend job did not reach the end.</b> A step may be stuck, or the route may loop.</span>
         </p>
       )}
-      <ol className="space-y-2" aria-label="Who gets each stage">
+      <ol className="space-y-2" aria-label="Who gets each step">
         {result.steps.map((s, i) => (
           <Step key={`${s.nodeId}-${i}`} step={s} n={`${i + 1}.`} depth={0} current={current === i} upcoming={current !== null && i > current} />
         ))}
