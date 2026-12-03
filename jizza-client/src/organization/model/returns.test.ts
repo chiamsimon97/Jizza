@@ -60,10 +60,10 @@ describe('the returns form: types', () => {
     expect(fieldError(c, 'P1')).toBeNull()
     expect(fieldError(c, 'P9')).toBe('f must be one of: P1, P2.')
   })
-  it('files and units are ids', () => {
+  it('files and teams are ids', () => {
     expect(fieldError(one('FILE'), '3f2b8c1e-9d4a-4c52-8f7e-1a2b3c4d5e6f')).toBeNull()
     expect(fieldError(one('FILE'), 'report.pdf')).toMatch(/file you added/)
-    expect(fieldError(one('UNIT'), 'engineering')).toMatch(/id of a unit/)
+    expect(fieldError(one('UNIT'), 'engineering')).toMatch(/id of a team/)
   })
   it('a person needs a name, an email is optional', () => {
     expect(fieldError(one('PERSON'), 'Asha Rao')).toBeNull()

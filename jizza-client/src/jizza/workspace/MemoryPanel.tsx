@@ -70,7 +70,7 @@ export function MemoryPanel() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelTitle title="Memory" hint={job.title} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <Section icon={Brain} title="Context in" count={context.length}>
+        <Section icon={Brain} title="What Jizza used" count={context.length}>
           {context.length === 0 ? (
             <Empty>{job.loaded ? 'No memories were needed for this.' : 'Loading…'}</Empty>
           ) : (
@@ -90,7 +90,7 @@ export function MemoryPanel() {
           )}
         </Section>
 
-        <Section icon={Database} title="Output data" count={outputs.length}>
+        <Section icon={Database} title="What came out" count={outputs.length}>
           {outputs.length === 0 ? (
             <Empty>Nothing was fetched; Jizza worked from the conversation and memory.</Empty>
           ) : (

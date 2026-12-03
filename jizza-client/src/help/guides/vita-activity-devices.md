@@ -12,7 +12,7 @@ Connections are made in the Jizza app on the phone: **Health Connect** on Androi
 
 ## See what arrived
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, pick the person, then **Activity and sleep**. It shows steps for each of the last 14 days, sleep with bedtime and wake time, recent workouts and resting heart rate, each with the phone it came from. Blood pressure, sugar and weight from a phone appear under **Vitals** with the other readings, and a reading the phone also sent is kept once.
+Open [Health](/health) in the left menu, pick the person, then **Activity and sleep**. It shows steps for each of the last 14 days, sleep with bedtime and wake time, recent workouts and resting heart rate, each with the phone it came from. Blood pressure, sugar and weight from a phone appear under **Vitals** with the other readings, and a reading the phone also sent is kept once.
 
 ## Stop a phone, or delete what it added
 

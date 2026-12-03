@@ -642,7 +642,7 @@ export const CosmosCanvas = forwardRef<CosmosCanvasHandle, Props>(function Cosmo
 
   return (
     <canvas ref={canvasRef} tabIndex={0} role="img"
-      aria-label="Memory Cosmos, drawn as a solar system. Jizza is the star and each agent a planet; people and things are moons, notes ice moons, files asteroids, connectors space stations, workflows comets and skills pulsars, and each fact or note is a speck of stardust. Use plus and minus to zoom, arrow keys to pan, or switch to the list for a keyboard-friendly view."
+      aria-label="Memory as a map. Jizza is in the centre and each agent circles it, with the people, things, notes, files, apps, workflows and procedures it may use around it; each small dot is one fact or note. Use plus and minus to zoom, arrow keys to pan, or switch to the list for a keyboard-friendly view."
       onPointerMove={onPointerMove} onPointerLeave={() => { hovered.current = null; pointerDown.current = false; requestDraw() }}
       onPointerDown={() => { pointerDown.current = true }} onPointerUp={() => { pointerDown.current = false }}
       onClick={onClick} onKeyDown={onKeyDown}

@@ -7,6 +7,7 @@ import { JizzaDock } from '@/jizza/JizzaDock'
 import { StepUpDialog } from './StepUpDialog'
 import { IdleSignOut } from '@/components/security/IdleSignOut'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
+import { TopBar } from './TopBar'
 
 const COLLAPSED_KEY = 'jizza-sidebar-collapsed'
 
@@ -64,6 +65,8 @@ export function AppShell() {
           <Logo />
           <ThemeSwitcher compact />
         </header>
+
+        <TopBar />
 
         <main className="flex-1 overflow-y-auto">
           <ErrorBoundary resetKey={location.pathname}>

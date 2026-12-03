@@ -26,8 +26,9 @@ export function canCreateAccount(snapshot: AuthorizationSnapshot | undefined, ki
   return !snapshot.workspaces.some(w => w.type === type && w.role === 'OWNER')
 }
 
-/** Where an account opens: Chat for Individual, Members for an Organization or a Family. */
+/** Where an account opens: Chat for Individual, the Family home for a Family, Members (or the Inbox) for an Organization. */
 export function accountHome(snapshot: AuthorizationSnapshot | undefined): string {
   if (!snapshot || !hasMembers(snapshot)) return '/chat'
+  if (isFamily(snapshot)) return '/family'
   return snapshot.permissions.includes('members_view') ? '/members' : '/notifications'
 }

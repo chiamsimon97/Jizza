@@ -8,7 +8,7 @@ updated: 2026-11-26
 
 ## Open the setup guide
 
-Open **Agents**, then **Kai**, then **Portfolio**, and press **Setup guide** at the top right. The guide lists every step in five stages. It shows what each step is for, what to have to hand and about how long it takes.
+Open [Money](/money) in the left menu and press **Setup guide** at the top right. The guide lists every step in five stages. It shows what each step is for, what to have to hand and about how long it takes.
 
 Press **Go to** on a step to open its screen. A bar along the bottom stays with you while you work. It shows which step you are on, with **All steps** to go back and **Next** to move on. Close the bar with **×** when you want to look around on your own.
 

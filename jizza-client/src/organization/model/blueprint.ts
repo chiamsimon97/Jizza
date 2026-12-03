@@ -17,12 +17,12 @@ export interface StepMeta { label: string; desc: string; tone: string }
 
 export const STEP_META: Record<StepKind, StepMeta> = {
   start: { label: 'Start', desc: 'The poster fills in the start form.', tone: 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' },
-  stage: { label: 'Stage', desc: 'Work done by a unit or a seat.', tone: 'bg-brand-500 text-white' },
+  stage: { label: 'Step', desc: 'Work done by a team or a seat.', tone: 'bg-brand-500 text-white' },
   side_by_side: { label: 'Side by side', desc: 'Starts every path that leaves it.', tone: 'bg-teal-600 text-white' },
   wait_for_all: { label: 'Wait for all', desc: 'Carries on when every path that comes in has finished.', tone: 'bg-teal-700 text-white' },
   choose_path: { label: 'Choose path', desc: 'Takes the first case that holds, else the default path.', tone: 'bg-green-700 text-white' },
-  gate: { label: 'Gate', desc: 'A person approves, or sends back with a reason.', tone: 'bg-amber-600 text-white' },
-  notify: { label: 'Notify', desc: 'Tells seats or units, then carries on at once.', tone: 'bg-rose-500 text-white' },
+  gate: { label: 'Approval step', desc: 'A person approves, or sends back with a reason.', tone: 'bg-amber-600 text-white' },
+  notify: { label: 'Notify', desc: 'Tells seats or teams, then carries on at once.', tone: 'bg-rose-500 text-white' },
   hand_back: { label: 'Hand back', desc: 'Ends the job and hands the result to the poster.', tone: 'bg-gray-500 text-white dark:bg-gray-600' },
 }
 
@@ -380,9 +380,9 @@ export function allFields(graph: BpGraph, startForm: BlueprintField[]): KnownFie
 
 export const TARGET_KINDS: { value: TargetKind; label: string }[] = [
   { value: 'seat', label: 'A seat' },
-  { value: 'unit', label: 'A unit' },
+  { value: 'unit', label: 'A team' },
   { value: 'poster_manager', label: 'The poster’s manager' },
-  { value: 'unit_in_field', label: 'The unit in a field of the job' },
+  { value: 'unit_in_field', label: 'The team in a field of the job' },
   { value: 'person_in_field', label: 'The person in a field of the job' },
   { value: 'manager_of_person_in_field', label: 'The manager of the person in a field' },
   { value: 'routing_table', label: 'A routing table' },
@@ -390,10 +390,10 @@ export const TARGET_KINDS: { value: TargetKind; label: string }[] = [
 
 export const RULES: { value: RuleKind; label: string; help: string }[] = [
   { value: 'seat_holder', label: 'Seat holder', help: 'The seat’s holder, or their stand-in, or the head while the seat is vacant.' },
-  { value: 'head_of_unit', label: 'Head of unit', help: 'The head seat of the unit.' },
-  { value: 'team_queue', label: 'Team queue (claim)', help: 'Waits in the unit’s queue; a member with one of the chosen positions claims it.' },
-  { value: 'round_robin', label: 'Round robin', help: 'The next seat in the unit’s order after the last one given this stage.' },
-  { value: 'least_busy', label: 'Least busy', help: 'The seat whose holder has the fewest open stages.' },
+  { value: 'head_of_unit', label: 'Head of team', help: 'The head seat of the team.' },
+  { value: 'team_queue', label: 'Shared queue (claim)', help: 'Waits in the team’s queue; a member with one of the chosen job titles claims it.' },
+  { value: 'round_robin', label: 'Round robin', help: 'The next seat in the team’s order after the last one given this step.' },
+  { value: 'least_busy', label: 'Least busy', help: 'The seat whose holder has the fewest open steps.' },
 ]
 
 /** Targets that are a seat go with the seat holder rule; targets that are a unit go with the other four. */
@@ -423,12 +423,12 @@ export interface OrgNames {
 
 export function targetText(t: BlueprintTarget | null, names: OrgNames, plain = false): string {
   if (!t) return 'Choose who it is for'
-  const unit = (id?: string) => (id ? names.unit(id)?.name ?? 'a unit that is gone' : 'choose a unit')
+  const unit = (id?: string) => (id ? names.unit(id)?.name ?? 'a team that is gone' : 'choose a team')
   switch (t.kind) {
     case 'seat': return t.seatId ? names.seat(t.seatId)?.title ?? 'a seat that is gone' : 'choose a seat'
     case 'unit': return `${unit(t.unitId)}${t.includeBelow ? ' and below' : ''}`
     case 'poster_manager': return plain ? 'The poster’s manager' : 'Poster’s manager'
-    case 'unit_in_field': return `Unit in ${t.field || 'a field'}`
+    case 'unit_in_field': return `Team in ${t.field || 'a field'}`
     case 'person_in_field': return `Person in ${t.field || 'a field'}`
     case 'manager_of_person_in_field': return `Manager of ${t.field || 'a person field'}`
     case 'routing_table': return `By ${t.field || 'a field'}, ${(t.rows?.length ?? 0) + (t.default ? 1 : 0)} rows`

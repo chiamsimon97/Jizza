@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, then **Documents**. **Add**, then **Document or report**, at the top of the tab opens the upload.
+Open [Health](/health) in the left menu, then **Documents**. **Add**, then **Document or report**, at the top of the page opens the upload.
 
 Documents are kept encrypted. Tick **Private** to keep one to the record's manager only.
 

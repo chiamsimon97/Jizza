@@ -49,6 +49,9 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { HubLayout } from '@/components/layout/HubLayout'
 import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
+import { GetReadyPage } from '@/components/onboarding/GetReady'
+import { HealthPage, MoneyPage } from '@/pages/AreaPages'
+import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
@@ -89,6 +92,11 @@ export default function App() {
             <Route element={<PersonalOnly />}>
               <Route path="/chat" element={<ChatPage />} />
               <Route path="/my-medicines" element={<MyMedicinesPage />} />
+            {/* "Get Jizza ready": the first-run checklist, linked from the empty chat. */}
+            <Route path="/welcome" element={<GetReadyPage />} />
+            {/* Vita's Health and Kai's Money, in the menu; /agents/<id>?tab=health|portfolio redirect here. */}
+            <Route path="/health" element={<HealthPage />} />
+            <Route path="/money" element={<MoneyPage />} />
               {/* Conversations live in the chat workspace's left column now. */}
               <Route path="/conversations" element={<Navigate to="/chat" replace />} />
               <Route element={<HubLayout hub="agents" />}>
@@ -99,9 +107,9 @@ export default function App() {
               </Route>
               <Route path="/agents/new" element={<NewAgentPage />} />
               <Route path="/agents/:agentId" element={<AgentDetailPage />} />
-              <Route path="/tasks/:tab?" element={<TasksPage />} />
-              <Route path="/build" element={<Navigate to="/workflows" replace />} />
+                <Route path="/build" element={<Navigate to="/workflows" replace />} />
               <Route element={<HubLayout hub="build" />}>
+              <Route path="/tasks/:tab?" element={<TasksPage />} />
                 <Route path="/workflows" element={<WorkflowsPage />} />
                 <Route path="/recordings" element={<RecordingsPage />} />
                 <Route path="/forms" element={<FormsPage />} />
@@ -116,7 +124,10 @@ export default function App() {
               <Route path="/usage" element={<UsagePage />} />
             </Route>
 
-            <Route path="/notifications" element={<NotificationsPage />} />
+            {/* A Family account's home; other accounts are sent to their own. */}
+          <Route path="/family" element={<FamilyHomePage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="/help/:slug?" element={<HelpPage />} />
             <Route path="/invitations" element={<InvitationsPage />} />
             <Route path="/discover" element={<DiscoverPage />} />
@@ -159,17 +170,18 @@ export default function App() {
             </Route>
             {/* Organization Blueprints: the blueprints and their designer. */}
             <Route element={<BlueprintsGate />}>
+              {/* The list and the starter packs show the Blueprints tabs, like Work and People; the designer keeps the full page. */}
+              <Route element={<HubLayout hub="work" />}>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
+                  <Route path="/blueprints" element={<Blueprints />} />
+                </Route>
+                <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
+                  <Route path="/blueprints/templates" element={<Templates />} />
+                </Route>
+              </Route>
               <Route element={<RequireOrgPermission permission={PERMISSIONS.BLUEPRINT_VIEW} what="see blueprints" />}>
-                <Route path="/blueprints" element={<Blueprints />} />
                 <Route path="/blueprints/:id" element={<Designer />} />
               </Route>
-              <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TEMPLATES_INSTALL} what="install templates" />}>
-                <Route path="/blueprints/templates" element={<Templates />} />
-              </Route>
-            </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
-              <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
-              <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
             </Route>
             <Route path="/connections" element={<Navigate to="/connectors" replace />} />
 
@@ -177,6 +189,7 @@ export default function App() {
                 show no page of their own. */}
             <Route path="/settings/*" element={null} />
             <Route path="/connectors" element={null} />
+            <Route path="/connectors/*" element={null} />
             <Route path="/guardrails" element={null} />
             <Route path="/organization/guardrails" element={null} />
           </Route>
@@ -213,6 +226,9 @@ function SettingsOverlay() {
         </Route>
         <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
           <Route path="/connectors" element={<ConnectorsPage />} />
+          {/* An app's editor stays inside Settings, with the section list and the way back. */}
+          <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
+          <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
         </Route>
         <Route element={<PersonalOnly />}>
           <Route path="/guardrails" element={<GuardrailsPage />} />

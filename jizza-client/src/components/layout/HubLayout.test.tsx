@@ -22,10 +22,10 @@ function renderAt(route: string, snapshot = makeSnapshot('PERSONAL')) {
 }
 
 describe('HubLayout', () => {
-  it('shows the Build tabs above the open page and marks the open one', () => {
+  it('shows the Routines tabs above the open page and marks the open one', () => {
     renderAt('/recordings')
-    const tabs = within(screen.getByRole('navigation', { name: 'Build' }))
-    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Workflows', 'Recordings', 'Forms', 'Functions', 'Procedures'])
+    const tabs = within(screen.getByRole('navigation', { name: 'Routines' }))
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Scheduled tasks', 'Workflows', 'Recordings', 'Procedures', 'Forms', 'Functions'])
     expect(tabs.getByRole('link', { name: 'Recordings' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('recordings page')).toBeInTheDocument()
   })
@@ -36,15 +36,15 @@ describe('SettingsLayout', () => {
     renderAt('/connectors')
     const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
     expect(nav.getAllByRole('link').map(l => l.textContent))
-      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Connectors', 'Guardrails'])
-    expect(nav.getByRole('link', { name: 'Connectors' })).toHaveAttribute('aria-current', 'page')
+      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Apps', 'Permissions'])
+    expect(nav.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('connectors page')).toBeInTheDocument()
   })
 
   it('shows the organization guardrails and no Usage for an Organization', () => {
     renderAt('/settings/general', makeSnapshot('ORGANIZATION', 'OWNER'))
     const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
-    expect(nav.getByRole('link', { name: 'Guardrails' })).toHaveAttribute('href', '/organization/guardrails')
+    expect(nav.getByRole('link', { name: 'Organization limits' })).toHaveAttribute('href', '/organization/guardrails')
     expect(nav.queryByRole('link', { name: 'Usage' })).not.toBeInTheDocument()
   })
 })

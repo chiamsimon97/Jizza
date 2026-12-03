@@ -23,7 +23,7 @@ function show(props: Partial<Parameters<typeof ReplaySection>[0]> = {}) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('ReplaySection', () => {
-  it('saves the draft, replays it, and sets who would have got each stage beside what happened', async () => {
+  it('saves the draft, replays it, and sets who would have got each step beside what happened', async () => {
     const replay = vi.spyOn(organizationApi, 'replay').mockResolvedValue(result)
     const beforeRun = vi.fn().mockResolvedValue(true)
     show({ beforeRun })

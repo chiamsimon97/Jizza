@@ -194,7 +194,7 @@ describe('Threads', () => {
     expect(conversationsApi.learned).toHaveBeenCalledWith('thread-1')
     expect(screen.getByText(/What Kai and Jizza keep for this thread/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit the guide' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Thread guide' }), { target: { value: '# Edited' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Thread memory' }), { target: { value: '# Edited' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save guide' }))
 
     await waitFor(() => expect(conversationsApi.updateGuide).toHaveBeenCalledWith('thread-1', '# Edited'))

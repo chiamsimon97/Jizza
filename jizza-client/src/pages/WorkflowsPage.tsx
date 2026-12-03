@@ -63,7 +63,7 @@ export function WorkflowsPage() {
 
       {isError && <LoadError what="your workflows" onRetry={() => void refetch()} />}
       {!isLoading && !isError && (!data || data.length === 0) && (
-        <EmptyState icon={Workflow} title="No workflows" description="Saved workflows appear here." />
+        <EmptyState icon={Workflow} title="No workflows yet" description="A workflow is a set of steps Jizza runs the same way every time, such as summarising your week every Friday. Describe one to Jizza, or build it step by step." />
       )}
 
       {data && data.length > 0 && (
@@ -93,7 +93,7 @@ export function WorkflowsPage() {
                     <Shield className="h-4 w-4" />Guardrails
                   </Button>
                   {wf.reuse && <Badge variant="default">Reused by Jizza</Badge>}
-                  <Badge variant={wf.status === 'ACTIVE' ? 'success' : 'default'}>{wf.status}</Badge>
+                  <Badge variant={wf.status === 'ACTIVE' ? 'success' : 'default'}>{workflowStatusLabel(wf.status)}</Badge>
                   <DeleteWorkflowButton workflowId={wf.id} name={wf.name} />
                 </div>
               </div>
@@ -111,4 +111,10 @@ export function WorkflowsPage() {
       )}
     </div>
   )
+}
+
+/** The workflow's status in words instead of the server's ACTIVE / DRAFT. */
+function workflowStatusLabel(status: string): string {
+  const labels: Record<string, string> = { ACTIVE: 'On', DRAFT: 'Draft', PAUSED: 'Paused', DISABLED: 'Off', ARCHIVED: 'Archived' }
+  return labels[status] ?? status.charAt(0) + status.slice(1).toLowerCase()
 }

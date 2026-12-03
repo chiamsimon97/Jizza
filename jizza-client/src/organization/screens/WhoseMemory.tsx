@@ -16,10 +16,10 @@ import { errorText } from '@/organization/useOrgActions'
 
 const LIVES_WHERE: string[][] = [
   ['A person’s memory, agents, chats, workflows, forms and guardrails', 'Their Individual account', 'The person', 'That person only. Not other members, not an Admin, not the Owner, not the Super Admin'],
-  ['Org tree, seats, positions and grants', 'The shared account', 'The account', 'Members with See the org chart'],
+  ['Org tree, seats, job titles and grants', 'The shared account', 'The account', 'Members with See the org chart'],
   ['Blueprints and versions', 'The shared account', 'The account', 'Members by blueprint access and scope'],
   ['Jobs: brief, values, record, events, comments, files', 'The shared account', 'The account', 'Members by view level; confidential jobs to people on them and the Owner'],
-  ['Unit notes', 'The shared account', 'The account and a unit', 'Members with a seat in that unit or scope over it'],
+  ['Team notes', 'The shared account', 'The account and a team', 'Members with a seat in that team or scope over it'],
   ['Change log', 'The shared account', 'The account', 'Owner and Admins'],
 ]
 
@@ -28,8 +28,8 @@ const PLANS: string[][] = [
   ['An agent working for a member', 'Reads and remembers by the two switches', 'Exactly the same'],
   ['Template pack', 'IT firm and other industry packs', 'Family pack'],
   ['Default calendar', 'Monday to Friday, 09:30 to 18:30', 'Seven days, 07:00 to 22:00'],
-  ['Root unit and wording', 'Company', 'Household'],
-  ['People with no Jizza account', 'Rare (a seat waiting for an invitation)', 'Usual (a young child, an elder): a planned holder, stages go to the head, marked “for <name>”'],
+  ['Root team and wording', 'Company', 'Household'],
+  ['People with no Jizza account', 'Rare (a seat waiting for an invitation)', 'Usual (a young child, an elder): a planned holder, steps go to the head, marked “for <name>”'],
   ['Sharing of Kai and Vita items', 'Not offered', 'Offered by Kai and Vita as sharing of items, not of memory'],
 ]
 
@@ -57,7 +57,7 @@ function Table({ head, rows, label }: { head: string[]; rows: string[][]; label:
 function readers(plan: string) {
   return plan.toLowerCase().startsWith('family')
     ? 'Parents across the family; a Child or Helper only the jobs they are on. The change log: Owner and Admins.'
-    : 'Members by their position and scope. Confidential jobs: people on the job and the Owner. The change log: Owner and Admins.'
+    : 'Members by their job title and scope. Confidential jobs: people on the job and the Owner. The change log: Owner and Admins.'
 }
 
 function AccountCard({ a, onForget }: { a: AccountMemory; onForget: (a: AccountMemory) => void }) {
@@ -70,7 +70,7 @@ function AccountCard({ a, onForget }: { a: AccountMemory; onForget: (a: AccountM
       </div>
       <div>
         <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">What it keeps</h3>
-        <p className="text-sm text-gray-600 dark:text-gray-400">People and seats, blueprints, jobs and their history, unit notes. No agents, no chat, no memory of its own.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">People and seats, blueprints, jobs and their history, team notes. No agents, no chat, no memory of its own.</p>
       </div>
       <div>
         <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Who can read it</h3>

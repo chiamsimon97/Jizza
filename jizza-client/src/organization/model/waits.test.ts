@@ -20,11 +20,11 @@ describe('medianText', () => {
 })
 
 describe('rows', () => {
-  it('keeps only stages where something happened', () => {
+  it('keeps only steps where something happened', () => {
     expect([row(), row({ open: 1 }), row({ finished: 2 }), row({ sentBack: 1 })].filter(hasActivity)).toHaveLength(3)
   })
 
-  it('adds up the figures and finds the busiest stage', () => {
+  it('adds up the figures and finds the busiest step', () => {
     const rows = [row({ open: 2, pastDue: 1 }), row({ stageId: 'ba', stage: 'BA', open: 5, sentBack: 2 }), row({ stageId: 'x', finished: 4 })]
     expect(totals(rows)).toEqual({ open: 7, pastDue: 1, sentBack: 2 })
     expect(busiest(rows)?.stage).toBe('BA')

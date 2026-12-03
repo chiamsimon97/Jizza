@@ -38,7 +38,7 @@ export function AdhocToBlueprint({ view, units }: { view: JobView; units: UnitOp
           <div className="flex flex-col gap-1">
             <label htmlFor="adhoc-owner" className="text-sm font-medium text-gray-700 dark:text-gray-300">Owned by</label>
             <select id="adhoc-owner" className={fieldClass} value={owner} onChange={e => setOwner(e.target.value)}>
-              <option value="">The first unit it went to</option>
+              <option value="">The first team it went to</option>
               {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </div>

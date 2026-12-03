@@ -24,24 +24,24 @@ describe('buildMatrix', () => {
   const seats = [seat('s1', 'u', 'A', { positionId: 'p-eng' }), seat('s2', 'u', 'B', { positionId: 'p-eng' }), seat('s3', 'u', 'C', { positionId: 'p-ceo' })]
   const { rows, levels } = buildMatrix(LEVELS, POSITIONS, seats)
 
-  it('orders positions by the rank of their level', () => {
+  it('orders job titles by the rank of their level', () => {
     expect(rows.map(r => r.position.name)).toEqual(['CEO', 'Team Head', 'Software Engineer'])
     expect(rows.map(r => r.level?.rank)).toEqual([1, 3, 5])
   })
 
-  it('gives a grant the position\'s scope unless it names its own', () => {
+  it('gives a grant the job title\'s scope unless it names its own', () => {
     const lead = rows[1]
     expect(lead.cells.org_tree_view).toEqual({ scope: 'SUBTREE', own: false, limited: false })
     expect(lead.cells.org_seats_manage).toEqual({ scope: 'ORG', own: true, limited: true })
     expect(lead.cells.job_post).toBeUndefined()
   })
 
-  it('counts the seats on each position and the positions on each level', () => {
+  it('counts the seats on each job title and the job titles on each level', () => {
     expect(rows.map(r => r.seats)).toEqual([1, 0, 2])
     expect(levels.map(l => [l.level.name, l.positions])).toEqual([['Executive', 1], ['Lead', 1], ['Member', 1]])
   })
 
-  it('leaves out removed positions, and lists a level nothing uses with no positions', () => {
+  it('leaves out removed job titles, and lists a level nothing uses with no job titles', () => {
     const removed: OrgPosition = { ...POSITIONS[0], id: 'gone', status: 'archived' }
     const m = buildMatrix([...LEVELS, { id: 'l9', rank: 9, name: 'Guest', startingScope: 'SEAT' }], [...POSITIONS, removed], [])
     expect(m.rows.map(r => r.position.id)).not.toContain('gone')
@@ -53,7 +53,7 @@ describe('buildMatrix', () => {
     expect(buildMatrix(LEVELS, [p], []).rows[0].cells.job_view_scope.scope).toBe('ORG')
   })
 
-  it('copes with a position that has no grants or an unknown level', () => {
+  it('copes with a job title that has no grants or an unknown level', () => {
     const p: OrgPosition = { ...POSITIONS[0], levelId: 'nope', grants: null }
     const row = buildMatrix(LEVELS, [p], []).rows[0]
     expect(row.level).toBeNull()
@@ -85,7 +85,7 @@ describe('grants', () => {
     expect(addGrant(added, 'job_manage_scope')).toEqual(added)
   })
 
-  it('sets a grant\'s own scope, or goes back to the position\'s', () => {
+  it('sets a grant\'s own scope, or goes back to the job title\'s', () => {
     const grants: Grant[] = [{ permission: 'org_tree_view', scope: null }]
     expect(setGrantScope(grants, 'org_tree_view', 'ORG')[0].scope).toBe('ORG')
     expect(setGrantScope(setGrantScope(grants, 'org_tree_view', 'ORG'), 'org_tree_view', null)[0].scope).toBeNull()
@@ -94,7 +94,7 @@ describe('grants', () => {
   it('names the problems the server would refuse', () => {
     expect(grantsProblem([{ permission: 'job_manage_scope', scope: null }])).toBe("'job_manage_scope' needs 'job_view_scope' as well.")
     expect(grantsProblem([{ permission: 'org_tree_view', scope: null }, { permission: 'org_tree_view', scope: null }])).toBe("'org_tree_view' is granted twice at the same scope.")
-    expect(grantsProblem([{ permission: 'members_view', scope: null }])).toBe("'members_view' is not a permission a position can grant.")
+    expect(grantsProblem([{ permission: 'members_view', scope: null }])).toBe("'members_view' is not a permission a job title can grant.")
     expect(grantsProblem([{ permission: 'org_tree_view', scope: null }, { permission: 'org_tree_view', scope: 'ORG' }])).toBeNull()
   })
 })
@@ -106,14 +106,14 @@ describe('checkRows', () => {
   })
   const blocked: AccessBlocked = {
     permission: 'org_seats_manage', label: 'Manage seats', scope: 'ORG', positionName: 'HR Head', seatTitle: 'HR Head',
-    role: 'USER', reason: 'The account role user does not allow this permission, so the position cannot give it.',
+    role: 'USER', reason: 'The account role user does not allow this permission, so the job title cannot give it.',
   }
 
   it('lists all fourteen: granted, blocked with the server\'s reason, and not given', () => {
     const rows = checkRows([grant({}), grant({ permission: 'job_post', source: 'OWNER', positionName: 'Owner', seatTitle: null })], [blocked])
     expect(rows).toHaveLength(14)
     expect(rows.find(r => r.permission === 'org_tree_view')).toMatchObject({ state: 'granted', givenBy: 'CEO (seat CEO)' })
-    expect(rows.find(r => r.permission === 'job_post')).toMatchObject({ state: 'granted', givenBy: 'Owner, without a position' })
+    expect(rows.find(r => r.permission === 'job_post')).toMatchObject({ state: 'granted', givenBy: 'Owner, without a job title' })
     expect(rows.find(r => r.permission === 'org_seats_manage')).toMatchObject({ state: 'blocked', reason: blocked.reason })
     expect(rows.find(r => r.permission === 'blueprint_view')).toMatchObject({ state: 'none', givenBy: '' })
   })

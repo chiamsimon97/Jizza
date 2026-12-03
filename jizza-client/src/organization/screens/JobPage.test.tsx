@@ -36,7 +36,7 @@ function open(view: JobView | Error, permissions: string[] = ['org_tree_view']) 
 afterEach(() => vi.restoreAllMocks())
 
 describe('Job page, Full view', () => {
-  it('shows the header, why you can see it, the route with side-by-side stages grouped, and what comes back', async () => {
+  it('shows the header, why you can see it, the route with side-by-side steps grouped, and what comes back', async () => {
     open(withMyStage({
       handBack: [handBackField('release_version', null), handBackField('priority', 'P1', { filledBy: 'Priya Nair' }), handBackField('known_limits', null, { required: false })],
       reworkCount: 1,
@@ -45,7 +45,7 @@ describe('Job page, Full view', () => {
     expect(screen.getByText('JOB-1042')).toBeInTheDocument()
     expect(screen.getByText('Priority high')).toBeInTheDocument()
     expect(screen.getByText('Sent back 1 time')).toBeInTheDocument()
-    expect(screen.getByText(/You can see this because you hold, or held, a stage on it\./)).toBeInTheDocument()
+    expect(screen.getByText(/You can see this because you hold, or held, a step on it\./)).toBeInTheDocument()
     expect(screen.getByText(/Feature idea v4 · posted from the .* by Sanjay Iyer/)).toBeInTheDocument()
 
     const group = screen.getByRole('listitem', { name: 'Side by side: BA and UI' })
@@ -94,7 +94,7 @@ describe('Job page, Full view', () => {
     open(withMyStage())
     const post = vi.spyOn(api, 'post').mockResolvedValue(withMyStage())
     fireEvent.click(await screen.findByRole('button', { name: 'Send back' }))
-    expect(within(screen.getByRole('region', { name: 'Your stage: BA' })).getByText('PM')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Your step: BA' })).getByText('PM')).toBeInTheDocument()
     const submit = screen.getAllByRole('button', { name: 'Send back' })[1]
     expect(submit).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Reason (required)'), { target: { value: 'The idea is too thin' } })
@@ -102,26 +102,26 @@ describe('Job page, Full view', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/send-back`, { target: 'pm', reason: 'The idea is too thin' }))
   })
 
-  it('asks for help, and starts a stage that has not been started', async () => {
+  it('asks for help, and starts a step that has not been started', async () => {
     open(withMyStage({}, withActions(myStage({ status: 'waiting' }), 'start', 'hand_back', 'save_draft', 'ask_help')))
     const post = vi.spyOn(api, 'post').mockResolvedValue(withMyStage())
     fireEvent.click(await screen.findByRole('button', { name: 'Start' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/start`))
     fireEvent.click(screen.getByRole('button', { name: 'Ask for help' }))
     fireEvent.change(screen.getByLabelText(/What do you need/), { target: { value: 'Which product?' } })
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your stage: BA' })).getAllByRole('button', { name: 'Ask for help' })[1])
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your step: BA' })).getAllByRole('button', { name: 'Ask for help' })[1])
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/ask-help`, { message: 'Which product?' }))
   })
 
-  it('claims a queue stage and releases one back', async () => {
+  it('claims a queue step and releases one back', async () => {
     open(jobView({ stages: [withActions(stageView('r-q', 'q', 'Triage', { status: 'queued', assigneeName: null, assigneeUserId: null, queued: true }), 'claim')] }))
     const post = vi.spyOn(api, 'post').mockResolvedValue(jobView())
-    expect(await screen.findByText('Waiting in the team queue')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting in the shared queue')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Claim' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-q/claim`))
   })
 
-  it('tells a person a stage was sent back to them, with the reason', async () => {
+  it('tells a person a step was sent back to them, with the reason', async () => {
     open(withMyStage({
       reworkCount: 1,
       events: [event('sent_back', { from: 'Engineering', to: 'BA', reason: 'Stories are missing' }, { at: T1, actorName: 'Vikram Shah' })],
@@ -131,7 +131,7 @@ describe('Job page, Full view', () => {
     expect(screen.getAllByText('Attempt 2').length).toBeGreaterThan(0)
   })
 
-  it('answers a gate with Approve, or Send back with a typed reason to a target the gate allows', async () => {
+  it('answers an approval step with Approve, or Send back with a typed reason to a target the approval step allows', async () => {
     const gate = withActions(stageView('r-g', 'qa', 'QA sign-off', { kind: 'gate', status: 'waiting', assigneeUserId: ME, sendBackTo: ['ba', 'ui'] }), 'decide', 'send_back', 'ask_help')
     const view = jobView({ stages: [...sideBySideStages().slice(1).map(s => ({ ...s, status: 'done' as const })), gate] })
     open(view)
@@ -149,11 +149,11 @@ describe('Job page, Full view', () => {
 
   it('shows "someone else has just handed this back" on a 409, keeps what was typed, and refreshes', async () => {
     const job = open(withMyStage())
-    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, { type: 'about:blank', title: 'Conflict', status: 409, detail: 'This stage is no longer open.' }))
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, { type: 'about:blank', title: 'Conflict', status: 409, detail: 'This step is no longer open.' }))
     fireEvent.change(await screen.findByLabelText('user stories'), { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: 'Hand back' }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Someone else has just handed this back. Your entries are kept. This stage is no longer open.')
+    expect(alert).toHaveTextContent('Someone else has just handed this back. Your entries are kept. This step is no longer open.')
     expect(screen.getByLabelText('user stories')).toHaveValue('12')
     await waitFor(() => expect(job.mock.calls.length).toBeGreaterThan(1))
   })
@@ -166,7 +166,7 @@ describe('Job page, Full view', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Fill in: user stories.')
   })
 
-  it('notes a stage held by a stand-in, a vacant seat, and a stage nobody could take', async () => {
+  it('notes a step held by a stand-in, a vacant seat, and a step nobody could take', async () => {
     open(jobView({
       stages: [
         stageView('r1', 'a', 'A', { badge: 'acting for someone', assigneeName: 'Meera' }),
@@ -179,8 +179,8 @@ describe('Job page, Full view', () => {
       ],
     }))
     expect(await screen.findByText('Acting for someone.')).toBeInTheDocument()
-    expect(screen.getByText('The seat is vacant. It is held for now by the head of the unit.')).toBeInTheDocument()
-    expect(screen.getByText('Nobody else could take this stage, so it went to the account Owner.')).toBeInTheDocument()
+    expect(screen.getByText('The seat is vacant. It is held for now by the head of the team.')).toBeInTheDocument()
+    expect(screen.getByText('Nobody else could take this step, so it went to the account Owner.')).toBeInTheDocument()
   })
 
   it('shows a cancelled job with its reason and no actions', async () => {
@@ -226,7 +226,7 @@ describe('Job page, Progress and Brief views', () => {
     expect(screen.getByText(/At progress level, comments, files and checklists are not shown/)).toBeInTheDocument()
   })
 
-  it('Brief shows the title, brief, start form and poster, the person\'s own stage and a link, and nothing else', async () => {
+  it('Brief shows the title, brief, start form and poster, the person\'s own step and a link, and nothing else', async () => {
     open(jobView({
       level: 'brief', stages: [myStage()], parent: { id: 'job-0', number: 'JOB-1042', title: 'Feature idea', status: 'open' },
     }))
@@ -234,7 +234,7 @@ describe('Job page, Progress and Brief views', () => {
     expect(screen.getByText('Let customers pay with UPI autopay.')).toBeInTheDocument()
     expect(screen.getByText('UPI autopay')).toBeInTheDocument()
     expect(screen.getByText('Posted by Sanjay Iyer.')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Your stage: BA' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Your step: BA' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Route' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'What comes back' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
@@ -255,8 +255,8 @@ describe('Job page, managers and the poster', () => {
     fireEvent.click(within(region).getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith(BASE, { priority: 'urgent' }))
 
-    fireEvent.click(within(region).getByRole('button', { name: 'Reassign a stage' }))
-    fireEvent.change(within(region).getByLabelText('Stage'), { target: { value: 'r-ba' } })
+    fireEvent.click(within(region).getByRole('button', { name: 'Reassign a step' }))
+    fireEvent.change(within(region).getByLabelText('Step'), { target: { value: 'r-ba' } })
     fireEvent.change(within(region).getByLabelText('Give it to the holder of'), { target: { value: 's-lead' } })
     fireEvent.click(within(region).getByRole('button', { name: 'Reassign' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/reassign`, { seatId: 's-lead' }))
@@ -273,7 +273,7 @@ describe('Job page, managers and the poster', () => {
     const view = jobView({ poster: { userId: ME, name: 'Me', seatId: null }, jobActions: ['cancel', 'comment'], stages: [] })
     open(view)
     const region = await screen.findByRole('region', { name: 'As the poster' })
-    expect(within(region).queryByRole('button', { name: 'Reassign a stage' })).toBeNull()
+    expect(within(region).queryByRole('button', { name: 'Reassign a step' })).toBeNull()
     fireEvent.click(within(region).getByRole('button', { name: 'Withdraw this job' }))
     expect(within(region).getByLabelText('Reason (required)')).toHaveValue('withdrawn')
     expect(within(region).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose…', 'Withdrawn'])
@@ -329,7 +329,7 @@ describe('Job page, states', () => {
 })
 
 describe('Job page, ad-hoc work', () => {
-  it('passes an ad-hoc stage on to a unit with a note', async () => {
+  it('passes an ad-hoc step on to a team with a note', async () => {
     const stage = withActions(myStage({ status: 'waiting' }), 'pass_on')
     open(withMyStage({ blueprint: { id: 'bp-adhoc', name: 'Ad-hoc', version: 1, kind: 'adhoc' } }, stage))
     const post = vi.spyOn(api, 'post').mockResolvedValue(withMyStage())
@@ -338,7 +338,7 @@ describe('Job page, ad-hoc work', () => {
     const first = (unit as HTMLSelectElement).options[1]
     fireEvent.change(unit, { target: { value: first.value } })
     fireEvent.change(screen.getByLabelText(/Note for them/), { target: { value: 'Needs a developer' } })
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your stage: BA' })).getAllByRole('button', { name: 'Pass it on' })[1])
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your step: BA' })).getAllByRole('button', { name: 'Pass it on' })[1])
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/stages/r-ba/pass-on`, { unitId: first.value, note: 'Needs a developer' }))
   })
 

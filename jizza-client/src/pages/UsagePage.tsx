@@ -61,7 +61,7 @@ export function UsagePage() {
       <MonitorTabs />
       <PageHeader
         icon={BarChart2}
-        title="Usage & cost"
+        title="Spending"
         description="Tokens and spend over any stretch of time, broken down the way you want."
         actions={summary?.budgetLimit != null ? (
           <Badge variant={summary.withinBudget ? 'success' : 'danger'}>
@@ -141,7 +141,7 @@ export function UsagePage() {
 
       {isLoading && <div className="flex justify-center py-12"><Spinner /></div>}
       {isError && <EmptyState icon={AlertTriangle} title="Usage could not be loaded" description={(error as Error).message} />}
-      {data && data.groups.length === 0 && <EmptyState icon={BarChart2} title="No usage" description="No model calls in this range." />}
+      {data && data.groups.length === 0 && <EmptyState icon={BarChart2} title="Nothing spent" description="No AI model was used in this range. Try a longer range." />}
 
       {data && data.groups.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

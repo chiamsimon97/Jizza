@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bell, CheckCheck, Inbox, Mail, Search, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useMyWork } from '@/organization/useMyWork'
+import { badgeText } from '@/organization/model/work'
+import { ArrowRight, Bell, Building2, CheckCheck, Search, X } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
@@ -60,8 +63,6 @@ export function NotificationsPage() {
   const sections = useMemo(() => buildInbox(all, view, filters, now), [all, view, filters, now])
   const visible = useMemo(() => sections.flatMap(s => s.items), [sections])
   const agents = useMemo(() => [...new Set(all.map(agentOf))].sort(), [all])
-  const urgent = useMemo(() => buildInbox(all, 'needs_you', { ...NO_FILTERS, urgentOnly: true }, now)
-    .reduce((sum, s) => sum + s.items.length, 0), [all, now])
   const unread = all.filter(n => n.status === 'UNREAD' && !n.archivedAt).length
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
 
@@ -111,8 +112,8 @@ export function NotificationsPage() {
     <div className="page">
       <PageHeader
         icon={Bell}
-        title="Notifications"
-        description="Approvals, suggestions, questions and updates from Jizza, most important first."
+        title="Inbox"
+        description="Everything that needs a decision from you, most important first. Jizza waits here instead of guessing."
         actions={unread > 0 ? (
           <Button size="sm" variant="secondary" onClick={() => void markAllRead()}>
             <CheckCheck className="h-4 w-4" />Mark all read
@@ -120,15 +121,8 @@ export function NotificationsPage() {
         ) : undefined}
       />
 
-      {/* At a glance */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat icon={Inbox} label="Waiting on you" value={counts.needs_you} tone={counts.needs_you > 0 ? 'brand' : 'muted'}
-          onClick={() => { setView('needs_you'); setFilters(NO_FILTERS) }} />
-        <Stat icon={AlertTriangle} label="Urgent" value={urgent} tone={urgent > 0 ? 'danger' : 'muted'}
-          onClick={() => { setView('needs_you'); setFilters({ ...NO_FILTERS, urgentOnly: true }) }} />
-        <Stat icon={Mail} label="Unread" value={unread} tone="muted"
-          onClick={() => setFilters({ ...NO_FILTERS, unreadOnly: true })} />
-      </div>
+      <JobStepsWaiting />
+
 
       {banner && (
         <div className="mb-4 flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
@@ -249,18 +243,22 @@ function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="rounded border border-gray-300 bg-white px-1 font-mono text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{children}</kbd>
 }
 
-function Stat({ icon: Icon, label, value, tone, onClick }: {
-  icon: typeof Bell; label: string; value: number; tone: 'brand' | 'danger' | 'muted'; onClick: () => void
-}) {
-  const color = tone === 'danger' ? 'text-red-600 dark:text-red-400' : tone === 'brand' ? 'text-brand-600 dark:text-brand-400' : 'text-gray-500 dark:text-gray-400'
+/**
+ * Job steps from the person's organizations (Blueprints "My work") also need a decision, so the Inbox
+ * says how many are waiting and opens them. Shown only in the Individual account, and only while some
+ * are open; the steps themselves stay on Tasks › My work.
+ */
+function JobStepsWaiting() {
+  const work = useMyWork()
+  if (!work.enabled || work.open === 0) return null
   return (
-    <button onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700">
-      <Icon className={`h-5 w-5 ${color}`} />
-      <div>
-        <p className={`text-xl font-semibold leading-none ${tone === 'muted' ? 'text-gray-900 dark:text-gray-100' : color}`}>{value}</p>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{label}</p>
-      </div>
-    </button>
+    <Link to="/tasks/my-work"
+      className="mb-4 flex items-center gap-3 rounded-panel border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-gray-800 transition-colors hover:border-brand-300 dark:border-brand-900 dark:bg-brand-950/40 dark:text-gray-200">
+      <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
+      <span className="flex-1">
+        <b className="font-semibold">{badgeText(work.open)} job {work.open === 1 ? 'step is' : 'steps are'} waiting for you</b> in your organizations.
+      </span>
+      <span className="inline-flex items-center gap-1 font-medium text-brand-600 dark:text-brand-300">Open My work <ArrowRight className="h-4 w-4" /></span>
+    </Link>
   )
 }

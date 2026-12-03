@@ -26,7 +26,7 @@ function DiagramNode({ node, onOpen }: { node: UnitNode; onOpen: (id: string) =>
           <span className="text-xs text-gray-500 dark:text-gray-400">{node.seats.length} {node.seats.length === 1 ? 'seat' : 'seats'}</span>
         </button>
         {below > 0 && !top && (
-          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the ${below} ${below === 1 ? 'unit' : 'units'} under ${node.unit.name}`}
+          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the ${below} ${below === 1 ? 'team' : 'teams'} under ${node.unit.name}`}
             className="relative z-10 -mt-2.5 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-500 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:text-gray-200">
             {open ? 'Hide' : 'Show'} {below}
           </button>
@@ -43,7 +43,7 @@ function DiagramNode({ node, onOpen }: { node: UnitNode; onOpen: (id: string) =>
 export function ChartDiagram({ roots, onOpen }: { roots: UnitNode[]; onOpen: (unitId: string) => void }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white px-4 py-8 dark:border-gray-800 dark:bg-gray-900">
-      <div className="org-tree mx-auto w-max min-w-full" role="group" aria-label="Org diagram of units and their heads">
+      <div className="org-tree mx-auto w-max min-w-full" role="group" aria-label="Org diagram of teams and their heads">
         <ul>{roots.map(r => <DiagramNode key={r.unit.id} node={r} onOpen={onOpen} />)}</ul>
       </div>
     </div>

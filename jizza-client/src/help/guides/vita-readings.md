@@ -8,7 +8,7 @@ updated: 2026-11-27
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, then **Vitals**. The **Add** button at the top also adds a reading for the person picked in the **Person** box.
+Open [Health](/health) in the left menu, then **Vitals**. The **Add** button at the top also adds a reading for the person picked in the **Person** box.
 
 Vita is not a doctor. It shows your readings against a target and says who set that target. It never names a diagnosis and never suggests starting, stopping or changing a medicine.
 

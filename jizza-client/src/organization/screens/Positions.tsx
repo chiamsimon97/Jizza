@@ -33,9 +33,9 @@ export function Positions() {
     [tree.data],
   )
 
-  if (tree.isError) return <div className="page"><LoadError what="positions and access" onRetry={() => void tree.refetch()} /></div>
+  if (tree.isError) return <div className="page"><LoadError what="job titles and access" onRetry={() => void tree.refetch()} /></div>
   if (tree.isPending || !matrix || !tree.data) {
-    return <div className="page flex justify-center py-16" role="status"><Spinner /><span className="sr-only">Loading positions and access</span></div>
+    return <div className="page flex justify-center py-16" role="status"><Spinner /><span className="sr-only">Loading job titles and access</span></div>
   }
 
   const canManage = access.can(PERMISSIONS.ORG_POSITIONS_MANAGE)
@@ -44,11 +44,11 @@ export function Positions() {
 
   return (
     <div className="page">
-      <PageHeader icon={KeyRound} title="Positions and access"
-        description={`What each position at ${orgName} may do, and where.`}
+      <PageHeader icon={KeyRound} title="Job titles and access"
+        description={`What each job title at ${orgName} may do, and where.`}
         actions={canManage && (
           <Button size="sm" disabled={!hasLevels} onClick={() => setDialog({ kind: 'addPosition' })}>
-            <Plus className="h-4 w-4" />Add a position
+            <Plus className="h-4 w-4" />Add a job title
           </Button>
         )} />
       <ViewingAs access={access.data} />
@@ -57,7 +57,7 @@ export function Positions() {
         {viewOnly && (
           <div role="note" className="flex items-start gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>You can look at positions and levels but not change them. {askAnAdmin(orgName)}</p>
+            <p>You can look at job titles and levels but not change them. {askAnAdmin(orgName)}</p>
           </div>
         )}
         {access.isError && (
@@ -71,19 +71,19 @@ export function Positions() {
 
       <div className="space-y-4">
         <Card padding="lg">
-          <h2 className="font-semibold text-gray-900 dark:text-gray-100">Positions against permissions</h2>
+          <h2 className="font-semibold text-gray-900 dark:text-gray-100">Job titles against permissions</h2>
           <p className="mt-0.5 mb-3 text-sm text-gray-500 dark:text-gray-400">
             A tick shows the scope the position gives. The account role is a ceiling: a position never widens it.
             * A grant of a permission that only an Owner or Admin may hold takes effect only for a person with that account role.
           </p>
           {matrix.rows.length === 0 ? (
             <div role="status" className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center dark:border-gray-700">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No positions yet</h3>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No job titles yet</h3>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Start from a template or add your first position.{canManage && !hasLevels ? ' Add a level first.' : ''}
+                Start from a template or add your first job title.{canManage && !hasLevels ? ' Add a level first.' : ''}
               </p>
               {canManage && hasLevels && (
-                <Button size="sm" className="mt-3" onClick={() => setDialog({ kind: 'addPosition' })}>Add a position</Button>
+                <Button size="sm" className="mt-3" onClick={() => setDialog({ kind: 'addPosition' })}>Add a job title</Button>
               )}
             </div>
           ) : (
@@ -97,8 +97,8 @@ export function Positions() {
             ))}
           </dl>
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            An Owner holds every permission here without a position. An Admin holds the structure permissions at org level
-            without a position, and still needs a position for anything about jobs.
+            An Owner holds every permission here without a job title. An Admin holds the structure permissions at org level
+            without a job title, and still needs a job title for anything about jobs.
           </p>
         </Card>
 

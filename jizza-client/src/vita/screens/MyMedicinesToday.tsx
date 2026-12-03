@@ -49,7 +49,7 @@ export function MyMedicinesToday({ slot }: { slot?: string | null }) {
 
   const scope = scopeOf(me, personId)
   const readOnly = !canEdit(scope, 'medicines')
-  const record = (view?: string) => vita ? `/agents/${vita.id}?tab=health&person=${encodeURIComponent(personId)}${view ? `&view=${view}` : ''}` : null
+  const record = (view?: string) => vita ? `/health?person=${encodeURIComponent(personId)}${view ? `&view=${view}` : ''}` : null
   const visit = home.data?.nextVisit
   const doctor = visit?.doctorId ? doctors.data?.find(d => d.id === visit.doctorId) : undefined
   const slots = today.data?.slots ?? []

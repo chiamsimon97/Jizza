@@ -57,14 +57,14 @@ describe('Job page clocks', () => {
     expect((await screen.findAllByText('Past due')).length).toBe(2)
   })
 
-  it('says No clock for an open stage with no due time', async () => {
+  it('says No clock for an open step with no due time', async () => {
     vi.setSystemTime(hoursAfterEntry(1))
     open(jobView({ stages: [stage({ dueAt: null })] }))
     const card = within(await route()).getByRole('listitem', { name: 'BA' })
     expect(within(card).getByText('No clock')).toBeInTheDocument()
   })
 
-  it('gives a finished stage no state, only when it was due', async () => {
+  it('gives a finished step no state, only when it was due', async () => {
     vi.setSystemTime(hoursAfterEntry(9))
     open(jobView({ stages: [stage({ status: 'done', doneAt: DUE })] }))
     const card = within(await route()).getByRole('listitem', { name: 'BA' })
@@ -77,7 +77,7 @@ describe('Job page clocks', () => {
 describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
   beforeEach(() => vi.setSystemTime(hoursAfterEntry(1)))
 
-  it('shows “acting for” and “vacant seat” badges on the stages that carry them', async () => {
+  it('shows “acting for” and “vacant seat” badges on the steps that carry them', async () => {
     open(jobView({ stages: [
       stage({ badge: 'acting for Ravi Kumar' }),
       stageView('r-ui', 'ui', 'UI', { status: 'waiting', enteredAt: T1, badge: 'vacant seat for Kavya' }),
@@ -94,12 +94,12 @@ describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
     expect(within(await route()).getByText(/Meera Joshi \(left\)/)).toBeInTheDocument()
   })
 
-  it('shows the hand-over note on a stage that moved with its seat', async () => {
+  it('shows the hand-over note on a step that moved with its seat', async () => {
     open(jobView({ stages: [stage({ handoverNote: 'Draft is half done; ask Priya for the figures.' })] }))
     expect(within(await route()).getByText(/Hand-over note:/).parentElement).toHaveTextContent('Draft is half done; ask Priya for the figures.')
   })
 
-  it('shows a child job’s progress on its parent stage, with a link and how often it was sent back', async () => {
+  it('shows a child job’s progress on its parent step, with a link and how often it was sent back', async () => {
     open(jobView({ stages: [stage({
       label: 'Engineering', child: { id: 'job-2', number: 'ENG-7', title: 'Build UPI autopay', status: 'open' }, childRework: 2,
     })] }))
@@ -109,11 +109,11 @@ describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
     expect(child).toHaveTextContent('Sent back 2 times')
   })
 
-  it('shows a child’s progress instead of actions on a stage the person holds', async () => {
+  it('shows a child’s progress instead of actions on a step the person holds', async () => {
     open(jobView({ stages: [stage({
       assigneeUserId: 'user-1', actions: ['open_child'], child: { id: 'job-2', number: 'ENG-7', title: 'Build UPI autopay', status: 'done' }, childRework: 0,
     })] }))
-    const mine = await screen.findByRole('region', { name: 'Your stage: BA' })
+    const mine = await screen.findByRole('region', { name: 'Your step: BA' })
     expect(mine).toHaveTextContent('done by a child job')
     expect(within(mine).queryByRole('button')).toBeNull()
     expect(mine).toHaveTextContent('Done')

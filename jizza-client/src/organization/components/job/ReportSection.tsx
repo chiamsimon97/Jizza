@@ -35,9 +35,9 @@ export function ReportSection({ view }: { view: JobView }) {
         </ul>
         {r.stages.length > 0 && (
           <table className="w-full text-sm">
-            <caption className="sr-only">Time spent in each stage</caption>
+            <caption className="sr-only">Time spent in each step</caption>
             <thead><tr className="text-left text-xs text-gray-500 dark:text-gray-400">
-              <th scope="col" className="pb-1 font-medium">Stage</th><th scope="col" className="pb-1 font-medium">Time</th><th scope="col" className="pb-1 font-medium">Done by</th>
+              <th scope="col" className="pb-1 font-medium">Step</th><th scope="col" className="pb-1 font-medium">Time</th><th scope="col" className="pb-1 font-medium">Done by</th>
             </tr></thead>
             <tbody>
               {r.stages.map(s => (

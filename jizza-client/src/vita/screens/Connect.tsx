@@ -74,7 +74,7 @@ function Mailbox({ personId, readOnly, onReview }: { personId: string; readOnly:
       {error && <LoadFailed text="Could not load the mailbox sources." onRetry={() => refetch()} />}
       {data && !servers.length && (
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          No mailbox is connected. Connect Gmail or Outlook under <Link to="/connectors" className="text-brand-700 underline dark:text-brand-300">Connectors</Link>, then come back to name the lab that sends the reports.
+          No mailbox is connected. Connect Gmail or Outlook under <Link to="/connectors" className="text-brand-700 underline dark:text-brand-300">Apps</Link>, then come back to name the lab that sends the reports.
         </p>
       )}
       {editing && <SourceForm start={editing === 'new' ? null : editing} servers={servers} personId={personId} onDone={() => { setEditing(null); refresh() }} />}
@@ -109,7 +109,7 @@ function Mailbox({ personId, readOnly, onReview }: { personId: string; readOnly:
                     </span>
                   )}
                 </div>
-                {!s.signedIn && <p className="flex items-center gap-1 text-xs text-red-700 dark:text-red-300"><AlertTriangle className="h-3 w-3" aria-hidden />Sign in to {s.serverName ?? 'the mailbox'} again under <Link to="/connectors" className="underline">Connectors</Link>.</p>}
+                {!s.signedIn && <p className="flex items-center gap-1 text-xs text-red-700 dark:text-red-300"><AlertTriangle className="h-3 w-3" aria-hidden />Sign in to {s.serverName ?? 'the mailbox'} again under <Link to="/connectors" className="underline">Apps</Link>.</p>}
                 {r && (
                   <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-gray-700 dark:text-gray-200">
                     {r.message}

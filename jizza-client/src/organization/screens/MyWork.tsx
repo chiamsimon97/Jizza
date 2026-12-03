@@ -72,7 +72,7 @@ function Card({ card, group, onOpen }: { card: WorkCard; group: AccountGroup; on
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold text-gray-800 dark:text-gray-200">{card.jobNumber}</span>
         <span className="text-xs text-gray-600 dark:text-gray-400">· {group.label}</span>
-        {card.gate && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Gate</span>}
+        {card.gate && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Approval step</span>}
         <StatusChip status={card.status} />
         {(card.priority === 'high' || card.priority === 'urgent') && <PriorityChip priority={card.priority} />}
         <StageBadge badge={card.badge} />
@@ -80,8 +80,8 @@ function Card({ card, group, onOpen }: { card: WorkCard; group: AccountGroup; on
       </div>
       <p className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">{card.jobTitle}</p>
       <p className="text-xs text-gray-600 dark:text-gray-400">
-        {card.stage} {card.gate ? 'gate' : 'stage'}
-        {card.claimable && <> · <Users className="inline h-3.5 w-3.5" aria-hidden="true" /> From a team queue</>}
+        {card.stage} {card.gate ? 'approval step' : 'step'}
+        {card.claimable && <> · <Users className="inline h-3.5 w-3.5" aria-hidden="true" /> From a shared queue</>}
       </p>
       {actions.conflict && <div className="mt-2"><Callout tone="warn" role="alert">{actions.conflict}</Callout></div>}
       {actions.error && <div className="mt-2"><Callout tone="bad" role="alert">{actions.error}</Callout></div>}
@@ -191,7 +191,7 @@ export function MyWork() {
         Every open stage assigned to you, across all your shared accounts, soonest due first. You can do it all here: a card opens the job in a side panel.
       </p>
       {cards === 0
-        ? <EmptyState icon={Building2} title="Nothing is waiting for you" description="New stages assigned to you show up here." />
+        ? <EmptyState icon={Building2} title="Nothing is waiting for you" description="New steps assigned to you show up here." />
         : (
           <div className="space-y-6">
             {groups.map(g => (

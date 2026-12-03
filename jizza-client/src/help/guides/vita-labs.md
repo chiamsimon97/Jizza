@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, then **Lab results**. **Upload a report** opens the upload in Documents.
+Open [Health](/health) in the left menu, then **Lab results**. **Upload a report** opens the upload in Documents.
 
 A report reaches Lab results only after you confirm what Vita read from it. Until then it waits in Documents for your review.
 

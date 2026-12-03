@@ -8,7 +8,7 @@ updated: 2026-11-27
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab. The tab shows only while health is switched on for your Jizza.
+Open [Health](/health) in the left menu. It shows only while health is switched on for your Jizza.
 
 Vita keeps a health record for you and for the people you look after who have no login of their own here, such as a parent or a child. Kai sees the same list of people, so a person added in one place appears in the other.
 

@@ -2,6 +2,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'r
 import { takeChatDraft } from './chatDraft'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, CornerUpLeft, FileText, Folder, FolderPlus, FolderSymlink, Globe, Image, Languages, Laptop, Loader2, Mic, MicOff, Paperclip, Pencil, Plus, Reply, RotateCcw, ScrollText, Send, ShieldQuestion, Sparkles, Split, Square, SquareSlash, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { GetReadyCard } from '@/components/onboarding/GetReady'
 import { notificationsApi } from '@/api/notifications'
 import { conversationsApi } from '@/api/conversations'
 import { queryClient } from '@/lib/queryClient'
@@ -300,6 +301,7 @@ export function Conversation({ compact = false, autoFocus = false, onOpenJob, in
                     : 'Tell me what you need. I can open pages, draft workflows and tasks, and only stop when I need you.')}
                 </p>
               </div>
+              {!compact && !incognito && !shownIntro && <GetReadyCard />}
               <div className={`stagger grid w-full gap-2 ${compact ? '' : 'max-w-xl sm:grid-cols-2'}`}>
                 {(shownIntro?.suggestions ?? SUGGESTIONS).map(text => (
                   <button
@@ -733,7 +735,7 @@ function MessageBubble({ msg, compact, onChoose, onOpenJob, inlineDiscussion, on
 }
 
 /**
- * Calls held for the user's approval while Jizza answered, each with Approve and Deny. Answering
+ * Calls held for the user's approval while Jizza answered, each with Approve and Decline (the Inbox's words). Answering
  * here is the same as answering on the Notifications page; either way Jizza carries on in this
  * conversation and the card turns into the line saying what was decided.
  */
@@ -779,7 +781,7 @@ function Approvals({ jobId }: { jobId: string }) {
               <Check className="h-3.5 w-3.5" /> Approve
             </Button>
             <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void answer(e.payload.notificationId, 'DENY')}>
-              <X className="h-3.5 w-3.5" /> Deny
+              <X className="h-3.5 w-3.5" /> Decline
             </Button>
           </div>
           {error && <p className="ml-6 mt-1.5 text-xs text-red-600 dark:text-red-400">{error}</p>}

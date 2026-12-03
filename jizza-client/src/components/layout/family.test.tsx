@@ -20,18 +20,18 @@ describe('The Family account', () => {
     expect(hasMembers(family())).toBe(true)
     expect(hasMembers(makeSnapshot('ORGANIZATION'))).toBe(true)
     expect(hasMembers(makeSnapshot('PERSONAL'))).toBe(false)
-    expect(accountHome(family())).toBe('/members')
-    expect(postSignInDestination(family('USER'))).toEqual({ to: '/members' })
+    expect(accountHome(family())).toBe('/family')
+    expect(postSignInDestination(family('USER'))).toEqual({ to: '/family' })
   })
 
-  it('shows Members in the left menu and never Chat or Agents', () => {
+  it('shows its home, Members and the Inbox in the left menu and never Chat or Agents', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, family())
     const nav = within(screen.getByRole('navigation'))
-    expect(nav.getAllByRole('link').map(l => l.textContent)).toEqual(['Members'])
+    expect(nav.getAllByRole('link').map(l => l.textContent)).toEqual(['Family', 'Members', 'Inbox'])
     for (const label of ['Chat', 'Agents', 'Notifications', 'Discover', 'Organization', 'Tasks', 'Build']) {
       expect(nav.queryByRole('link', { name: label })).not.toBeInTheDocument()
     }
-    expect(menuFor(family()).main.map(h => h.label)).toEqual(['Members'])
+    expect(menuFor(family()).main.map(h => h.label)).toEqual(['Family', 'Members', 'Inbox'])
   })
 
   it('has General and Security only in Settings', () => {
@@ -51,9 +51,9 @@ describe('The Family account', () => {
     renderWithSnapshot(
       <Routes>
         <Route element={<PersonalOnly />}><Route path="/chat" element={<p>Chat page</p>} /></Route>
-        <Route path="/members" element={<p>Members page</p>} />
+        <Route path="/family" element={<p>Family home</p>} />
       </Routes>, family(), '/chat')
-    expect(screen.getByText('Members page')).toBeInTheDocument()
+    expect(screen.getByText('Family home')).toBeInTheDocument()
     expect(screen.queryByText('Chat page')).not.toBeInTheDocument()
   })
 
@@ -122,7 +122,7 @@ describe('Members in a Family', () => {
     expect(screen.queryByText('Join requests')).not.toBeInTheDocument()
     expect(screen.getByText(/You're the Owner of The Raos, so you can't leave yet/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Leave the Family/ })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: /Add member/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Invite someone/ }))
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getAllByRole('option').map(o => o.textContent)).toEqual(['Admin', 'Member'])
   })

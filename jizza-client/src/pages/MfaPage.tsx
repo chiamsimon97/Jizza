@@ -50,7 +50,7 @@ export function MfaPage() {
 
   return (
     <AuthLayout>
-      <h1 className="mb-2 text-center text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Two-factor auth</h1>
+      <h1 className="mb-2 text-center text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Two-step sign-in</h1>
       <p className="mb-8 text-center text-sm text-gray-500">
         {useRecovery
           ? 'Enter one of the recovery codes you saved. Each one works once.'
@@ -89,7 +89,7 @@ export function MfaPage() {
           {useRecovery ? 'Use my authenticator app instead' : 'Lost your phone? Use a recovery code'}
         </button>
         <Button type="button" variant="ghost" onClick={() => { clear(); navigate('/login') }}>
-          Back to login
+          Back to sign in
         </Button>
       </form>
     </AuthLayout>

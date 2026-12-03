@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, pick the person in **Person**, then open **Insurance**. It lists the policies that cover that person and their claims.
+Open [Health](/health) in the left menu, pick the person in **Person**, then open **Insurance**. It lists the policies that cover that person and their claims.
 
 ## Adding a policy
 

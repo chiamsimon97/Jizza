@@ -56,8 +56,8 @@ export function InvitationsPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={Inbox} title="Membership requests"
-        description="Organizations that asked you to join them. Accept to switch to them from the account menu."
+      <PageHeader icon={Inbox} title="Invitations"
+        description="Organizations and Families that invited you to join. Accept one to switch to it from the account menu."
         actions={<Button size="sm" variant="secondary" onClick={() => navigate(next, { replace: true })}>
           {open.length > 0 ? 'Decide later' : 'Continue'}
         </Button>} />
@@ -66,8 +66,8 @@ export function InvitationsPage() {
       {error && <p className="text-sm text-red-500">{errorText(error)}</p>}
 
       {data && invitations.length === 0 && (
-        <EmptyState icon={Inbox} title="No pending requests"
-          description="When an organization adds you as a member, its request shows up here."
+        <EmptyState icon={Inbox} title="No invitations"
+          description="When an organization or a Family invites you, the invitation shows up here."
           action={{ label: 'Continue', onClick: () => navigate(next, { replace: true }) }} />
       )}
 

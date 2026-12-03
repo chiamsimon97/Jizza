@@ -35,6 +35,7 @@ import { useAssistantStore } from '@/jizza/assistantStore'
 import { registerStepTarget, useContextStore, useJizzaContext } from '@/jizza/contextStore'
 import { stepContext } from '@/jizza/builderContext'
 import { canConfigureWithJizza, startersFor } from '@/jizza/commands'
+import { confirmAction } from '@/components/ui/confirm'
 
 /** A service action the user can pick, with the service it belongs to. */
 export interface ToolOption { id: string; label: string }
@@ -162,8 +163,9 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
   const location = useLocation()
   const current = agents?.find(a => a.id === str('agentId'))
   const close = () => {
-    if (dirty && !window.confirm('Close without saving your changes to this step?')) return
-    onClose()
+    if (!dirty) { onClose(); return }
+    void confirmAction('Close without saving your changes to this step?', { confirmLabel: 'Close without saving', danger: true })
+      .then(ok => { if (ok) onClose() })
   }
 
   // ---- Configure using Jizza ---------------------------------------------------------------

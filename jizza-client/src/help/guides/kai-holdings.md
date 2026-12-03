@@ -8,7 +8,7 @@ updated: 2026-11-26
 
 ## Where holdings come from
 
-Open **Kai**, then **Portfolio**, then **Investments**. Holdings come from the files you import under **Connect**:
+Open [Money](/money), then **Investments**. Holdings come from the files you import under **Connect**:
 
 - A mutual fund statement (CAS) gives each scheme with its purchases.
 - A broker's tradebook gives each buy and sell.

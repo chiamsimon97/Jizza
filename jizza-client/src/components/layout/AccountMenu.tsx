@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronsUpDown, LifeBuoy, LogOut, Settings, ShieldCheck } from 'lucide-react'
+import { ChevronsUpDown, Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { useSignOut } from '@/hooks/useSignOut'
 import { AccountChoices, CreateFamily, CreateOrganization, PublicBadge, accountDescription, accountIcon, accountLabel, type CreateKind } from './AccountSwitcher'
 
 /**
- * The active account at the bottom of the left menu, like Claude's. It opens one menu with the
- * accounts to switch between, Settings, Help, the theme and Sign out, so none of these take room in
- * the left menu itself.
+ * The active account at the top of the left menu. It opens one menu with the accounts to switch
+ * between, invitations, finding an organization to join, the theme and Sign out. Help and Settings
+ * sit at the foot of the left menu.
  */
 export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { data: snapshot } = useAuthorization()
@@ -44,7 +44,7 @@ export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onN
     <div ref={ref} className="relative">
       {open && (
         <div role="menu" aria-label="Account menu"
-          className="absolute bottom-full left-0 z-30 mb-2 max-h-[80vh] w-64 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900">
+          className="absolute left-0 top-full z-30 mt-2 max-h-[80vh] w-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900">
           <div className="px-2.5 pb-1 pt-1">
             <p className="truncate text-xs text-gray-500 dark:text-gray-400" title={email}>{email}</p>
             {superAdmin && (
@@ -55,11 +55,8 @@ export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onN
           </div>
           <AccountChoices inMenu onNavigate={go} onCreate={kind => { setOpen(false); setCreating(kind) }} />
           <div className="my-1 h-px bg-gray-100 dark:bg-gray-800" />
-          <Link role="menuitem" to="/settings" onClick={go} className={itemClass}>
-            <Settings className="h-4 w-4 text-gray-400" />Settings
-          </Link>
-          <Link role="menuitem" to="/help" onClick={go} className={itemClass}>
-            <LifeBuoy className="h-4 w-4 text-gray-400" />Get help
+          <Link role="menuitem" to="/discover" onClick={go} className={itemClass}>
+            <Globe className="h-4 w-4 text-gray-400" />Find an organization to join
           </Link>
           <div className="px-1 py-1"><ThemeSwitcher /></div>
           <div className="my-1 h-px bg-gray-100 dark:bg-gray-800" />
@@ -75,9 +72,9 @@ export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onN
         aria-expanded={open}
         aria-label="Open account menu"
         title={collapsed ? `${label} · ${email}` : undefined}
-        className={`relative flex w-full items-center gap-2.5 rounded-lg py-1.5 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 ${
+        className={`relative flex w-full items-center gap-2.5 rounded-panel border border-gray-200 bg-white py-1.5 text-left shadow-card transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 ${
           collapsed ? 'justify-center px-1' : 'px-2'
-        } ${open ? 'bg-gray-100 dark:bg-gray-800' : ''}`}
+        } ${open ? 'border-gray-300 dark:border-gray-700' : ''}`}
       >
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
           <Icon className="h-4 w-4" />

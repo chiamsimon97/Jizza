@@ -25,7 +25,7 @@ export function BlueprintsSetupCard({ family }: { family: boolean }) {
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             {family
               ? 'Turn it on and start from the Family template: parents, children and helpers, with routes for bills, trips, chores and doctor visits.'
-              : 'Turn it on and start from a template, such as the IT firm: units, seats, positions and blueprints, all ready to change.'}
+              : 'Turn it on and start from a template, such as the IT firm: teams, seats, job titles and blueprints, all ready to change.'}
             {' '}Nothing is invited or sent.
           </p>
           {error && <p role="alert" className="mt-2 text-sm text-red-500">{errorText(error)}</p>}

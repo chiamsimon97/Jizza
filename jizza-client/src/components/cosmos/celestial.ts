@@ -28,8 +28,8 @@ function seeded(key: string) {
 
 /** What each kind of body appears as in the sky. */
 export const OBJECT_NAME: Record<string, string> = {
-  SUN: 'Star', AGENT: 'Planet', SUBJECT: 'Moon', NOTES: 'Ice moon', FILE: 'Asteroid',
-  CONNECTOR: 'Space station', WORKFLOW: 'Comet', SKILL: 'Pulsar',
+  SUN: 'Jizza', AGENT: 'Agent', SUBJECT: 'Person or thing', NOTES: 'Notes', FILE: 'File',
+  CONNECTOR: 'App', WORKFLOW: 'Workflow', SKILL: 'Procedure',
 }
 
 export type PlanetStyle = 'terran' | 'gas' | 'ringed' | 'ice' | 'rocky'

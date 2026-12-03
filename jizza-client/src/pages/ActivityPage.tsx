@@ -30,7 +30,7 @@ type View = 'time' | 'section' | 'actor'
 const VIEWS: { key: View; label: string; icon: typeof Clock }[] = [
   { key: 'time', label: 'By day', icon: Clock },
   { key: 'section', label: 'By section', icon: Layers },
-  { key: 'actor', label: 'By who', icon: User },
+  { key: 'actor', label: 'By person', icon: User },
 ]
 
 interface Bundle { key: string; label: string; color?: string; items: ActivityItem[]; sub?: Bundle[] }
@@ -397,7 +397,7 @@ function Row({ item, onRequest }: { item: ActivityItem; onRequest: (id: string) 
                 <dd><Link to={`/runs?run=${item.target}`} className="inline-flex items-center gap-1 text-brand-600 hover:underline dark:text-brand-300"><History className="h-3 w-3" />Open this run step by step</Link></dd>
               </div>
             )}
-            <div className="flex items-center gap-2"><dt className="text-gray-400">Chain</dt><dd className="inline-flex items-center gap-1 font-mono text-gray-500"><Fingerprint className="h-3 w-3" />{item.hash.slice(0, 16)}…</dd></div>
+            <div className="flex items-center gap-2"><dt className="text-gray-400" title="Each entry is sealed with the one before it, so a change shows up">Seal</dt><dd className="inline-flex items-center gap-1 font-mono text-gray-500"><Fingerprint className="h-3 w-3" />{item.hash.slice(0, 16)}…</dd></div>
           </dl>
         </div>
       )}
@@ -412,11 +412,11 @@ function VerifyChain() {
     <div className="flex items-center gap-2">
       {result && (
         <span className={`text-xs ${result.intact ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-          {result.intact ? `All ${result.entries.toLocaleString()} entries intact` : 'The record was altered'}
+          {result.intact ? `The record is intact: all ${result.entries.toLocaleString()} entries are unchanged` : 'Something in the record was changed after it was written'}
         </span>
       )}
       <Button variant="secondary" size="sm" loading={verify.isPending} onClick={() => verify.mutate()}>
-        <ShieldCheck className="h-4 w-4" />Verify integrity
+        <ShieldCheck className="h-4 w-4" />Check the record
       </Button>
     </div>
   )

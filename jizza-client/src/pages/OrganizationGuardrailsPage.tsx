@@ -37,7 +37,7 @@ export function OrganizationGuardrailsPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={Lock} title="Guardrails"
+      <PageHeader icon={Lock} title="Organization limits"
         description="Locks on what any member's agents may do with this organization's connectors." />
 
       <Can permission={PERMISSIONS.GUARDRAILS_LOCK}>

@@ -69,14 +69,14 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const body = { name: name.trim(), levelId, scope, grants: serializeGrants(grants) }
-    const done = () => { onDone(row ? `Saved ${body.name}.` : `Added the ${body.name} position.`); onClose() }
+    const done = () => { onDone(row ? `Saved ${body.name}.` : `Added the ${body.name} job title.`); onClose() }
     if (row) updatePosition.mutate({ id: row.position.id, patch: body }, { onSuccess: done })
     else createPosition.mutate(body, { onSuccess: done })
   }
 
   return (
-    <Dialog open size="lg" title={row ? `Edit ${row.position.name}` : 'Add a position'} onClose={onClose}
-      description="A position is a reusable job title. Many seats can share it. What it grants is limited by each person's account role.">
+    <Dialog open size="lg" title={row ? `Edit ${row.position.name}` : 'Add a job title'} onClose={onClose}
+      description="A job title is a reusable job title. Many seats can share it. What it grants is limited by each person's account role.">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>
@@ -86,7 +86,7 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
             </select>
           </Field>
           <Field label="Scope" hint="Where its grants apply, unless a grant names its own.">
-            <select aria-label="Position scope" className={fieldClass} value={scope} onChange={e => { setScope(e.target.value as GrantScope); setScopeChosen(true) }}>
+            <select aria-label="Job title scope" className={fieldClass} value={scope} onChange={e => { setScope(e.target.value as GrantScope); setScopeChosen(true) }}>
               <ScopeOptions />
             </select>
           </Field>
@@ -120,7 +120,7 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
         </fieldset>
 
         <Problem error={mutation.error} />
-        <Actions onClose={onClose} label={row ? 'Save position' : 'Add position'} pending={mutation.isPending} disabled={!name.trim() || !levelId} />
+        <Actions onClose={onClose} label={row ? 'Save job title' : 'Add job title'} pending={mutation.isPending} disabled={!name.trim() || !levelId} />
       </form>
     </Dialog>
   )
@@ -130,7 +130,7 @@ function RemovePosition({ row, onClose, onDone }: Common & { row: MatrixRow }) {
   const { deletePosition } = useOrgActions()
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    deletePosition.mutate(row.position.id, { onSuccess: () => { onDone(`Removed the ${row.position.name} position.`); onClose() } })
+    deletePosition.mutate(row.position.id, { onSuccess: () => { onDone(`Removed the ${row.position.name} job title.`); onClose() } })
   }
   return (
     <Dialog open title={`Remove ${row.position.name}`} onClose={onClose}>
@@ -141,7 +141,7 @@ function RemovePosition({ row, onClose, onDone }: Common & { row: MatrixRow }) {
         <Problem error={deletePosition.error} />
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="submit" size="sm" variant="danger" loading={deletePosition.isPending}>Remove position</Button>
+          <Button type="submit" size="sm" variant="danger" loading={deletePosition.isPending}>Remove job title</Button>
         </div>
       </form>
     </Dialog>
@@ -163,13 +163,13 @@ function LevelForm({ row, levels, onClose, onDone }: Common & { row?: LevelRow }
   }
   return (
     <Dialog open title={row ? `Rename ${row.level.name}` : 'Add a level'} onClose={onClose}
-      description="Levels are the organization's ladder. They are for display and sorting, and give a new position its starting scope.">
+      description="Levels are the organization's ladder. They are for display and sorting, and give a new job title its starting scope.">
       <form onSubmit={submit} className="space-y-3">
         <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>
         <Field label="Rank" hint="1 is the highest. Each level has its own rank, 1 to 20.">
           <input className={fieldClass} type="number" min={1} max={20} value={rank} onChange={e => setRank(e.target.value)} required />
         </Field>
-        <Field label="Starting scope" hint="What a new position on this level starts with.">
+        <Field label="Starting scope" hint="What a new job title on this level starts with.">
           <select className={fieldClass} value={startingScope} onChange={e => setStartingScope(e.target.value as GrantScope)}><ScopeOptions /></select>
         </Field>
         <Problem error={mutation.error} />

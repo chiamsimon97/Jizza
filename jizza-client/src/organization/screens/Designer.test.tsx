@@ -50,7 +50,7 @@ describe('Designer: the screen', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Feature idea')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Company blueprint')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('v4 published')
-    expect(screen.getByRole('button', { name: 'Stage: Engineering' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step: Engineering' })).toBeInTheDocument()
     expect(screen.getByText(/No publish errors/)).toBeInTheDocument()
     expect(await screen.findByRole('table', { name: 'Versions of this blueprint' })).toBeInTheDocument()
   })
@@ -63,7 +63,7 @@ describe('Designer: the screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go to step Hand back' }))
     expect(screen.getByRole('complementary', { name: 'Settings of Hand back' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Hand-back contract' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Stage: Engineering' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Step: Engineering' }))
     expect(screen.getByRole('complementary', { name: 'Settings of Engineering' })).toBeInTheDocument()
   })
 
@@ -80,9 +80,9 @@ describe('Designer: the screen', () => {
     open()
     const put = save({ problems: [problem({ severity: 'WARNING', code: 'wait_single', node: 'w1', field: null, path: null, message: 'A warning from the server.' })] })
     await screen.findByRole('heading', { level: 1 })
-    fireEvent.click(screen.getByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Business analysis' } })
-    expect(screen.getByRole('button', { name: 'Stage: Business analysis' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step: Business analysis' })).toBeInTheDocument()
     expect(await screen.findByText('Changes not saved yet')).toBeInTheDocument()
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 3000 })
     const [id, body] = put.mock.calls[0]
@@ -97,11 +97,11 @@ describe('Designer: the screen', () => {
   it('undoes an edit made in the panel from the board’s Undo button', async () => {
     open()
     await screen.findByRole('heading', { level: 1 })
-    fireEvent.click(screen.getByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
-    expect(screen.getByRole('button', { name: 'Stage: Analysis' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step: Analysis' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(screen.getByRole('button', { name: 'Stage: BA' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Step: BA' })).toBeInTheDocument()
   })
 
   it('publishes: saves first, then publishes, and says which version jobs now run on', async () => {
@@ -109,7 +109,7 @@ describe('Designer: the screen', () => {
     open({ detail: d })
     const put = save()
     const publish = vi.spyOn(organizationApi, 'publishBlueprint').mockResolvedValue(detail({ summary: summary({ currentVersion: 5 }), published: version(5) }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
     fireEvent.click(screen.getByRole('button', { name: 'Publish v5' }))
     await waitFor(() => expect(publish).toHaveBeenCalledWith('bp-feature'))
@@ -124,7 +124,7 @@ describe('Designer: the screen', () => {
     open({ detail: d })
     vi.spyOn(organizationApi, 'saveBlueprintDraft').mockResolvedValue({ draft: version(5), report: { problems: [] } })
     vi.spyOn(organizationApi, 'publishBlueprint').mockRejectedValue(problemBody(422, { type: 'blueprint-check-failed', detail: '1 problem must be fixed first', problems: [problem()] }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Step: BA' }))
     fireEvent.change(screen.getByLabelText('Name of this step'), { target: { value: 'Analysis' } })
     fireEvent.click(screen.getByRole('button', { name: 'Publish v5' }))
     const list = await screen.findByRole('list', { name: 'Check results' })
@@ -154,12 +154,12 @@ describe('Designer: the screen', () => {
   it('shows why an archive was refused: a published blueprint still uses this one', async () => {
     open({ detail: detail({ summary: summary({ id: 'bp-eng', name: 'Engineering delivery', kind: 'team', ownerUnitId: 'u-eng', ownerUnitName: 'Engineering' }) }) })
     vi.spyOn(organizationApi, 'blueprintUsedBy').mockResolvedValue([{ blueprintId: 'bp-feature', blueprintName: 'Feature idea', version: 4, stage: 'Engineering' }])
-    vi.spyOn(organizationApi, 'archiveBlueprint').mockRejectedValue(problemBody(409, { detail: '\'Engineering delivery\' is used by Feature idea v4 (stage Engineering). Remove it from there first.' }))
+    vi.spyOn(organizationApi, 'archiveBlueprint').mockRejectedValue(problemBody(409, { detail: '\'Engineering delivery\' is used by Feature idea v4 (step Engineering). Remove it from there first.' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Archive' }))
     const dialog = await screen.findByRole('dialog', { name: 'Archive Engineering delivery?' })
-    await within(dialog).findByText(/Used by Feature idea v4 \(stage Engineering\)/)
+    await within(dialog).findByText(/Used by Feature idea v4 \(step Engineering\)/)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Archive refused. \'Engineering delivery\' is used by Feature idea v4 (stage Engineering). Remove it from there first.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Archive refused. \'Engineering delivery\' is used by Feature idea v4 (step Engineering). Remove it from there first.')
     expect(screen.queryByText('the blueprints list')).toBeNull()
   })
 
@@ -175,15 +175,15 @@ describe('Designer: the screen', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull())
   })
 
-  it('shows a stage whose unit no longer exists as "Choose a unit", in the card and in the panel', async () => {
+  it('shows a step whose team no longer exists as "Choose a team", in the card and in the panel', async () => {
     const g = { nodes: [node('start', 'start', 'Start'), stage('a', 'Review', 'u-gone', 'head_of_unit'), node('done', 'hand_back', 'Hand back')], edges: [edge('start', 'a'), edge('a', 'done')] }
     open({ detail: detail({ published: version(4, { graph: g as never }) }) })
-    const card = await screen.findByRole('button', { name: 'Stage: Review' })
-    await waitFor(() => expect(card).toHaveTextContent('Choose a unit'))
+    const card = await screen.findByRole('button', { name: 'Step: Review' })
+    await waitFor(() => expect(card).toHaveTextContent('Choose a team'))
     fireEvent.click(card)
     expect(screen.getByRole('alert', { name: undefined })).toBeDefined()
-    expect(screen.getByLabelText('Target: unit')).toHaveValue('')
-    expect(screen.getByText('This unit no longer exists. Choose a unit.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Target: team')).toHaveValue('')
+    expect(screen.getByText('This team no longer exists. Choose a team.')).toBeInTheDocument()
   })
 })
 
@@ -195,7 +195,7 @@ describe('Designer: who may do what', () => {
     expect(screen.queryByRole('button', { name: /^Publish/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull()
     expect(screen.queryByRole('complementary', { name: 'Add a step' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Stage: BA' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Step: BA' }))
     expect(screen.getByLabelText('Assignment rule')).toBeDisabled()
   })
 
@@ -294,7 +294,7 @@ describe('draftPayload', () => {
     expect(p.name).toBeUndefined()
     expect(p.numberPrefix).toBeUndefined()
   })
-  it('sends the start rule only when it was changed, so a stale position in an old rule never blocks saving the route', () => {
+  it('sends the start rule only when it was changed, so a stale job title in an old rule never blocks saving the route', () => {
     expect(draftPayload(w, w).startRule).toBeUndefined()
     const changed = { ...w, details: { ...w.details, startRule: { positions: ['p-ceo'], units: [], everyoneInScope: false } } }
     expect(draftPayload(changed, w).startRule).toEqual({ positions: ['p-ceo'], units: [], everyoneInScope: false })

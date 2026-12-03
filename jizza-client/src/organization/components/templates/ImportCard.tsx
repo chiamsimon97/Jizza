@@ -17,7 +17,7 @@ const readText = (file: Blob) => new Promise<string>((resolve, reject) => {
   reader.readAsText(file)
 })
 
-const COLUMNS = 'unit_path, unit_kind, seat_title, position, reports_to_email, holder_name, holder_email'
+const COLUMNS = 'unit_path, unit_kind, seat_title, job title, reports_to_email, holder_name, holder_email'
 
 /**
  * Bring your people from a file (spec 5.9, 7.10): choose it, see what it would change, apply, then ask the planned people to join.

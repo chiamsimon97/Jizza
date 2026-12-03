@@ -6,14 +6,14 @@ import {
 import { T0, T1, T2, event, jobView, sideBySideStages, stageView } from './jobFixtures'
 
 describe('routeItems: side-by-side grouping', () => {
-  it('groups stages opened in the same moment, and leaves a lone stage alone', () => {
+  it('groups steps opened in the same moment, and leaves a lone step alone', () => {
     const items = routeItems(sideBySideStages())
     expect(items.map(i => i.kind)).toEqual(['step', 'group'])
     const group = items[1]
     expect(group.kind === 'group' && group.steps.map(s => s.label)).toEqual(['BA', 'UI'])
   })
 
-  it('does not group stages that were opened one after the other', () => {
+  it('does not group steps that were opened one after the other', () => {
     const items = routeItems([
       stageView('a', 'a', 'A', { status: 'done', enteredAt: T0, doneAt: T1 }),
       stageView('b', 'b', 'B', { status: 'active', enteredAt: T1 }),
@@ -21,15 +21,15 @@ describe('routeItems: side-by-side grouping', () => {
     expect(items.map(i => i.kind)).toEqual(['step', 'step'])
   })
 
-  it('does not count a gate that settled in the moment it opened as side by side with the stage after it', () => {
+  it('does not count an approval step that settled in the moment it opened as side by side with the step after it', () => {
     const items = routeItems([
-      stageView('g', 'g', 'Review gate', { kind: 'gate', status: 'done', enteredAt: T1, doneAt: T1 }),
+      stageView('g', 'g', 'Review approval step', { kind: 'gate', status: 'done', enteredAt: T1, doneAt: T1 }),
       stageView('n', 'n', 'Next', { status: 'waiting', enteredAt: T1 }),
     ])
     expect(items.map(i => i.kind)).toEqual(['step', 'step'])
   })
 
-  it('leaves skipped stages out of a group', () => {
+  it('leaves skipped steps out of a group', () => {
     const items = routeItems([
       stageView('a', 'a', 'Backend', { enteredAt: T1, status: 'active' }),
       stageView('b', 'b', 'Frontend', { enteredAt: T1, status: 'skipped' }),
@@ -51,7 +51,7 @@ describe('routeItems: side-by-side grouping', () => {
     expect(items[0].kind === 'group' && items[0].steps.map(s => s.label)).toEqual(['A', 'B', 'C'])
   })
 
-  it('is empty for a job with no stage yet', () => {
+  it('is empty for a job with no step yet', () => {
     expect(routeItems([])).toEqual([])
   })
 })
@@ -74,24 +74,24 @@ describe('whyYouCanSee', () => {
   const me = { userId: 'u-me', isOwner: false }
   it('names the strongest reason first', () => {
     expect(whyYouCanSee(jobView({ poster: { userId: 'u-me', name: 'Me', seatId: null } }), me)).toBe('you posted it')
-    expect(whyYouCanSee(jobView({ stages: [stageView('r', 'ba', 'BA', { assigneeUserId: 'u-me' })] }), me)).toMatch(/hold, or held, a stage/)
+    expect(whyYouCanSee(jobView({ stages: [stageView('r', 'ba', 'BA', { assigneeUserId: 'u-me' })] }), me)).toMatch(/hold, or held, a step/)
     expect(whyYouCanSee(jobView({ participants: [{ userId: 'u-me', name: 'Me', reason: 'added' }] }), me)).toMatch(/participants/)
   })
   it('says why a child job, a brief and a scope view are visible', () => {
     const parent = { id: 'p', number: 'JOB-1042', title: 'x', status: 'open' as const }
     expect(whyYouCanSee(jobView({ level: 'progress', parent }), me)).toBe('it is a child of JOB-1042, which you can see in full')
     expect(whyYouCanSee(jobView({ level: 'brief', parent }), me)).toBe('it is linked to a job you can see')
-    expect(whyYouCanSee(jobView({ level: 'brief' }), me)).toMatch(/team queue/)
+    expect(whyYouCanSee(jobView({ level: 'brief' }), me)).toMatch(/shared queue/)
     expect(whyYouCanSee(jobView(), { userId: 'u-me', isOwner: true })).toBe('you are the Owner of this account')
     expect(whyYouCanSee(jobView(), me)).toMatch(/your seat gives you a view/)
   })
 })
 
-describe('stage notes', () => {
-  it('says when a stage nobody could take went to the Owner, a seat is vacant, or a stand-in acts', () => {
+describe('step notes', () => {
+  it('says when a step nobody could take went to the Owner, a seat is vacant, or a stand-in acts', () => {
     const s = stageView('r1', 'ba', 'BA')
     const note = (badge: string) => stageNote(s, [event('entered', { badge }, { stageRunId: 'r1' })])
-    expect(note('account Owner')).toBe('Nobody else could take this stage, so it went to the account Owner.')
+    expect(note('account Owner')).toBe('Nobody else could take this step, so it went to the account Owner.')
     expect(note('vacant seat')).toMatch(/seat is vacant/)
     expect(note('acting for Ravi Kumar')).toBe('Acting for Ravi Kumar.')
     expect(note('head of Backend')).toMatch(/head of Backend/)
@@ -99,7 +99,7 @@ describe('stage notes', () => {
     expect(stageNote(s, [])).toBeNull()
   })
 
-  it('finds why a stage was sent back to its holder, only on a later attempt', () => {
+  it('finds why a step was sent back to its holder, only on a later attempt', () => {
     const events = [event('sent_back', { from: 'Engineering', to: 'BA', reason: 'Stories are missing' }, { at: T1, actorName: 'Vikram Shah' })]
     expect(sentBackNote(events, stageView('r', 'ba', 'BA', { attempt: 2, enteredAt: T1 }))).toEqual({ by: 'Vikram Shah', reason: 'Stories are missing' })
     expect(sentBackNote(events, stageView('r', 'ba', 'BA', { attempt: 1, enteredAt: T1 }))).toBeNull()
@@ -107,19 +107,19 @@ describe('stage notes', () => {
     expect(sentBackToStart([event('sent_back', { to: 'Start', reason: 'Wrong product' }, { actorName: 'Priya' })])).toEqual({ by: 'Priya', reason: 'Wrong product' })
   })
 
-  it('names the places a stage may send back to, and Start as the poster\'s form', () => {
+  it('names the places a step may send back to, and Start as the poster\'s form', () => {
     const stages = sideBySideStages()
     const s = stageView('r', 'eng', 'Engineering', { sendBackTo: ['ba', 'ui', 'start'] })
     expect(sendBackTargets(s, stages).map(t => t.label)).toEqual(['BA', 'UI', 'Start (the poster amends the form)'])
   })
 
-  it('says who holds a stage, a queue, or nobody', () => {
+  it('says who holds a step, a queue, or nobody', () => {
     expect(holderText(stageView('r', 'a', 'A'))).toBe('Rohit Bansal')
-    expect(holderText(stageView('r', 'a', 'A', { status: 'queued', assigneeName: null }))).toBe('Waiting in the team queue')
+    expect(holderText(stageView('r', 'a', 'A', { status: 'queued', assigneeName: null }))).toBe('Waiting in the shared queue')
     expect(holderText(stageView('r', 'a', 'A', { assigneeName: null }))).toBe('Engineering, nobody assigned yet')
   })
 
-  it('says how long a stage took', () => {
+  it('says how long a step took', () => {
     expect(takenText(stageView('r', 'a', 'A', { startedAt: T0, doneAt: '2026-11-30T04:40:00Z' }))).toBe('40 min')
     expect(takenText(stageView('r', 'a', 'A', { startedAt: T0, doneAt: '2026-11-30T07:05:00Z' }))).toBe('3 h 5 min')
     expect(takenText(stageView('r', 'a', 'A', { startedAt: T0, doneAt: T2 }))).toBe('2 days')

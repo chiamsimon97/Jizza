@@ -37,7 +37,7 @@ function RoutePreview({ blueprintId }: { blueprintId: string }) {
   const published = detail.data.published
   return (
     <SectionCard title="Route preview" hint={published ? `${detail.data.summary.name} v${published.version}, numbers start with ${detail.data.summary.numberPrefix}` : undefined}>
-      {first && <p className="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">First stage: {first.node.label}, {stepSummary(first.node, names)}</p>}
+      {first && <p className="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">First step: {first.node.label}, {stepSummary(first.node, names)}</p>}
       <ol className="space-y-1.5">
         {rows.map((r, i) => (
           <li key={r.node.id} className="text-sm text-gray-800 dark:text-gray-200">
@@ -47,7 +47,7 @@ function RoutePreview({ blueprintId }: { blueprintId: string }) {
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Who exactly gets a stage is decided when the job reaches it.</p>
+      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Who exactly gets a step is decided when the job reaches it.</p>
     </SectionCard>
   )
 }

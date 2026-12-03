@@ -83,7 +83,7 @@ describe('Blueprints list', () => {
 })
 
 describe('Create a blueprint', () => {
-  it('makes a team blueprint: name, kind, owner unit, prefix and who can start; then opens it', async () => {
+  it('makes a team blueprint: name, kind, owner team, prefix and who can start; then opens it', async () => {
     open()
     const create = vi.spyOn(organizationApi, 'createBlueprint').mockResolvedValue(detail({ summary: summary({ id: 'bp-made', name: 'Backend flow', kind: 'team' }) }))
     await screen.findByRole('table', { name: 'Company blueprints' })
@@ -95,14 +95,14 @@ describe('Create a blueprint', () => {
     fireEvent.click(within(dialog).getByLabelText(/Team blueprint/))
     // A team blueprint needs the unit that owns it.
     expect(within(dialog).getByRole('button', { name: 'Create blueprint' })).toBeDisabled()
-    fireEvent.change(within(dialog).getByLabelText('Owner unit'), { target: { value: 'u-back' } })
+    fireEvent.change(within(dialog).getByLabelText('Owner team'), { target: { value: 'u-back' } })
     fireEvent.change(within(dialog).getByLabelText(/^Job number prefix/), { target: { value: 'be' } })
     expect(within(dialog).getByLabelText(/^Job number prefix/)).toHaveValue('BE')
     fireEvent.change(within(dialog).getByLabelText(/^Job number prefix/), { target: { value: 'B' } })
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Two to eight capital letters')
     expect(within(dialog).getByRole('button', { name: 'Create blueprint' })).toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText(/^Job number prefix/), { target: { value: 'BACK' } })
-    fireEvent.click(within(within(dialog).getByRole('group', { name: 'Start positions' })).getByLabelText('CEO'))
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'Start job titles' })).getByLabelText('CEO'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create blueprint' }))
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     expect(create.mock.calls[0][0]).toMatchObject({
@@ -112,13 +112,13 @@ describe('Create a blueprint', () => {
     expect(await screen.findByText('designer of the new one')).toBeInTheDocument()
   })
 
-  it('makes a company blueprint without asking for a unit, and shows the server’s reason when it is refused', async () => {
+  it('makes a company blueprint without asking for a team, and shows the server’s reason when it is refused', async () => {
     open()
     const create = vi.spyOn(organizationApi, 'createBlueprint').mockRejectedValue(new ApiError(409, { type: 'about:blank', title: 'Conflict', status: 409, detail: 'A blueprint called Feature idea already exists.' }))
     await screen.findByRole('table', { name: 'Company blueprints' })
     fireEvent.click(screen.getAllByRole('button', { name: 'New blueprint' })[0])
     const dialog = screen.getByRole('dialog', { name: 'New blueprint' })
-    expect(within(dialog).queryByLabelText('Owner unit')).toBeNull()
+    expect(within(dialog).queryByLabelText('Owner team')).toBeNull()
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Feature idea' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create blueprint' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('A blueprint called Feature idea already exists.')

@@ -58,7 +58,7 @@ describe('Weekly note', () => {
 
   it('links the inbox item to the week it is about, taking only ids and a date', () => {
     const n = { sourceAgentId: 'a2a2a2a2', context: { type: 'vita_weekly_note', personId: '6f1c0000-0000', weekStart: '2026-11-23' } } as unknown as NotificationDto
-    expect(weeklyNoteLinkOf(n)).toBe('/agents/a2a2a2a2?tab=health&person=6f1c0000-0000&view=weekly-note&week=2026-11-23')
+    expect(weeklyNoteLinkOf(n)).toBe('/health?person=6f1c0000-0000&view=weekly-note&week=2026-11-23')
     expect(weeklyNoteLinkOf({ ...n, context: { ...n.context, personId: '../x' } } as unknown as NotificationDto)).toBeNull()
     expect(weeklyNoteLinkOf({ ...n, context: { type: 'other' } } as unknown as NotificationDto)).toBeNull()
   })

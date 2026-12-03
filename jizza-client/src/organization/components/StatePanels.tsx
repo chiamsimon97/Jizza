@@ -55,8 +55,8 @@ export function ChartEmpty({ onAddUnit, onAddSeat, templatesHref }: { onAddUnit?
       <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-500 dark:bg-brand-900/30 dark:text-brand-300">
         <Network className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
       </div>
-      <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No units yet</h2>
-      <p className="max-w-sm text-sm text-gray-500 dark:text-gray-400">Start from a template or add your first unit.</p>
+      <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No teams yet</h2>
+      <p className="max-w-sm text-sm text-gray-500 dark:text-gray-400">Start from a template or add your first team.</p>
       {(templatesHref || onAddUnit || onAddSeat) && (
         <div className="flex flex-wrap justify-center gap-2">
           {templatesHref && (
@@ -65,7 +65,7 @@ export function ChartEmpty({ onAddUnit, onAddSeat, templatesHref }: { onAddUnit?
               <LayoutTemplate className="h-4 w-4" aria-hidden="true" />Choose a template
             </Link>
           )}
-          {onAddUnit && <Button size="sm" variant={templatesHref ? 'secondary' : undefined} onClick={onAddUnit}>Add a unit</Button>}
+          {onAddUnit && <Button size="sm" variant={templatesHref ? 'secondary' : undefined} onClick={onAddUnit}>Add a team</Button>}
           {onAddSeat && <Button size="sm" variant="secondary" onClick={onAddSeat}>Add a seat</Button>}
         </div>
       )}

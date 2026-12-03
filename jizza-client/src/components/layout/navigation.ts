@@ -1,7 +1,7 @@
 import {
-  MessageSquare, Bell, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
-  History, ShieldCheck, Users, Compass, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network,
+  MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
+  History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
+  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -48,22 +48,25 @@ export const HUBS = {
     { to: '/agents', label: 'Agents', icon: Bot },
     { to: '/memory', label: 'Memory', icon: Brain, wide: true },
   ]),
-  build: hub('build', 'Build', Hammer, [
+  // Routines (was Tasks and Build): everything Jizza does again and again, in one entry. Each page keeps
+  // its address; Functions, for people who write their own logic, comes last.
+  build: hub('build', 'Routines', Repeat, [
+    { to: '/tasks', label: 'Scheduled tasks', icon: ListTodo },
     { to: '/workflows', label: 'Workflows', icon: Workflow },
     { to: '/recordings', label: 'Recordings', icon: Video },
+    { to: '/procedures', label: 'Procedures', icon: GitBranch },
     { to: '/forms', label: 'Forms', icon: ClipboardList },
     { to: '/functions', label: 'Functions', icon: Braces },
-    { to: '/procedures', label: 'Procedures', icon: GitBranch },
   ]),
   activity: hub('activity', 'Activity', Activity, [
     { to: '/activity', label: 'Activity', icon: Activity },
-    { to: '/runs', label: 'Run history', icon: History },
-    { to: '/usage', label: 'Usage', icon: BarChart2 },
+    { to: '/runs', label: 'Routine runs', icon: History },
+    { to: '/usage', label: 'Spending', icon: BarChart2 },
   ]),
   organization: hub('organization', 'Organization', Building2, [
     { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW },
     { to: '/organization/listing', label: 'Public listing', icon: Globe, permission: PERMISSIONS.LISTING_MANAGE },
-    { to: '/organization/agent-templates', label: 'Agent templates', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
+    { to: '/organization/agent-templates', label: 'Shared agents', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
   ]),
   work: WORK_HUB,
   people: PEOPLE_HUB,
@@ -75,33 +78,44 @@ export const HUBS = {
 
 export type HubId = keyof typeof HUBS
 
+/**
+ * Everything waiting on the person: approvals, questions, reviews and updates. It keeps the
+ * /notifications address (and /inbox redirects there). Discover is no longer a menu entry: it opens
+ * from the account menu as "Find an organization to join".
+ */
+const INBOX: NavHub = hub('notifications', 'Inbox', Inbox, [{ to: '/notifications', label: 'Inbox', icon: Inbox }])
+
 /** The Individual account's menu: everyday work only. Configuration lives in Settings. */
 const personalMenu: NavHub[] = [
   single('/chat', 'Chat', MessageSquare),
-  single('/notifications', 'Notifications', Bell),
-  single('/discover', 'Discover', Compass),
-  HUBS.agents,
-  single('/tasks', 'Tasks', ListTodo),
+  INBOX,
   HUBS.build,
+  HUBS.agents,
   HUBS.activity,
 ]
+
+/** Vita's Health and Kai's Money, after the Inbox, each only while the server's switch for it is on. */
+export const HEALTH_HUB: NavHub = single('/health', 'Health', HeartPulse)
+export const MONEY_HUB: NavHub = single('/money', 'Money', Wallet)
 
 /** "My medicines today" (Vita 7.20), first in the menu for a person linked to their own health record. */
 export const MY_MEDICINES_HUB: NavHub = single('/my-medicines', 'My medicines', Pill)
 
 /** An Organization account's menu. */
 const organizationMenu: NavHub[] = [
-  single('/notifications', 'Notifications', Bell),
-  single('/discover', 'Discover', Compass),
+  INBOX,
   HUBS.organization,
 ]
 
 /**
- * A Family account's menu: Members only. Nobody works inside a Family; each member keeps their own
- * Individual account, where Health sharing is done.
+ * A Family account's menu: Members and the Inbox. Nobody works inside a Family; each member keeps their
+ * own Individual account, where Health sharing is done. The Inbox is here so a member who can't see
+ * Members still has a page in the menu (their home is the Inbox).
  */
 const familyMenu: NavHub[] = [
+  single('/family', 'Family', Home),
   single('/members', 'Members', Users, { permission: PERMISSIONS.MEMBERS_VIEW }),
+  INBOX,
 ]
 
 /** A group of Settings pages, shown as a heading in the Settings page's own list. */
@@ -120,8 +134,8 @@ const personalSettings: SettingsGroup[] = [
   {
     title: 'Automation',
     items: [
-      { to: '/connectors', label: 'Connectors', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
-      { to: '/guardrails', label: 'Guardrails', icon: Shield },
+      { to: '/connectors', label: 'Apps', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
+      { to: '/guardrails', label: 'Permissions', icon: Shield },
     ],
   },
 ]
@@ -139,8 +153,8 @@ const organizationSettings: SettingsGroup[] = [
   {
     title: 'Organization',
     items: [
-      { to: '/connectors', label: 'Connectors', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
-      { to: '/organization/guardrails', label: 'Guardrails', icon: Shield, permission: PERMISSIONS.GUARDRAILS_VIEW },
+      { to: '/connectors', label: 'Apps', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
+      { to: '/organization/guardrails', label: 'Organization limits', icon: Shield, permission: PERMISSIONS.GUARDRAILS_VIEW },
     ],
   },
 ]
@@ -221,9 +235,11 @@ const canHaveBlueprints = (snapshot: AuthorizationSnapshot | undefined) =>
  */
 export function menuFor(
   snapshot: AuthorizationSnapshot | undefined,
-  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[] } = {},
+  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[]; health?: boolean; money?: boolean } = {},
 ): { main: NavHub[]; platform: NavHub | null } {
-  const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...personalMenu] : personalMenu
+  const areas = [...(opts.health ? [HEALTH_HUB] : []), ...(opts.money ? [MONEY_HUB] : [])]
+  const withAreas = [...personalMenu.slice(0, 2), ...areas, ...personalMenu.slice(2)]
+  const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...withAreas] : withAreas
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
   const base = opts.blueprints && canHaveBlueprints(snapshot) ? withBlueprints(picked) : picked
   return {
@@ -255,5 +271,6 @@ const SETTINGS_SECTIONS_OUTSIDE = ['/connectors', '/guardrails', '/organization/
  */
 export function isSettingsPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/'
-  return path === '/settings' || path.startsWith('/settings/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
+  // An app's own editor (/connectors/<service> or /connectors/mcp/<server>) opens inside Settings too.
+  return path === '/settings' || path.startsWith('/settings/') || path.startsWith('/connectors/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
 }

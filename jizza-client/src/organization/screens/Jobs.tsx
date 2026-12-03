@@ -55,7 +55,7 @@ function JobRow({ job }: { job: JobSummary }) {
               return (
                 <li key={`${s}-${i}`} className="flex items-center gap-1">
                   {who === 'queue' ? <Users className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                  <span className="font-medium">{stage}</span>{who && <> · {who === 'queue' ? 'in the team queue' : who === '—' ? 'nobody assigned yet' : who}</>}
+                  <span className="font-medium">{stage}</span>{who && <> · {who === 'queue' ? 'in the shared queue' : who === '—' ? 'nobody assigned yet' : who}</>}
                 </li>
               )
             })}
@@ -96,7 +96,7 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
 
   return (
     <div className="page">
-      <PageHeader icon={Briefcase} title={panel ? 'Blueprint panel' : 'Jobs'}
+      <PageHeader icon={Briefcase} title={panel ? 'Work' : 'All jobs'}
         description={panel ? `The work moving through ${orgName}.` : `Every job you can see at ${orgName}.`}
         actions={canPost && <Button size="sm" onClick={() => navigate('/work/post')}><Plus className="h-4 w-4" />Post a job</Button>} />
       <ViewingAs access={access.data} />

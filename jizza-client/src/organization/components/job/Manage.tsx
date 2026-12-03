@@ -99,11 +99,11 @@ function ReassignForm({ view, m, seats }: { view: JobView; m: Mutations; seats: 
   const [runId, setRunId] = useState(open.length === 1 ? open[0].id : '')
   const [seatId, setSeatId] = useState('')
   const held = seats.filter(s => !s.vacant)
-  if (open.length === 0) return <p className="text-sm text-gray-600 dark:text-gray-400">No stage is open to reassign.</p>
+  if (open.length === 0) return <p className="text-sm text-gray-600 dark:text-gray-400">No step is open to reassign.</p>
   return (
     <form className="space-y-2" onSubmit={e => { e.preventDefault(); if (runId && seatId) m.reassign.mutate({ runId, seatId }) }}>
       <div className="flex flex-col gap-1">
-        <label htmlFor="reassign-stage" className="text-sm font-medium text-gray-700 dark:text-gray-300">Stage</label>
+        <label htmlFor="reassign-stage" className="text-sm font-medium text-gray-700 dark:text-gray-300">Step</label>
         <select id="reassign-stage" className={fieldClass} value={runId} onChange={e => setRunId(e.target.value)}>
           <option value="">Choose…</option>
           {open.map(s => <option key={s.id} value={s.id}>{s.label}{s.assigneeName ? ` (now ${s.assigneeName})` : ''}</option>)}
@@ -173,7 +173,7 @@ export function ManageSection({ view, m, isPoster, canManage, seats, members }: 
     <SectionCard title={canManage ? 'As a manager in scope' : 'As the poster'}>
       <div className="space-y-2">
         <Disclosure label="Priority and wanted-by" icon={<Flag className="h-4 w-4" aria-hidden="true" />}><PriorityForm view={view} m={m} /></Disclosure>
-        {canManage && <Disclosure label="Reassign a stage" icon={<UserRoundCog className="h-4 w-4" aria-hidden="true" />}><ReassignForm view={view} m={m} seats={seats} /></Disclosure>}
+        {canManage && <Disclosure label="Reassign a step" icon={<UserRoundCog className="h-4 w-4" aria-hidden="true" />}><ReassignForm view={view} m={m} seats={seats} /></Disclosure>}
         {view.confidential && <Disclosure label="Who is on this job" icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}><Participants view={view} m={m} members={members} /></Disclosure>}
         <Disclosure label={canManage ? 'Cancel this job' : 'Withdraw this job'} icon={<Ban className="h-4 w-4" aria-hidden="true" />}>
           <CancelForm view={view} m={m} withdrawOnly={isPoster && !canManage} />

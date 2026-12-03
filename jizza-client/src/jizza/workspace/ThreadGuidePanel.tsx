@@ -71,7 +71,7 @@ export function ThreadGuidePanel({ threadId }: { threadId: string }) {
             <textarea
               value={draft}
               onChange={e => setDraft(e.target.value)}
-              aria-label="Thread guide"
+              aria-label="Thread memory"
               spellCheck
               className="min-h-[16rem] flex-1 resize-none rounded-lg border border-gray-300 bg-white p-3 font-mono text-xs leading-relaxed text-gray-900 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
             />

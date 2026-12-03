@@ -101,7 +101,7 @@ export function AccountChoices({ inMenu = false, onNavigate, onCreate }: {
       })}
       <Link to="/invitations" role={role} onClick={onNavigate} className={itemClass}>
         <Inbox className="h-4 w-4 shrink-0 text-gray-400" />
-        Pending requests ({pending})
+        Invitations ({pending})
       </Link>
       {canCreateOrganization && (
         <button role={role} onClick={() => onCreate('organization')} className={itemClass}>

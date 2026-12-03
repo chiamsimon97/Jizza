@@ -32,7 +32,7 @@ export function LevelsCard({ rows, canManage, onAdd, onEdit, onRemove }: {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-gray-900 dark:text-gray-100">{row.level.name}</span>
                 <span className="block text-xs text-gray-500 dark:text-gray-400">
-                  Starts at: {scopeLabel(row.level.startingScope)} · {row.positions === 0 ? 'No positions' : `${row.positions} ${row.positions === 1 ? 'position' : 'positions'}`}
+                  Starts at: {scopeLabel(row.level.startingScope)} · {row.positions === 0 ? 'No job titles' : `${row.positions} ${row.positions === 1 ? 'job title' : 'job titles'}`}
                 </span>
               </span>
               {canManage && (

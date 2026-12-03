@@ -85,7 +85,7 @@ describe('Settings dialog', () => {
     expect(dialog.getByText('general section')).toBeInTheDocument()
     const nav = within(dialog.getByRole('navigation', { name: 'Settings' }))
     expect(nav.getAllByRole('link').map(l => l.textContent))
-      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Connectors', 'Guardrails'])
+      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Apps', 'Permissions'])
     // The page behind is still there, at its own address, with what was typed.
     expect(screen.getByText('chat page at /chat')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Typed 1', hidden: true })).toBeInTheDocument()
@@ -104,7 +104,7 @@ describe('Settings dialog', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Open connectors' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Settings' }))
     expect(dialog.getByText('connectors section')).toBeInTheDocument()
-    expect(dialog.getByRole('link', { name: 'Connectors' })).toHaveAttribute('aria-current', 'page')
+    expect(dialog.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('closes with Esc', async () => {
@@ -151,10 +151,11 @@ describe('Settings dialog', () => {
   })
 
   it('knows which addresses are Settings sections', () => {
-    for (const p of ['/settings', '/settings/general', '/settings/devices', '/connectors', '/guardrails', '/organization/guardrails']) {
+    // An app's own editor opens inside Settings too (web redesign phase 8).
+    for (const p of ['/settings', '/settings/general', '/settings/devices', '/connectors', '/connectors/gmail', '/connectors/mcp/x', '/guardrails', '/organization/guardrails']) {
       expect(isSettingsPath(p)).toBe(true)
     }
-    for (const p of ['/chat', '/connectors/gmail', '/connectors/mcp/x', '/members', '/settingsx']) {
+    for (const p of ['/chat', '/connectorsx', '/members', '/settingsx']) {
       expect(isSettingsPath(p)).toBe(false)
     }
   })

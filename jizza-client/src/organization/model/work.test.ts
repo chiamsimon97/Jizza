@@ -3,7 +3,7 @@ import { badgeText, byDue, groupWork, openCount, seatLine } from './work'
 import { myWork, workGroup, workItem } from './jobFixtures'
 
 describe('groupWork', () => {
-  it('groups cards by account and sorts each group by due time, with stages that have no clock last', () => {
+  it('groups cards by account and sorts each group by due time, with steps that have no clock last', () => {
     const groups = groupWork(myWork([
       workGroup({
         assigned: [
@@ -17,7 +17,7 @@ describe('groupWork', () => {
     expect(groups[0].cards.map(c => c.runId)).toEqual(['c', 'b', 'a'])
   })
 
-  it('puts the account with the soonest stage first, and drops an account with nothing in it', () => {
+  it('puts the account with the soonest step first, and drops an account with nothing in it', () => {
     const groups = groupWork(myWork([
       workGroup({ workspaceId: 'ws-1', account: 'Joshi family', assigned: [workItem({ runId: 'f', dueAt: '2026-12-05T04:00:00Z' })] }),
       workGroup({ workspaceId: 'ws-2', account: 'Acme Soft', assigned: [workItem({ runId: 'a', dueAt: '2026-12-01T04:00:00Z' })] }),
@@ -49,14 +49,14 @@ describe('groupWork', () => {
     expect(groupWork(undefined)).toEqual([])
   })
 
-  it('puts a gate before a stage when both are due at the same moment', () => {
+  it('puts an approval step before a step when both are due at the same moment', () => {
     const items = [workItem({ runId: 'stage' }), workItem({ runId: 'gate', gate: true })].sort(byDue)
     expect(items.map(i => i.runId)).toEqual(['gate', 'stage'])
   })
 })
 
 describe('the badge', () => {
-  it('counts the stages assigned to the person, not those only waiting in a queue', () => {
+  it('counts the steps assigned to the person, not those only waiting in a queue', () => {
     const work = myWork([workGroup({ assigned: [workItem(), workItem({ runId: 'r2' })], claimable: [workItem({ runId: 'q', queued: true })] })])
     expect(openCount(work)).toBe(2)
     expect(openCount(undefined)).toBe(0)

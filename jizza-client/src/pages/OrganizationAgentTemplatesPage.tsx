@@ -36,7 +36,7 @@ export function OrganizationAgentTemplatesPage() {
 
   return (
     <div className="page">
-      <PageHeader icon={Bot} title="Agent templates"
+      <PageHeader icon={Bot} title="Shared agents"
         description="Agents and teams your members can add to their own team. Your organization's locks on its connectors apply to every copy."
         actions={<Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> New template</Button>} />
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}

@@ -30,7 +30,7 @@ export function HealthWarnings({ warnings, loading, error, onRetry, fromPublish 
       {warnings && warnings.length === 0 && (
         <p className="flex items-start gap-2 text-sm text-green-800 dark:text-green-400">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>No warnings. Every stage has someone to go to.</span>
+          <span>No warnings. Every step has someone to go to.</span>
         </p>
       )}
       {warnings && warnings.length > 0 && (
@@ -42,7 +42,7 @@ export function HealthWarnings({ warnings, loading, error, onRetry, fromPublish 
               <div className="min-w-0 flex-1">
                 <p><b>Warning.</b> {healthTitle(w)}.</p>
                 <p className="mt-0.5 text-xs">{w.message}</p>
-                {w.stage && <p className="mt-0.5 text-xs opacity-80">Stage: <b>{w.stage}</b></p>}
+                {w.stage && <p className="mt-0.5 text-xs opacity-80">Step: <b>{w.stage}</b></p>}
               </div>
             </li>
           ))}

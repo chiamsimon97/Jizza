@@ -60,7 +60,7 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
       )}
 
       {node.kind === 'start' && (
-        <Section title="Start form" hint="The fields the poster fills in. Stages can ask for them.">
+        <Section title="Start form" hint="The fields the poster fills in. Steps can ask for them.">
           <FieldsEditor label="Start form" fields={startForm} onChange={onStartForm} readOnly={readOnly} steps={humans} />
         </Section>
       )}
@@ -80,12 +80,12 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
 
       {node.kind === 'stage' && (
         <>
-          <Section title="Not the person who held" hint="Keeps a review away from whoever did an earlier stage. If nobody else qualifies, it goes to the head with a note.">
+          <Section title="Not the person who held" hint="Keeps a review away from whoever did an earlier step. If nobody else qualifies, it goes to the head with a note.">
             <PickList options={excludeChoices(graph, node.id)} chosen={strings(node.config.exclude)} readOnly={readOnly}
-              empty="There is no other stage yet." onChange={v => cfg({ exclude: v.length ? v : undefined })} label="Not the person who held" />
+              empty="There is no other step yet." onChange={v => cfg({ exclude: v.length ? v : undefined })} label="Not the person who held" />
           </Section>
           <Needs node={node} graph={graph} startForm={startForm} readOnly={readOnly} onChange={cfg} />
-          <Section title="Returns" hint="What this stage must hand back. Hand back stays off until every required field is filled.">
+          <Section title="Returns" hint="What this step must hand back. Hand back stays off until every required field is filled.">
             <FieldsEditor label="Returns" fields={Array.isArray(node.config.returns) ? node.config.returns as BlueprintField[] : []}
               onChange={fields => cfg({ returns: fields }, `cfg:${node.id}:returns`)} readOnly={readOnly} steps={humans} addLabel="Add a field to return" />
           </Section>
@@ -97,7 +97,7 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
       )}
 
       {node.kind === 'gate' && (
-        <Section title="What it hands back" hint="A decision and a comment. Nobody decides a gate on a job they posted or that is about them.">
+        <Section title="What it hands back" hint="A decision and a comment. Nobody decides an approval step on a job they posted or that is about them.">
           <ul className="space-y-0.5 font-mono text-xs text-gray-600 dark:text-gray-400">
             {gateFields(node.id).map(f => <li key={f.key}>{f.key} <span className="text-gray-400">({f.label})</span></li>)}
           </ul>
@@ -106,11 +106,11 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
 
       {isHuman(node.kind) && (
         <>
-          <Section title="Can send back to" hint="Earlier stages on its own path, or Start. A send back needs a reason; every stage between is opened again.">
+          <Section title="Can send back to" hint="Earlier steps on its own path, or Start. A send back needs a reason; every step between is opened again.">
             <PickList options={sendBackChoices(graph, node.id)} chosen={strings(node.config.sendBackTo)} readOnly={readOnly}
               empty="Nothing comes before this step yet." onChange={v => cfg({ sendBackTo: v })} label="Can send back to" />
           </Section>
-          <Section title="Attempt limit" hint="At the limit, send back is refused and the head of the blueprint’s unit is told.">
+          <Section title="Attempt limit" hint="At the limit, send back is refused and the head of the blueprint’s team is told.">
             <input type="number" min={1} max={50} aria-label="Attempt limit" className={`${fieldClass} w-28`} disabled={readOnly}
               placeholder="5" value={typeof node.config.maxAttempts === 'number' ? node.config.maxAttempts : ''}
               onChange={e => cfg({ maxAttempts: e.target.value ? Math.max(1, Math.min(50, Number(e.target.value))) : undefined })} />
@@ -130,7 +130,7 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
       )}
 
       {node.kind === 'notify' && (
-        <Section title="Whom to tell" hint="Seats or units. It tells them once and carries on at once.">
+        <Section title="Whom to tell" hint="Seats or teams. It tells them once and carries on at once.">
           <NotifyEditor node={node} org={org} fields={known} readOnly={readOnly} onChange={to => cfg({ to })} />
         </Section>
       )}
@@ -164,7 +164,7 @@ function Who({ node, org, fields, readOnly, onTarget, onRule, onPositions }: {
   const queue = rule === 'team_queue'
   return (
     <>
-      <Section title="Who it is for" hint="A seat, a unit, the poster’s manager, a field of the job, or a routing table.">
+      <Section title="Who it is for" hint="A seat, a team, the poster’s manager, a field of the job, or a routing table.">
         <TargetEditor value={target} onChange={onTarget} org={org} fields={fields} readOnly={readOnly} />
       </Section>
       <Section title="How it is given out">
@@ -176,9 +176,9 @@ function Who({ node, org, fields, readOnly, onTarget, onRule, onPositions }: {
         {rule && <p className="text-xs text-gray-500 dark:text-gray-400">{RULES.find(r => r.value === rule)?.help}</p>}
         {queue && (
           <div className="mt-1">
-            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">Positions that may claim it</p>
+            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">Job titles that may claim it</p>
             <PickList options={active.map(p => ({ id: p.id, label: p.name }))} chosen={strings(node.config.positions)} readOnly={readOnly}
-              empty="There are no positions yet." onChange={onPositions} label="Positions that may claim it" />
+              empty="There are no job titles yet." onChange={onPositions} label="Job titles that may claim it" />
           </div>
         )}
       </Section>
@@ -310,7 +310,7 @@ function NotifyEditor({ node, org, fields, readOnly, onChange }: {
       {!readOnly && (
         <button type="button" onClick={() => onChange([...to, { kind: 'unit' }])}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 hover:text-brand-700 dark:text-gray-300">
-          <Plus className="h-3.5 w-3.5" />Add a seat or unit
+          <Plus className="h-3.5 w-3.5" />Add a seat or team
         </button>
       )}
     </div>
@@ -327,19 +327,19 @@ function TeamBlueprint({ node, teamBlueprints, readOnly, onChange }: {
   const options = teamBlueprints.filter(b => b.kind === 'team' && b.status === 'published' && b.ownerUnitId === unitId)
   const missing = !!current && !options.some(o => o.id === current)
   return (
-    <Section title="Team blueprint" hint="The stage opens a child job on the unit’s own blueprint. Its needs go in; its hand-back comes out as this stage’s returns.">
+    <Section title="Team blueprint" hint="The step opens a child job on the team’s own blueprint. Its needs go in; its hand-back comes out as this step’s returns.">
       {!unitId && !current
-        ? <p className="text-xs text-gray-500 dark:text-gray-400">Choose a unit as the target first. Only that unit’s published team blueprints can be opened.</p>
+        ? <p className="text-xs text-gray-500 dark:text-gray-400">Choose a team as the target first. Only that team’s published team blueprints can be opened.</p>
         : (
           <select aria-label="Team blueprint" className={fieldClass} disabled={readOnly} value={current}
             onChange={e => onChange(e.target.value || undefined)}>
-            <option value="">None, the unit does the work itself</option>
+            <option value="">None, the team does the work itself</option>
             {options.map(b => <option key={b.id} value={b.id}>{b.name} (v{b.currentVersion})</option>)}
             {missing && <option value={current}>A team blueprint that is not available</option>}
           </select>
         )}
-      {missing && <p role="alert" className="text-xs text-red-600 dark:text-red-400">That team blueprint is not published for this unit. Choose another, or none.</p>}
-      {unitId && options.length === 0 && !missing && <p className="text-xs text-gray-500 dark:text-gray-400">This unit has no published team blueprint yet.</p>}
+      {missing && <p role="alert" className="text-xs text-red-600 dark:text-red-400">That team blueprint is not published for this team. Choose another, or none.</p>}
+      {unitId && options.length === 0 && !missing && <p className="text-xs text-gray-500 dark:text-gray-400">This team has no published team blueprint yet.</p>}
     </Section>
   )
 }

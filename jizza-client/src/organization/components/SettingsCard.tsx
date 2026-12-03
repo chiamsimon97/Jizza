@@ -34,7 +34,7 @@ export function SettingsCard({ settings }: { settings: OrgSettings }) {
 
   const save = useMutation({
     mutationFn: () => organizationApi.updateSettings(inputOf(form)),
-    onSuccess: s => { qc.setQueryData(orgKeys.settings(ws), s); setNotice('Saved. Due times of open stages move on.') },
+    onSuccess: s => { qc.setQueryData(orgKeys.settings(ws), s); setNotice('Saved. Due times of open steps move on.') },
   })
   const problems = settingsProblems(form)
   const dirty = !sameForm(form, saved)
@@ -68,7 +68,7 @@ export function SettingsCard({ settings }: { settings: OrgSettings }) {
         <ErrorLine text={problems.tz} />
 
         <fieldset disabled={ro} className="space-y-1">
-          <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">Notice points, as a percent of the time a stage is given</legend>
+          <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">Notice points, as a percent of the time a step is given</legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Nobody claimed it"><input inputMode="numeric" className={fieldClass} value={form.queueUnclaimedPct} onChange={e => set('queueUnclaimedPct', e.target.value)} /></Field>
             <Field label="Reminder"><input inputMode="numeric" className={fieldClass} value={form.reminderPct} onChange={e => set('reminderPct', e.target.value)} /></Field>

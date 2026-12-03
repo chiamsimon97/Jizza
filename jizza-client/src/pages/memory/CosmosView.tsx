@@ -36,10 +36,12 @@ export function CosmosView() {
   const navigate = useNavigate()
   const orgMemory = useMyWorkEnabled()
   const qc = useQueryClient()
-  const view: 'sky' | 'list' = agentId || params.get('view') === 'list' ? 'list' : 'sky'
+  // The list opens first (it says plainly what is remembered, where it came from and who may use it);
+  // the sky is a second view at ?view=sky. An agent's own page is always the list.
+  const view: 'sky' | 'list' = !agentId && params.get('view') === 'sky' ? 'sky' : 'list'
   const setView = (v: 'sky' | 'list') => {
-    if (v === 'sky') navigate('/memory')
-    else setParams({ view: 'list' })
+    if (v === 'sky') navigate('/memory?view=sky')
+    else navigate('/memory')
   }
 
   const canvas = useRef<CosmosCanvasHandle>(null)
@@ -159,7 +161,7 @@ export function CosmosView() {
   const locate = (n: MemoryNode) => {
     needItems([n.parentBodyId])
     setSelectedBodyId(n.parentBodyId)
-    if (view !== 'sky') navigate('/memory')
+    if (view !== 'sky') navigate('/memory?view=sky')
     // The sky may be mounting; give it a frame to size itself first.
     requestAnimationFrame(() => requestAnimationFrame(() => flyToBody(n.parentBodyId)))
   }
@@ -214,7 +216,7 @@ export function CosmosView() {
             </Button>
           )}
           <div role="group" aria-label="View" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
-            {([['sky', Orbit, 'Sky'], ['list', List, 'List']] as const).map(([v, Icon, text]) => (
+            {([['list', List, 'List'], ['sky', Orbit, 'Sky']] as const).map(([v, Icon, text]) => (
               <button key={v} aria-pressed={view === v} onClick={() => setView(v)}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
                   view === v ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-200' : 'text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100'}`}>
@@ -330,9 +332,9 @@ function hasMoons(layout: CosmosLayout, b: PlacedBody) {
 }
 
 const BODY_KIND: Record<string, string> = {
-  SUN: 'The star · everything Jizza remembers', AGENT: 'Planet · an agent', SUBJECT: 'Moon · a person, place or thing',
-  NOTES: 'Ice moon · this agent’s own notes', FILE: 'Asteroid · a file', CONNECTOR: 'Space station · a connector',
-  WORKFLOW: 'Comet · a workflow', SKILL: 'Pulsar · a skill',
+  SUN: 'Everything Jizza remembers', AGENT: 'An agent', SUBJECT: 'A person, place or thing',
+  NOTES: 'This agent’s own notes', FILE: 'A file', CONNECTOR: 'A connected app',
+  WORKFLOW: 'A workflow', SKILL: 'A procedure',
 }
 
 /** The selected body: what it is, how much is remembered there, and what you can do with it. */
@@ -384,12 +386,11 @@ function CanvasButton({ label, pressed, onClick, children }: { label: string; pr
 function Legend() {
   return (
     <details className="absolute bottom-3 left-3 max-w-[18rem] rounded-lg border border-gray-200 bg-white/90 px-3 py-2 text-xs text-gray-600 shadow-sm backdrop-blur dark:border-gray-700 dark:bg-gray-900/90 dark:text-gray-300">
-      <summary className="cursor-pointer font-medium text-gray-800 dark:text-gray-100">How to read the sky</summary>
+      <summary className="cursor-pointer font-medium text-gray-800 dark:text-gray-100">How to read this view</summary>
       <ul className="mt-2 flex flex-col gap-1">
-        <li>Jizza is the star at the centre; each agent is a planet on its own elliptical orbit, moving faster as it swings closer in.</li>
-        <li>Round each planet: moons are people, places and things, ice moons its notes, asteroids files, space stations connectors, comets workflows and pulsars skills.</li>
-        <li>Specks of stardust are facts, shards are notes. Zoom in to see them.</li>
-        <li>Point at anything for details and to hold the sky still; click it to fly there and follow it. Drag to let go.</li>
+        <li>Jizza is in the centre and each agent circles it.</li>
+        <li>Around each agent are the things it may use: people and things, its notes, files, apps, workflows and procedures. Small dots are single facts; zoom in to see them.</li>
+        <li>Point at anything for details; click it to go there.</li>
         <li>Bigger means agents use it more; faint means not used lately.</li>
         <li>A grey speck with a lock is restricted: no agent can use it.</li>
         <li>An amber dashed ring is waiting for you to confirm.</li>

@@ -157,14 +157,14 @@ describe('CanvasInspector', () => {
     })
   })
 
-  it('drops unsaved changes on Close, once confirmed', () => {
+  it('drops unsaved changes on Close, once confirmed', async () => {
     const { graph, id } = addAfter(emptyGraph(), 'start', null, 'NOTIFY')
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { onSave, onClose } = open(graph, id)
     type(screen.getByRole('textbox', { name: 'Message' }), 'Hello')
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(confirm).toHaveBeenCalled()
-    expect(onClose).toHaveBeenCalled()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(onSave).not.toHaveBeenCalled()
     confirm.mockRestore()
   })
