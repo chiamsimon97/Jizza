@@ -10,7 +10,7 @@ const variants = {
   primary:   'bg-brand-500 text-white shadow-sm hover:bg-brand-600 hover:shadow-glow disabled:opacity-50 disabled:shadow-none',
   secondary: 'bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 shadow-sm hover:bg-gray-50 hover:border-gray-400 dark:hover:bg-gray-700 dark:hover:border-gray-600 disabled:opacity-50',
   ghost:     'text-gray-600 dark:text-gray-300 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-100 disabled:opacity-50',
-  danger:    'bg-red-500 text-white shadow-sm hover:bg-red-600 disabled:opacity-50',
+  danger:    'bg-bad text-white shadow-sm hover:bg-bad/90 dark:text-gray-950 disabled:opacity-50',
 }
 
 const sizes = {

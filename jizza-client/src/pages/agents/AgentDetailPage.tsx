@@ -23,6 +23,7 @@ import { usePortfolioEnabled } from '@/portfolio/usePortfolioEnabled'
 import { HealthTab } from '@/vita/HealthTab'
 import { useHealthEnabled } from '@/vita/useHealthEnabled'
 import type { AgentDto, AgentTrial, ConnectorCard } from '@/types'
+import { confirmAction } from '@/components/ui/confirm'
 
 const TABS = ['Overview', 'Instructions', 'Tools', 'Guardrails', 'Try it', 'Team', 'Portfolio', 'Health'] as const
 type Tab = (typeof TABS)[number]
@@ -129,9 +130,9 @@ function Overview({ agent }: { agent: AgentDto }) {
             <span className="text-gray-600 dark:text-gray-400">Archived. Its memory and history are kept.</span>
             <Button size="sm" onClick={() => run(() => agentsApi.restore(agent.id))}><RotateCcw className="h-3.5 w-3.5" /> Restore</Button>
             <Button size="sm" variant="danger" onClick={() => {
-              if (window.confirm(`Delete ${agent.name} for good, with its private memory? This can't be undone.`)) {
+              void confirmAction(`Delete ${agent.name} for good, with its private memory? This can't be undone.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) {
                 agentsApi.remove(agent.id).then(() => { saved(); navigate('/agents') }).catch(e => setError(errorText(e, 'Could not delete it')))
-              }
+              } })
             }}><Trash2 className="h-3.5 w-3.5" /> Delete for good</Button>
           </>}
           {agent.custom && status !== 'archived' && <Button size="sm" variant="ghost" onClick={() => setArchiving(true)}><Archive className="h-3.5 w-3.5" /> Archive</Button>}

@@ -12,6 +12,7 @@ import { EmptyState, LoadError } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { fillable, stepsOf } from '@/components/formbuilder/stepFields'
+import { confirmAction } from '@/components/ui/confirm'
 
 /**
  * Forms: templates people fill in at a public link. Each submission can start workflows. A form
@@ -42,7 +43,7 @@ export function FormsPage() {
         <div className="stagger space-y-2">
           {data.map(f => <FormRow key={f.id} form={f} onOpen={() => navigate(`/forms/${f.id}`)}
             onSubmissions={() => navigate(`/forms/${f.id}?view=submissions`)}
-            onDelete={() => { if (window.confirm(`Delete “${f.name}” and its ${f.submissionCount} submission${f.submissionCount === 1 ? '' : 's'}? Its link stops working.`)) remove.mutate(f.id) }} />)}
+            onDelete={() => { void confirmAction(`Delete “${f.name}” and its ${f.submissionCount} submission${f.submissionCount === 1 ? '' : 's'}? Its link stops working.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(f.id) }) }} />)}
         </div>
       )}
     </div>

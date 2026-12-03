@@ -7,6 +7,7 @@ import './index.css'
 import './store/themeStore'
 import { queryClient } from './lib/queryClient'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
+import { ConfirmHost } from './components/ui/confirm'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -14,6 +15,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <ErrorBoundary fullPage>
           <App />
+          <ConfirmHost />
         </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>

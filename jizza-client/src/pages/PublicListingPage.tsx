@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { Field, fieldClass } from '@/components/ui/SlideOver'
 import { ListingStatusBadge, ProfilePreview, ReviewHistory, errorText } from '@/components/listing/ListingParts'
 import type { Listing, ListingProfile } from '@/types'
+import { confirmAction } from '@/components/ui/confirm'
 
 export const LISTING_KEY = ['organization', 'listing']
 
@@ -102,7 +103,7 @@ export function PublicListingPage() {
                 )}
                 {listed && (
                   <Button size="sm" variant="danger" loading={unlist.isPending} disabled={busy}
-                    onClick={() => { if (window.confirm('Remove the organization from Discover? Listing it again needs a new review.')) unlist.mutate() }}>
+                    onClick={() => { void confirmAction('Remove the organization from Discover? Listing it again needs a new review.', { confirmLabel: 'Remove', danger: true }).then(ok => { if (ok) unlist.mutate() }) }}>
                     <EyeOff className="h-4 w-4" />Unlist
                   </Button>
                 )}

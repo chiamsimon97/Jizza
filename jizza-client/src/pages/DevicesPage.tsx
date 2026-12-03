@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/Switch'
 import { CreateAgentDialog } from '@/components/devices/CreateAgentDialog'
 import { PLATFORM_LABEL, PlatformIcon, agentKind, hostOf, stamp } from '@/components/devices/platform'
 import type { ActionType, Device, DeviceCommand, DeviceEnrollmentToken, PhoneAccess } from '@/types'
+import { confirmAction } from '@/components/ui/confirm'
 
 function errorText(err: unknown) {
   return err instanceof Error ? err.message : 'That did not work'
@@ -202,8 +203,8 @@ function AgentDetailsDialog({ device, onClose }: { device: Device; onClose: () =
     }).then(() => setEditing(false)))
   }
 
-  function unregister() {
-    if (!window.confirm(`Unregister ${device.name}? It is disconnected permanently and cannot sign in again.`)) return
+  async function unregister() {
+    if (!(await confirmAction(`Unregister ${device.name}? It is disconnected permanently and cannot sign in again.`, { confirmLabel: 'Unregister', danger: true }))) return
     setError('')
     devicesApi.remove(device.id).then(() => { refresh(); onClose() }).catch(e => setError(errorText(e)))
   }

@@ -19,6 +19,7 @@ import { MemoryReviewPanel } from '@/components/cosmos/MemoryReviewPanel'
 import { memoryReviewApi } from '@/api/memoryReview'
 import { useMyWorkEnabled } from '@/organization/useMyWork'
 import { useCosmosLayout, type CosmosLayout, type PlacedBody } from '@/components/cosmos/useCosmosLayout'
+import { confirmAction } from '@/components/ui/confirm'
 
 const ITEMS_PER_BODY = 200
 /** Orbit speeds on offer; at 1× the innermost planet goes round about every 24 seconds. */
@@ -179,7 +180,7 @@ export function CosmosView() {
     const what = b.body.type === 'SUN'
       ? `Reset ALL of your memory? Every fact, every agent's notes and every person, account and plan (${n} items) will be forgotten.`
       : `Reset ${b.body.label}? ${n} ${n === 1 ? 'memory' : 'memories'} here${hasMoons(layout, b) ? ' and in the moons around it' : ''} will be forgotten${b.body.type === 'SUBJECT' ? ', along with the moon itself' : ''}.`
-    if (window.confirm(`${what}\n\nThis can’t be undone.`)) reset.mutate(b.body.bodyId)
+    void confirmAction(`${what}\n\nThis can’t be undone.`, { confirmLabel: 'Forget it', danger: true }).then(ok => { if (ok) reset.mutate(b.body.bodyId) })
   }
 
   const total = layout.bodies.reduce((sum, b) => sum + b.body.memoryCount, 0)

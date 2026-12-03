@@ -18,12 +18,23 @@ export default {
         gray: scale('gray'),
         brand: scale('brand'),
         accent: scale('accent'),
+        // Status colours (redesign phase 1): one set for done, waiting and failed, in every theme.
+        ok: { DEFAULT: 'rgb(var(--ok) / <alpha-value>)', soft: 'rgb(var(--ok-soft) / <alpha-value>)' },
+        warn: { DEFAULT: 'rgb(var(--warn) / <alpha-value>)', soft: 'rgb(var(--warn-soft) / <alpha-value>)' },
+        bad: { DEFAULT: 'rgb(var(--bad) / <alpha-value>)', soft: 'rgb(var(--bad-soft) / <alpha-value>)' },
+      },
+      borderRadius: {
+        // Shape tokens: controls, panels, dialogs and menus.
+        control: '6px',
+        panel: '10px',
+        sheet: '14px',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
       boxShadow: {
+        card: 'var(--card-shadow)',
         glow: '0 0 0 1px rgb(var(--brand-500) / 0.15), 0 8px 24px -8px rgb(var(--brand-500) / 0.35)',
       },
       keyframes: {

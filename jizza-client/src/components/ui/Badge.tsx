@@ -6,10 +6,11 @@ interface BadgeProps {
 
 const variants = {
   default: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 ring-gray-500/20',
-  success: 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 ring-green-500/20',
-  warning: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 ring-yellow-500/20',
-  danger:  'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 ring-red-500/20',
-  info:    'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 ring-blue-500/20',
+  // Status colours come from the theme tokens (ok / warn / bad), so they match in every theme.
+  success: 'bg-ok-soft text-ok ring-ok/20',
+  warning: 'bg-warn-soft text-warn ring-warn/20',
+  danger:  'bg-bad-soft text-bad ring-bad/20',
+  info:    'bg-brand-50 dark:bg-brand-950 text-brand-600 dark:text-brand-300 ring-brand-500/20',
 }
 
 export function Badge({ variant = 'default', className = '', children }: BadgeProps) {

@@ -13,6 +13,7 @@ import { Empty, JsonBlock, SectionHeader, Table, errorText, toMachineName } from
 import type { TabProps } from '../ServiceEditorPage'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
+import { confirmAction } from '@/components/ui/confirm'
 
 /** What agents can do with the service. Each action runs one API and is handed to chosen agents. */
 export function ActionsTab({ detail, refresh }: TabProps) {
@@ -51,7 +52,7 @@ export function ActionsTab({ detail, refresh }: TabProps) {
                 <Can permission={PERMISSIONS.CONNECTOR_MODIFY} mode="disable"><Button size="sm" variant="ghost" aria-label={`Test ${a.label}`} onClick={() => setTesting(a)}><FlaskConical className="h-3.5 w-3.5" /></Button></Can>
                 <Can permission={PERMISSIONS.CONNECTOR_MODIFY} mode="disable"><Button size="sm" variant="ghost" aria-label={`Edit ${a.label}`} onClick={() => setEditing(a)}><Pencil className="h-3.5 w-3.5" /></Button></Can>
                 <Can permission={PERMISSIONS.CONNECTOR_DELETE} mode="disable"><Button size="sm" variant="ghost" aria-label={`Delete ${a.label}`} onClick={() => {
-                  if (window.confirm(`Delete ${a.label}? Agents that have it lose it.`)) remove.mutate(a.id)
+                  void confirmAction(`Delete ${a.label}? Agents that have it lose it.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(a.id) })
                 }}><Trash2 className="h-3.5 w-3.5" /></Button></Can>
               </td>
             </tr>
@@ -165,15 +166,17 @@ function TestAction({ serviceId, action, api, onClose }: {
   const [parseError, setParseError] = useState('')
   const run = useMutation({ mutationFn: (body: unknown) => servicesApi.testAction(serviceId, action.id, body) })
 
-  function go() {
+  async function go() {
+    let body: unknown
     try {
-      const body = input.trim() ? JSON.parse(input) : {}
+      body = input.trim() ? JSON.parse(input) : {}
       setParseError('')
-      if (action.sideEffecting && !window.confirm(`${action.label} changes data in the real service. Run it?`)) return
-      run.mutate(body)
     } catch {
       setParseError('The input is not valid JSON')
+      return
     }
+    if (action.sideEffecting && !(await confirmAction(`${action.label} changes data in the real service. Run it?`, { confirmLabel: 'Run it' }))) return
+    run.mutate(body)
   }
 
   return (

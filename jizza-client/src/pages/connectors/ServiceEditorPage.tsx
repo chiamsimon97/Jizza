@@ -18,6 +18,7 @@ import { VariablesTab } from './tabs/VariablesTab'
 import { HistoryTab } from './tabs/HistoryTab'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
+import { confirmAction } from '@/components/ui/confirm'
 
 const TABS = [
   { key: 'overview',       label: 'Overview',       icon: LayoutGrid },
@@ -96,7 +97,7 @@ export function ServiceEditorPage() {
           </Can>
           <Can permission={PERMISSIONS.CONNECTOR_DELETE} mode="disable">
             <Button size="sm" variant="ghost" aria-label="Delete service" onClick={() => {
-              if (window.confirm(`Delete ${service.name}, its APIs, actions, triggers and connection?`)) remove.mutate()
+              void confirmAction(`Delete ${service.name}, its APIs, actions, triggers and connection?`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate() })
             }}><Trash2 className="h-4 w-4" /></Button>
           </Can>
         </div>
