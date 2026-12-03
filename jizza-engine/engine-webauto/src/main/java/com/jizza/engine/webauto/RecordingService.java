@@ -515,6 +515,287 @@ public class RecordingService implements Recordings, RecordingIntake {
     return graph;
   }
 
+  // ---- files -------------------------------------------------------------------------------
+
+  @Override
+  @Transactional(readOnly = true)
+  public Exported export(Access access, UUID workflowId) {
+    WorkflowDto workflow = workflows.find(workflowId)
+        .filter(w -> access.userId().equals(w.userId()))
+        .orElseThrow(() -> new NotFoundException("Recording", workflowId));
+    if (workflow.origin() != WorkflowOrigin.RECORDED
+        || com.jizza.engine.api.workflow.graph.RecordedLoops.isLoopChild(workflow.graph())) {
+      throw new ValidationException("Only a saved recording can be exported");
+    }
+    RecordingGraph.Opened opened;
+    try {
+      opened = RecordingGraph.open(workflow.graph(), childGraphs(access));
+    } catch (ValidationException e) {
+      throw new ValidationException("Only a browser recording that can be opened as steps can be "
+          + "exported. " + e.getMessage());
+    }
+    // A saved login goes by its name: the one this person's browsers know it by.
+    Map<String, String> logins = new java.util.HashMap<>();
+    for (DeviceDto device : devices.list(access.workspaceId(), access.userId())) {
+      JsonNode items = device.items() == null ? null : device.items().path("logins");
+      if (items == null) continue;
+      for (JsonNode login : items) {
+        String id = login.path("id").asText("");
+        String loginName = login.path("name").asText("").strip();
+        if (!id.isEmpty() && !loginName.isEmpty()) logins.putIfAbsent(id, loginName);
+      }
+    }
+    ObjectNode file = RecordingExport.toFile(workflow.name(), workflow.description(), opened,
+        logins::get, Instant.now());
+    return new Exported(RecordingExport.fileName(workflow.name()), file);
+  }
+
+  @Override
+  @Transactional
+  public Recording importFile(Access access, JsonNode file) {
+    RecordingFile.Read read = RecordingFile.read(file);
+    String url = webUrl(read.startUrl());
+    String name = read.name() == null || read.name().isBlank() ? "Imported recording" : read.name();
+    if (name.length() > 120) name = name.substring(0, 120).strip();
+    if (read.steps().size() > MAX_STEPS) {
+      throw new ValidationException("A recording holds at most " + MAX_STEPS + " steps; this file has "
+          + read.steps().size());
+    }
+    List<String> skipped = new ArrayList<>(read.skipped());
+    Set<String> names = new java.util.HashSet<>();
+    List<ObjectNode> kept = new ArrayList<>();
+    for (ObjectNode raw : read.steps()) {
+      ObjectNode step = imported(raw, read, names, skipped);
+      if (step != null) kept.add(step);
+    }
+    if (kept.isEmpty()) throw new ValidationException("This file has no steps Jizza can import");
+
+    WebRecordingEntity recording = new WebRecordingEntity();
+    recording.setId(UUID.randomUUID());
+    recording.setOwnerId(access.userId());
+    recording.setWorkspaceId(access.workspaceId());
+    // Made from a file: no browser recorded it, and none is needed to review and save it.
+    recording.setDeviceId(null);
+    recording.setKind(KIND_WEB);
+    recording.setName(name);
+    recording.setStartUrl(url);
+    recording.setStatus(STATUS_REVIEW);
+    recording.setSites(new String[] {host(url)});
+    ObjectNode note = Json.obj().put("from", read.from());
+    if (read.description() != null && !read.description().isBlank()) {
+      String description = read.description();
+      note.put("description", description.length() > 1000 ? description.substring(0, 1000) : description);
+    }
+    ArrayNode left = note.putArray("skipped");
+    skipped.stream().limit(50).forEach(left::add);
+    recording.setImported(Json.write(note));
+    recording.setStepCount(kept.size());
+    recording.setStartedAt(Instant.now());
+    recording.setStoppedAt(Instant.now());
+    recording.setUpdatedAt(Instant.now());
+    recordings.saveAndFlush(recording);
+    for (int i = 0; i < kept.size(); i++) {
+      ObjectNode step = kept.get(i);
+      step.put("seq", i);
+      WebRecordingStepEntity entity = new WebRecordingStepEntity();
+      entity.setRecordingId(recording.getId());
+      entity.setSeq(i);
+      entity.setPosition(i);
+      entity.setStep(encryption.encryptString(Json.write(step)));
+      steps.save(entity);
+      if (step.path("meta").path("url").isTextual()) addSite(recording, step.path("meta").get("url").asText());
+    }
+    recordings.save(recording);
+    publish(recording, null);
+    return view(recording, null, liveAndDeleted(recording.getId()));
+  }
+
+  /**
+   * One step of an imported file, kept as a recorded step is (see {@link #kept}), or null when it
+   * can't be (said in {@code skipped}). A Jizza file's inputs come back as the inputs they were,
+   * without a default; a saved login's name is shown, and one is chosen in review.
+   */
+  private ObjectNode imported(ObjectNode raw, RecordingFile.Read read, Set<String> names,
+                              List<String> skipped) {
+    String action = raw.path("action").asText("");
+    String label = raw.path("label").asText(action);
+    boolean control = StepCompiler.IF.equals(action) && conditionInput(raw.path("input"))
+        || StepCompiler.END_IF.equals(action) || StepCompiler.ELSE.equals(action)
+        || StepCompiler.EACH.equals(action) && raw.path("input").path("list").path("element").isObject()
+        || StepCompiler.END_EACH.equals(action);
+    int version = raw.path("version").canConvertToInt() ? raw.path("version").asInt(1) : 1;
+    boolean known = action.startsWith("browser.") && !RECORD_ACTION.equals(action)
+        && catalog.find(action, version).isPresent();
+    if (!control && !known) {
+      skipped.add("A step Jizza can't do (" + (label.length() > 80 ? label.substring(0, 80) : label) + ")");
+      return null;
+    }
+    JsonNode mappings = raw.path("mappings");
+    JsonNode secret = raw.path("secretRef");
+    ObjectNode copy = raw.deepCopy();
+    copy.put("version", version);
+    copy.remove("secretRef");
+    if (copy.path("input") instanceof ObjectNode in) {
+      // Sessions belong to a run, never to a file.
+      in.remove(List.of("session", "secretRef"));
+    } else {
+      copy.putObject("input");
+    }
+    if (!(copy.path("meta") instanceof ObjectNode)) copy.putObject("meta");
+    ObjectNode step = kept(copy, names::contains);
+    if (step == null) {
+      skipped.add("A step too large to keep (" + (label.length() > 80 ? label.substring(0, 80) : label) + ")");
+      return null;
+    }
+    ObjectNode meta = (ObjectNode) step.get("meta");
+    meta.put("imported", read.from());
+    String variable = StepCompiler.variableOf(step);
+    if (variable != null) names.add(variable);
+    boolean sensitive = meta.path("sensitive").asBoolean(false);
+    if (!sensitive) {
+      ObjectNode restored = importedMappings(step, mappings, read.inputs());
+      if (!restored.isEmpty()) step.set("mappings", restored);
+    }
+    // A saved login, by its name: chosen again in review from the logins of this account.
+    if (secret.isObject()) {
+      String loginName = secret.path("loginName").asText("").strip();
+      if (loginName.length() > 200) loginName = loginName.substring(0, 200);
+      if (!loginName.isEmpty()) meta.put("loginName", loginName);
+      if (!sensitive && "username".equals(secret.path("field").asText())) {
+        // The username of a saved login: off until the login is chosen, so nothing empty is
+        // typed. Review shows the login's name beside the choice ({@code meta.loginName}).
+        if (step.path("input") instanceof ObjectNode in) in.put("text", "");
+        step.put("disabled", true);
+        meta.put("loginField", "username");
+      }
+    }
+    checkLocators(step);
+    return step;
+  }
+
+  /**
+   * A Jizza file's inputs as the review keeps them: each checked as the person would have made
+   * it (a good name, a known type, a catalogue that holds), with what the file's inputs said about
+   * it, and no default; a value read earlier stays one. A field the step does not have is left out.
+   */
+  private static ObjectNode importedMappings(ObjectNode step, JsonNode mappings,
+                                             Map<String, JsonNode> inputs) {
+    ObjectNode out = Json.obj();
+    if (!mappings.isObject()) return out;
+    for (java.util.Iterator<Map.Entry<String, JsonNode>> it = mappings.fields(); it.hasNext(); ) {
+      Map.Entry<String, JsonNode> entry = it.next();
+      String field = entry.getKey();
+      JsonNode m = entry.getValue();
+      if (field.length() > 200 || !field.matches("[A-Za-z0-9_.]+") || !m.isObject()
+          || StepCompiler.valueAt(step.path("input"), field) == null) {
+        continue;
+      }
+      JsonNode from = m.path("from");
+      if (from.isObject()) {
+        String variable = from.path("variable").asText("");
+        String key = from.path("key").asText("text");
+        if (NAME.matcher(variable).matches() && StepCompiler.VARIABLE_KEYS.contains(key)) {
+          out.putObject(field).putObject("from").put("variable", variable).put("key", key);
+        }
+        continue;
+      }
+      String name = m.path("name").asText("");
+      String type = m.path("type").asText("text");
+      if (!NAME.matcher(name).matches() || !TYPES.contains(type)) continue;
+      // What the run form said about it: from the file's inputs, then the mapping's own.
+      ObjectNode said = inputs.get(name) instanceof ObjectNode i ? i.deepCopy() : Json.obj();
+      m.fields().forEachRemaining(e -> said.set(e.getKey(), e.getValue()));
+      ObjectNode mapping = Json.obj().put("name", name).put("type", type);
+      String format = said.path("format").asText("").strip();
+      if (!format.isEmpty() && format.length() <= 40 && ("date".equals(type) || "datetime".equals(type))) {
+        mapping.put("format", format);
+      }
+      boolean required = m.path("required").asBoolean(false);
+      if (required) mapping.put("required", true);
+      // No default: a run is given the value, or the person sets one in review.
+      if (required || listChoice(step, field)) mapping.put("default", "");
+      try {
+        describe(mapping, new Recordings.Input(name, type, null, null, null,
+            said.path("label").asText(null), said.path("group").asText(null),
+            said.path("ask").asText(null), said.get("options"), said.get("synonyms"),
+            said.path("min").isNumber() ? said.get("min").asDouble() : null,
+            said.path("max").isNumber() ? said.get("max").asDouble() : null,
+            said.path("pattern").asText(null), said.path("patternHint").asText(null)));
+      } catch (ValidationException e) {
+        // A catalogue that does not hold is left for the person to set again.
+        mapping = Json.obj().put("name", name).put("type", type);
+        if (required) mapping.put("required", true).put("default", "");
+      }
+      out.set(field, mapping);
+    }
+    return out;
+  }
+
+  private static void addNote(ObjectNode meta, String note) {
+    String was = meta.path("note").asText("").strip();
+    String both = was.isEmpty() ? note : was + ". " + note;
+    meta.put("note", both.length() > StepCompiler.MAX_NOTE ? both.substring(0, StepCompiler.MAX_NOTE) : both);
+  }
+
+  /** The keys of a step's inputs that hold an element, and where in them. */
+  private static final List<String> LOCATOR_PATHS = List.of("element", "to", "waitElement", "until",
+      "within.element", "check.element", "list.element", "list.within.element");
+
+  /**
+   * Each element of an imported step, checked as the browser takes it: a way to find it that the
+   * locator can't hold is left out, and a step whose element has none left is kept turned off.
+   */
+  private void checkLocators(ObjectNode step) {
+    JsonNode schema = catalog.find("browser.click", 2)
+        .map(spec -> spec.input().path("properties").path("element")).orElse(null);
+    if (schema == null || !schema.isObject() || !(step.path("input") instanceof ObjectNode input)) return;
+    JsonNode strategySchema = schema.path("properties").path("strategies").path("items");
+    boolean lost = false;
+    for (String path : LOCATOR_PATHS) {
+      JsonNode found = StepCompiler.valueAt(input, path);
+      if (found instanceof ObjectNode locator) lost |= !usable(locator, schema, strategySchema);
+    }
+    for (String list : List.of("fields", "outcomes")) {
+      for (JsonNode item : input.path(list)) {
+        if (item.path("element") instanceof ObjectNode locator) {
+          lost |= !usable(locator, schema, strategySchema);
+        }
+      }
+    }
+    if (lost) {
+      step.put("disabled", true);
+      addNote((ObjectNode) step.get("meta"), DevToolsImport.NO_ELEMENT_NOTE);
+    }
+  }
+
+  private static boolean usable(ObjectNode locator, JsonNode schema, JsonNode strategySchema) {
+    if (com.jizza.engine.api.tool.ToolSchemaValidator.validate(schema, locator).valid()) return true;
+    if (locator.path("strategies").isArray() && strategySchema.isObject()) {
+      ArrayNode good = Json.mapper().createArrayNode();
+      for (JsonNode strategy : locator.get("strategies")) {
+        if (com.jizza.engine.api.tool.ToolSchemaValidator.validate(strategySchema, strategy).valid()) {
+          good.add(strategy);
+        }
+      }
+      locator.set("strategies", good);
+    }
+    for (String chain : List.of("shadow", "frames")) {
+      JsonNode now = locator.get(chain);
+      if (now != null && !com.jizza.engine.api.tool.ToolSchemaValidator.validate(
+          schema.path("properties").path(chain), now).valid()) {
+        locator.remove(chain);
+        // Without the shadow roots or frames it is in, it can't be found where it is.
+        locator.set("strategies", Json.mapper().createArrayNode());
+      }
+    }
+    if (locator.path("fingerprint").isObject() && !com.jizza.engine.api.tool.ToolSchemaValidator
+        .validate(schema.path("properties").path("fingerprint"), locator.get("fingerprint")).valid()) {
+      locator.remove("fingerprint");
+    }
+    if (locator.has("label") && !locator.get("label").isTextual()) locator.remove("label");
+    return com.jizza.engine.api.tool.ToolSchemaValidator.validate(schema, locator).valid();
+  }
+
   // ---- device's side -----------------------------------------------------------------------
 
   @Override
@@ -653,49 +934,8 @@ public class RecordingService implements Recordings, RecordingIntake {
     }
     if (stored.stream().anyMatch(s -> s.getSeq() == seq)) return;
 
-    ObjectNode step = ((ObjectNode) raw).deepCopy();
-    step.remove("mappings");
-    // Node ids belong to the steps read back from a saved recording, never to a device's step.
-    step.remove("nodeId");
-    if (step.path("meta").isObject()) {
-      ObjectNode meta = (ObjectNode) step.get("meta");
-      meta.remove(List.of("config", "branchId", "eachId", "childId"));
-      if (meta.path("tooLarge").asBoolean(false)) {
-        // Over the event limit even when slimmed: kept turned off, to be recorded again.
-        meta.put("tooLarge", true);
-        step.set("input", Json.obj());
-        step.put("disabled", true);
-      }
-      String variable = StepCompiler.variableOf(step);
-      if (meta.has("variable") && (variable == null || !NAME.matcher(variable).matches()
-          || variableTaken(recording.getId(), variable, -1))) {
-        log.info("Dropped a value name on a step of recording {}", recording.getId());
-        meta.remove("variable");
-      } else if (variable != null) {
-        meta.put("variable", variable);
-      }
-      if (meta.path("note").isTextual()) {
-        String note = meta.get("note").asText().strip();
-        if (note.isEmpty()) meta.remove("note");
-        else meta.put("note", note.length() > StepCompiler.MAX_NOTE ? note.substring(0, StepCompiler.MAX_NOTE) : note);
-      } else {
-        meta.remove("note");
-      }
-    }
-    boolean sensitive = step.path("meta").path("sensitive").asBoolean(false);
-    if (sensitive) {
-      if (step.path("input").isObject()) VALUE_FIELDS.forEach(((ObjectNode) step.get("input"))::remove);
-      step.putNull("secretRef");
-      if (StepCompiler.secretPrompt(step)) {
-        // A prompt that asked for something secret: its answer is never kept, so each run asks
-        // for it, as an input the person sees in review.
-        ObjectNode answer = step.putObject("mappings").putObject("promptText")
-            .put("name", "dialogAnswer").put("type", "text").put("required", true).put("default", "");
-        String asked = step.path("meta").path("dialog").path("message").asText("").strip();
-        if (!asked.isEmpty()) answer.put("label", asked.length() > MAX_TEXT ? asked.substring(0, MAX_TEXT) : asked);
-      }
-    }
-    if (Json.write(step).length() > MAX_STEP_CHARS) {
+    ObjectNode step = kept((ObjectNode) raw, name -> variableTaken(recording.getId(), name, -1));
+    if (step == null) {
       log.info("Dropped an oversized step for recording {}", recording.getId());
       return;
     }
@@ -728,6 +968,58 @@ public class RecordingService implements Recordings, RecordingIntake {
     recordings.save(recording);
     publish(recording, Json.obj().put("seq", seq).put("action", step.path("action").asText())
         .put("label", step.path("label").asText("")));
+  }
+
+  /**
+   * What is kept of a step that came from outside (a browser while recording, or a file): no
+   * inputs or ids of a saved recording, a name for its value only when it is a good one and not
+   * taken, a note of at most 500 characters, and for a password or a secret answer no value at
+   * all. Null when it is too large to keep.
+   */
+  private static ObjectNode kept(ObjectNode raw, java.util.function.Predicate<String> variableTaken) {
+    ObjectNode step = raw.deepCopy();
+    step.remove("mappings");
+    // Node ids belong to the steps read back from a saved recording, never to a device's step.
+    step.remove("nodeId");
+    if (step.path("meta").isObject()) {
+      ObjectNode meta = (ObjectNode) step.get("meta");
+      meta.remove(List.of("config", "branchId", "eachId", "childId"));
+      if (meta.path("tooLarge").asBoolean(false)) {
+        // Over the event limit even when slimmed: kept turned off, to be recorded again.
+        meta.put("tooLarge", true);
+        step.set("input", Json.obj());
+        step.put("disabled", true);
+      }
+      String variable = StepCompiler.variableOf(step);
+      if (meta.has("variable") && (variable == null || !NAME.matcher(variable).matches()
+          || Set.of("start", "end").contains(variable) || variableTaken.test(variable))) {
+        log.info("Dropped a value name on a step");
+        meta.remove("variable");
+      } else if (variable != null) {
+        meta.put("variable", variable);
+      }
+      if (meta.path("note").isTextual()) {
+        String note = meta.get("note").asText().strip();
+        if (note.isEmpty()) meta.remove("note");
+        else meta.put("note", note.length() > StepCompiler.MAX_NOTE ? note.substring(0, StepCompiler.MAX_NOTE) : note);
+      } else {
+        meta.remove("note");
+      }
+    }
+    boolean sensitive = step.path("meta").path("sensitive").asBoolean(false);
+    if (sensitive) {
+      if (step.path("input").isObject()) VALUE_FIELDS.forEach(((ObjectNode) step.get("input"))::remove);
+      step.putNull("secretRef");
+      if (StepCompiler.secretPrompt(step)) {
+        // A prompt that asked for something secret: its answer is never kept, so each run asks
+        // for it, as an input the person sees in review.
+        ObjectNode answer = step.putObject("mappings").putObject("promptText")
+            .put("name", "dialogAnswer").put("type", "text").put("required", true).put("default", "");
+        String asked = step.path("meta").path("dialog").path("message").asText("").strip();
+        if (!asked.isEmpty()) answer.put("label", asked.length() > MAX_TEXT ? asked.substring(0, MAX_TEXT) : asked);
+      }
+    }
+    return Json.write(step).length() > MAX_STEP_CHARS ? null : step;
   }
 
   private void deviceEdit(WebRecordingEntity recording, JsonNode data) {
@@ -1666,9 +1958,10 @@ public class RecordingService implements Recordings, RecordingIntake {
   }
 
   private Recording view(WebRecordingEntity r, String deviceName, List<RecordedStep> stepViews) {
+    JsonNode imported = r.getImported() == null ? null : Json.read(r.getImported());
     return new Recording(r.getId(), r.getName(), r.getStatus(), r.getDeviceId(), deviceName,
         r.getStartUrl(), r.getStepCount(), r.getWorkflowId(), r.getUpdatedAt(), stepViews,
-        r.getKind(), r.getApp(), r.getSourceWorkflowId(), r.getSourceVersion());
+        r.getKind(), r.getApp(), r.getSourceWorkflowId(), r.getSourceVersion(), imported);
   }
 
   private String deviceName(WebRecordingEntity r) {

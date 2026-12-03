@@ -135,13 +135,24 @@ steps for the first item, then end the loop. Inside, choosing from the same list
 item in turn; any step can also use the item's name and its place.
 
 Review shows the loop as a block with its steps indented, and **At most** items (50 unless you
-change it, up to 200). A loop can't be inside another one yet, and a value read before the loop
-can't be used inside it yet.
+change it, up to 200). A loop can't be inside another one yet.
+
+A named value read before the loop can be used inside it: choose it under **A value read
+earlier** as for any step. Each item's run is given it as it was read. A value read inside the
+loop is read once per item, so it can't be used after the loop.
 
 When saved, the steps inside become part of the recording, kept as a workflow of their own that
 the recording runs once per item. They are not listed separately: they run, and are deleted, with
 the recording, and they run unattended whenever the recording may, as long as they are the steps
 it was saved with.
+
+## Drag and drop across frames
+
+**Drag this onto that** works between frames too, for example from a list on the page onto a
+board inside an embedded frame: each end is found from the top page through its own frames. A drag
+across frames always uses real mouse input. The recorder records one such drag when you pick
+something up in one frame and drop it in another. Elements inside closed shadow roots (components
+that hide their insides from the page) are recorded, picked and found again like any other.
 
 ## Scroll until nothing more loads
 
@@ -157,6 +168,32 @@ step) or in review, and **Note** in the builder. Notes never change what a step 
 
 A step too large to send while recording is kept, turned off, with the message **Too large to
 keep: record it again**. Delete it, and record that part again.
+
+## Export and import
+
+**Export** on a saved recording (Recordings › Saved) downloads it as `<name>.jizza.json` to share
+or keep. The file holds what the steps do: their actions, elements, labels, notes, named values,
+loops, conditions and the inputs it asks for. It holds nothing of yours: no input defaults or
+values recorded beside them, no saved login ids (only the login's name, and whether its username
+or password was typed), no page pictures, no names of files you uploaded, no queries in page
+addresses and no ids from your account. Steps added in the builder that a recording can't show (a
+Notify, Run a workflow) are left out and listed in the file.
+
+**Import** on the Recordings page takes a JSON file of at most 1 MB and makes a draft to review,
+with no browser needed:
+
+- a **Jizza recording file** (as exported). Its inputs come back with no default, so each run asks
+  for them until you set one. A password step needs a saved login chosen again; a username typed
+  from a saved login starts turned off until you choose the login.
+- a **Chrome DevTools Recorder** recording (Recorder panel › Export › JSON). Clicks, typing, keys,
+  scrolling, hovering, waiting for an element, new pages, pop-ups and closing a tab become steps.
+  The window size, network speed and page scripts have no Jizza step and are listed as not
+  imported. A step inside a frame keeps its place but starts turned off, with a note to pick its
+  element again; so does a step whose element the file did not describe in a way Jizza can use. A
+  password DevTools wrote down is never kept: choose a saved login for it.
+
+The review says where the draft came from and what was not imported. Nothing in it has run yet:
+save it, then **Edit** it in a browser to step through it before relying on it.
 
 ## When a page changes
 

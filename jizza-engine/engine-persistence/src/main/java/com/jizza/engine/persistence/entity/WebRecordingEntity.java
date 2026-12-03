@@ -45,6 +45,12 @@ public class WebRecordingEntity {
   /** Edit recording: the saved recording (workflow) this was opened from, and its version then. */
   private UUID sourceWorkflowId;
   private Integer sourceVersion;
+  /**
+   * A draft made from a file: where it came from and the steps the file had that were not
+   * imported, as JSON ({@code {"from": "devtools", "skipped": [...]}}). Holds no step contents.
+   */
+  @Column(columnDefinition = "text")
+  private String imported;
 
   @JdbcTypeCode(SqlTypes.ARRAY)
   @Column(columnDefinition = "text[]", nullable = false)
@@ -76,6 +82,8 @@ public class WebRecordingEntity {
   public void setSourceWorkflowId(UUID sourceWorkflowId) { this.sourceWorkflowId = sourceWorkflowId; }
   public Integer getSourceVersion() { return sourceVersion; }
   public void setSourceVersion(Integer sourceVersion) { this.sourceVersion = sourceVersion; }
+  public String getImported() { return imported; }
+  public void setImported(String imported) { this.imported = imported; }
   public String getApp() { return app; }
   public void setApp(String app) { this.app = app; }
   public String getStartUrl() { return startUrl; }

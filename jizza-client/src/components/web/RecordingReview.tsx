@@ -11,6 +11,22 @@ import { FitPictureField } from './FitPictureField'
 import { KeepLookingField } from './KeepLookingField'
 import { choosesEachItem, conditionDepths, detailsInput, detailsOf, detailsProblem, type EarlierValue, earlierValues, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isLoop, isPassword, isSecretPrompt, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, stepSummary, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps, validValueName, valueNameTaken } from './recordingModel'
 
+/**
+ * Where an imported draft came from, what the file had that was not imported, and that its steps
+ * have not run yet: each is tested before the recording is relied on.
+ */
+export function ImportNotice({ imported }: { imported: NonNullable<Recording['imported']> }) {
+  const from = imported.from === 'devtools' ? 'Chrome DevTools Recorder' : 'a Jizza recording file'
+  const skipped = imported.skipped ?? []
+  return (
+    <p role="note" aria-label="Imported" className="mb-3 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-950/40 dark:text-brand-200">
+      Imported from {from}.{skipped.length > 0 && <> Not imported: {skipped.join('; ')}.</>}{' '}
+      No browser recorded it, so test each step before relying on it: save it, then Edit it in a browser.
+      Steps that start turned off say why in their note.
+    </p>
+  )
+}
+
 /** A login saved in the browser extension, as its device lists it. */
 export interface SavedLogin { id: string; name: string; description?: string | null }
 
@@ -75,12 +91,17 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
   const choices = steps.filter(isListChoice).length
   // Edit recording: conditions and their steps are indented; steps can be turned off or made optional.
   const editing = !!recording.sourceWorkflowId
+  // Made from a file: its steps can be turned off and on here too (a step the file could not
+  // fully describe starts turned off).
+  const imported = recording.imported ?? null
+  const toggles = editing || !!imported
   const depth = conditionDepths(steps)
   // A condition with nothing inside is left out on save: say so before, not after.
   const empty = new Set(emptyConditions(steps))
 
   return (
     <>
+      {imported && <ImportNotice imported={imported} />}
       {choices > 0 && (
         <div className="mb-3 flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-300">
           <ListChecks className="mt-0.5 h-4 w-4 shrink-0" />
@@ -117,7 +138,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
             onDrop={() => { if (dragging !== null && dragging !== i) edit([moveOp(steps[dragging], i)], [moveOp(steps[dragging], dragging)]); setDragging(null) }}
             style={depth[i] ? { marginLeft: `${depth[i] * 1.25}rem` } : undefined}
             className={`flex items-start gap-3 rounded-xl border p-2.5 ${isCondition(s) || isLoop(s) ? 'border-dashed border-brand-300 bg-brand-50/40 dark:border-brand-700 dark:bg-brand-950/20' : 'border-gray-200 dark:border-gray-700'} ${s.step.disabled ? 'opacity-60' : ''}`}>
-            {s.step.meta?.preview || s.step.meta?.pagePreview
+            {recording.deviceId && (s.step.meta?.preview || s.step.meta?.pagePreview)
               ? <ElementPreview deviceId={recording.deviceId} preview={s.step.meta.preview} pagePreview={s.step.meta.pagePreview} label=""
                   className="h-12 w-16 shrink-0 rounded-md border border-gray-200 object-cover dark:border-gray-700" />
               : <span className="h-12 w-16 shrink-0 rounded-md bg-gray-100 dark:bg-gray-800" />}
@@ -297,6 +318,11 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
                     </select>
                   </label>
                 )}
+                {s.step.meta?.loginName && !s.step.secretRef && (
+                  <span className="text-xs text-gray-600 dark:text-gray-300" data-testid="login-hint">
+                    The file used the saved login “{s.step.meta.loginName}”{s.step.meta.loginField === 'username' ? ': choose it, then turn the step on' : ': choose it'}.
+                  </span>
+                )}
                 {isPassword(s) && recording.kind !== 'desktop' && logins && logins.length === 0 && (
                   <span className="text-xs text-amber-700 dark:text-amber-300">No saved logins in this browser yet: add one in the extension's Settings.</span>
                 )}
@@ -305,7 +331,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
             <div className="flex shrink-0 items-center gap-0.5">
               <Button size="sm" variant="ghost" aria-label="Move up" disabled={busy || i === 0} onClick={() => edit([moveOp(s, i - 1)], [moveOp(s, i)])}><ArrowUp className="h-4 w-4" /></Button>
               <Button size="sm" variant="ghost" aria-label="Move down" disabled={busy || i === steps.length - 1} onClick={() => edit([moveOp(s, i + 1)], [moveOp(s, i)])}><ArrowDown className="h-4 w-4" /></Button>
-              {editing && !isCondition(s) && !isLoop(s) && !s.step.meta?.tooLarge && (
+              {toggles && !isCondition(s) && !isLoop(s) && !s.step.meta?.tooLarge && (
                 <>
                   <Button size="sm" variant="ghost" aria-label={s.step.disabled ? 'Turn step on' : 'Turn step off'} title={s.step.disabled ? 'Turn on' : 'Turn off: kept, but not run'}
                     disabled={busy} onClick={() => onEdit([{ op: 'update', seq: s.seq, patch: { disabled: !s.step.disabled } }])}><CircleOff className="h-4 w-4" /></Button>

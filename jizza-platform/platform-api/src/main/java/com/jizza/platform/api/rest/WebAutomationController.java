@@ -3,6 +3,7 @@ package com.jizza.platform.api.rest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.util.Json;
 import com.jizza.engine.api.util.RequiresPermission;
 import com.jizza.engine.api.webauto.BrowserAgents;
 import com.jizza.engine.api.webauto.DesignTimeService;
@@ -10,9 +11,15 @@ import com.jizza.engine.api.webauto.LocatorFixes;
 import com.jizza.engine.api.webauto.Recordings;
 import com.jizza.engine.security.session.CurrentWorkspace;
 import com.jizza.platform.usecase.webauto.WebAutomationUseCase;
+import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -92,6 +99,62 @@ public class WebAutomationController {
     }
     return web.editSavedRecording(CurrentWorkspace.access(), request.workflowId(),
         request.deviceId(), request.testValues());
+  }
+
+  /**
+   * A saved recording as a file ({@code <name>.jizza.json}) to share or keep: its steps and inputs,
+   * with nothing personal in it.
+   */
+  @RequiresPermission(Permissions.DEVICE_VIEW)
+  @GetMapping("/recordings/export/{workflowId}")
+  public ResponseEntity<byte[]> exportRecording(@PathVariable UUID workflowId) {
+    Recordings.Exported exported = web.exportRecording(CurrentWorkspace.access(), workflowId);
+    byte[] body;
+    try {
+      body = Json.mapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(exported.file());
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("The recording could not be written as a file", e);
+    }
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_JSON)
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+            .filename(exported.fileName(), StandardCharsets.UTF_8).build().toString())
+        .body(body);
+  }
+
+  /**
+   * A recording file made into a draft to review: a Jizza recording file or a Chrome DevTools
+   * Recorder recording (JSON, at most 1 MB). No browser is needed for it.
+   */
+  @RequiresPermission(Permissions.DEVICE_USE)
+  @PostMapping("/recordings/import")
+  public Recordings.Recording importRecording(HttpServletRequest request) throws java.io.IOException {
+    int max = RecordingFiles.MAX_BYTES;
+    if (request.getContentLengthLong() > max) throw RecordingFiles.tooLarge();
+    byte[] body = request.getInputStream().readNBytes(max + 1);
+    if (body.length > max) throw RecordingFiles.tooLarge();
+    if (body.length == 0) throw new ValidationException("Choose a recording file to import");
+    JsonNode file;
+    try {
+      file = Json.mapper().readTree(body);
+    } catch (java.io.IOException e) {
+      throw new ValidationException("This file is not JSON, so it can't be a recording");
+    }
+    if (file == null || !file.isObject()) {
+      throw new ValidationException("This file is not a recording: it holds no steps");
+    }
+    return web.importRecording(CurrentWorkspace.access(), file);
+  }
+
+  /** The limits on an imported recording file. */
+  static final class RecordingFiles {
+    static final int MAX_BYTES = 1024 * 1024;
+
+    private RecordingFiles() {}
+
+    static ValidationException tooLarge() {
+      return new ValidationException("A recording file can be at most 1 MB");
+    }
   }
 
   /** The workflows that run a saved recording as a step. */

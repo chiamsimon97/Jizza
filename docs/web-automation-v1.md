@@ -64,7 +64,7 @@ Every browser action takes these **common inputs** (merge them into each schema)
 | 22 | Close browser | `browser.close@1` | READ | `what` | `{closed}` |
 | – | Wait (extra) | `browser.wait@1` | READ | `for` (`element`, `elementGone`, `navigation`, `time`, `text`, `textGone`, `url`), `ms`, `text`, `urlContains` | `{waitedMs}` |
 | – | Handle pop-up dialogs (extra) | `browser.handleDialog@1` | UPDATE | `answer`: `accept`\|`dismiss`\|`off`, `promptText`?, `times`: `always`\|`once`; browser only | `{armed, frames, answered}` |
-| – | Drag and drop (extra) | `browser.dragDrop@1` ● | UPDATE | `to` (locator bundle, same frame), `offset`?; browser only | `{dragged, dropped}` |
+| – | Drag and drop (extra) | `browser.dragDrop@1` ● | UPDATE | `to` (locator bundle, its own `frames` chain; may be another frame than `element`, then real input is used), `offset`?; browser only | `{dragged, dropped}` |
 | – | Screenshot (extra) | `browser.screenshot@1` | READ | `element`?, `fullPage` | `{file}` |
 | – | Download (exists, v1) | `browser.download@1` | CREATE | `url`? or `selector` / `element` | `{file, name, size}` |
 | – | Pick element (design time) | `browser.pickElement@1` | READ | `session`? or `url`?, `prompt`? | `{element, preview, pagePreview?, url}` |
@@ -456,8 +456,8 @@ at run time.
   input.<input>, …}", concurrency: 1, maxItems, continueOnError: false, recordedEach: true,
   inputName, childFingerprint }`, and an End output listing each item's results when the steps
   read anything. Inside, a `browser.clickItem` whose `itemCss` is the loop's gets `item: "{{
-  input.<inputName> }}"` and `by: "text"`. A value read before the loop can't be used inside it,
-  nor one read inside after it. `RecordingGraph` reads it back (with the child's steps) as
+  input.<inputName> }}"` and `by: "text"`. A value read inside the loop can't be used after it;
+  one read before it can be used inside it (Phase 3, below). `RecordingGraph` reads it back (with the child's steps) as
   `flow.each` (`meta.childId`, `meta.eachId`) … `flow.endEach`; saving an edit gives both a new
   version, and a loop taken out deletes its child.
 - **The child is part of the recording.** `RecordedLoops` (engine-api) marks it: the workflow
@@ -477,3 +477,93 @@ at run time.
   turned-off node (`config.tooLarge`), and `WorkflowValidator` skips turned-off steps.
 - Edit recording's steps file also carries `note`, `variable` and `tooLarge` per step when set; a
   field taken from a named value is sent with its recorded value, else as `{{ nodes.<name>.text }}`.
+
+### Recorder Phase 3: frames, shadow roots, values into loops, export and import
+
+Agreed with `jizza-agent-browser` 0.41.0.
+
+- **Closed shadow roots** (extension only). Locators keep their `shadow` chain (one strategy per
+  host); the extension now enters closed roots too, when recording, picking and replaying.
+- **Drag and drop across frames.** `browser.dragDrop@1`'s `element` and `to` may be in different
+  frames, each a full locator from the top document with its own `frames` chain. Such a drag
+  always uses real input through the debugger (HTML5 drags by Chrome's drag interception, pointer
+  drags by mouse press, move and release). Output is unchanged.
+- **Values read before a loop, used inside it.** For each value: the For each step's `inputExpr`
+  adds `'<name>': nodes.<name>` (the read step's whole output), the child's Start gets an input
+  `{ name, type: "map", required: false }`, and inside the child the field compiles to `{{
+  input.<name>.text }}` or `{{ input.<name>.value }}` (its recorded value kept in
+  `config.recorded`). `RecordingGraph` reads it back as `{ from: { variable, key } }`. A name used
+  both for such a value and for a recording input or the loop's item is refused.
+- **Export.** `GET /api/web/recordings/export/{workflowId}` (DEVICE_VIEW) answers a RECORDED
+  workflow the person owns (not a loop's child) as `application/json` with `Content-Disposition:
+  attachment; filename="<name>.jizza.json"`:
+
+  ```json
+  { "format": "jizza-recording", "version": 1, "name": "Invoices", "description": "…",
+    "startUrl": "https://portal.example.com",
+    "steps": [ { "seq": 0, "action": "browser.open", "version": 2, "label": "…", "input": {…}, "meta": {…},
+                 "mappings": { "text": { "name": "customer", "type": "text", "label": "Customer" } },
+                 "secretRef": { "loginName": "Portal login", "field": "password" } } ],
+    "inputs": [ { "name": "customer", "type": "text", "label": "Customer" } ],
+    "notExported": [ "Tell me" ], "exportedAt": "2026-12-03T10:00:00Z" }
+  ```
+
+  `steps` are as `RecordingGraph.open` gives them (loops spliced in with `flow.each` …
+  `flow.endEach`, conditions, notes, variables), renumbered from 0. Taken out: every input
+  `default` (steps and `inputs`), the values in the fields those inputs and named values fill
+  (left empty; a list becomes `[]`), the item a loop's list choice recorded (and the quoted item at
+  the end of a list choice's label), `meta.list.options`/`groups`, saved login ids (`secretRef`
+  keeps `loginName` when one of the person's browsers knows it, and `field`), `meta.preview`,
+  `pagePreview`, `typedText`, `config` (the builder's own settings), an upload's `input.file` and
+  file names, the query and fragment (and user info) of `meta.url`, `nodeId`, `eachId`, `childId`,
+  `branchId`, `input.session`. Builder steps (`flow.keep`) are left out and named in
+  `notExported`.
+- **Import.** `POST /api/web/recordings/import` (DEVICE_USE), the file as the JSON body. Over 1 MB
+  (by `Content-Length` or as read), empty, not JSON or not an object: 400. Otherwise it makes a
+  recording in status `review` with `deviceId: null` and `imported: { from: "jizza" | "devtools",
+  description?, skipped: [ … ] }` (column `web_recordings.imported`, V110), and returns it. The
+  kind is told by the contents: `format: "jizza-recording"` (`version` must be 1), else a
+  DevTools recording (`steps` all objects with a `type`), else 400. Every step goes through what a
+  recorded step goes through (no `nodeId`, no `meta.config`/`eachId`/`childId`/`branchId`, a name
+  for its value only when good and unused, notes cut to 500, a sensitive step keeps no value, at
+  most 32 KB a step and 500 steps), must be a catalog `browser.*` action or a condition or loop
+  marker, and gets `meta.imported`. Each element (`element`, `to`, `waitElement`, `until`,
+  `within.element`, `check.element`, `list.element`, `fields[].element`, `outcomes[].element`) is
+  checked against the catalog's locator bundle: strategies that do not fit are dropped, a bad
+  `shadow` or `frames` chain or no strategy left turns the step off with the note "Its element
+  could not be read from the file; pick it again". A Jizza file's mappings are rebuilt as review
+  builds them, with the `inputs` catalogue (label, group, ask, options, synonyms, min, max,
+  pattern) and no default; a `secretRef { loginName }` becomes `meta.loginName` (a password step
+  stays sensitive and needs a login; a username step gets `meta.loginField: "username"`, empty
+  text and starts turned off). What is not imported is listed in `skipped`. An imported draft is
+  saved like any other; it has no browser for Edit recording until it is saved and opened with one.
+  Like every draft, it is discarded after 7 days in review untouched.
+- **Chrome DevTools Recorder mapping.** The first `navigate` before any other step is the start
+  URL. Each step's `target` other than `"main"` gets `browser.switchTo { to: "popup" }` before it,
+  once per change of target; going back to `"main"` gets `browser.switchTo { to: "tab", match: {
+  index: 0 } }`.
+
+  | DevTools step | Jizza step |
+  |---|---|
+  | `setViewport`, `emulateNetworkConditions`, `customStep`, `waitForExpression` | not imported ("Set the window size", "Slow down the network", "Run a custom step", "Run a page script") |
+  | `navigate { url }` | `browser.open@2 { url, in: "currentTab" }` (an address that is not http(s): not imported) |
+  | `click { selectors, button?, offsetX/Y? }` | `browser.click@2 { element, button: primary→left (left out), auxiliary→middle, secondary→right, offset }` |
+  | `doubleClick` | `browser.click@2` with `clickCount: 2` |
+  | `change { selectors, value }` | `browser.setText@1 { element, text: value, clearFirst: true }`; a field whose selectors or name look like a password, PIN or one-time code is `meta.sensitive` and keeps no text |
+  | `keyDown { key }` / `keyUp` | `browser.sendKeys@1 { keys }` on each `keyDown` of a key that is not Control, Meta, Alt or Shift, with the modifiers held then (`Control+Alt+Shift+Meta+k` order); `keyUp` only releases a modifier |
+  | `scroll { x?, y?, selectors? }` | `browser.scroll@1 { to: "top" }` when x and y are 0, else `{ to: "by", dx: x, dy: y }`, on the element when it has selectors |
+  | `hover` | `browser.hover@1 { element, holdMs: 300, trusted: true }` |
+  | `waitForElement { selectors, visible?, timeout? }` | `browser.assert@1 { element, check: visible === false ? "gone" : "shown", timeoutMs: timeout or 5000 }` |
+  | `close` | `browser.close@1 { what: "tab" }` |
+  | a step with a non-empty `frame` | kept, `disabled: true`, `meta.note` "This step was inside a frame; pick its element again" |
+  | anything else | not imported ("A step Jizza can't do (type)") |
+
+  Selectors (alternatives, each a string or a chain through shadow roots) become one locator, in
+  DevTools' order: `aria/Name[role="r"]` → `{by: "role", role: r, name: Name}`, `aria/Name` →
+  `{by: "label", value}`, `text/T` → `{by: "text", value}`, `xpath/…` → `{by: "xpath", value}`
+  (`xpath///*[@id="a"]` gives `//*[@id="a"]`), `pierce/css` and plain CSS → `{by: "css", value}`,
+  duplicates once, at most 12. A chain's earlier parts become the locator's `shadow` (CSS); only
+  the first chain is used, and an alternative through other hosts is left out. The locator's
+  `label` is the first aria name or text. A step with no usable strategy is kept turned off with a
+  note.
+
