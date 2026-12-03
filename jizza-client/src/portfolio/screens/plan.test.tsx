@@ -257,7 +257,12 @@ describe('Plan builder', () => {
     vi.spyOn(financeApi, 'previewBuilder').mockResolvedValue(builderView(false))
     const save = vi.spyOn(financeApi, 'saveBuilder').mockResolvedValue({ ...builderView(false), savedAt: '2026-11-25T10:00:00Z' })
     render(<PlanBuilder onOpen={noop} />, { wrapper: wrap() })
-    fireEvent.click(await screen.findByRole('button', { name: 'Save plan' }))
+    const button = await screen.findByRole('button', { name: 'Save plan' })
+    // The form fills from the saved plan just after it loads; save only once the amounts are in, or a slow
+    // run (CI) saves the empty form first.
+    await waitFor(() => expect((screen.getByLabelText('Each month') as HTMLInputElement).value).not.toBe(''))
+    await waitFor(() => expect((screen.getByLabelText('One-time lumpsum') as HTMLInputElement).value).not.toBe(''))
+    fireEvent.click(button)
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ monthly: 50_000, lumpsum: 300_000 })))
   })
 })
