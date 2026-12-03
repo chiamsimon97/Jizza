@@ -51,6 +51,7 @@ import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { GetReadyPage } from '@/components/onboarding/GetReady'
 import { HealthPage, MoneyPage } from '@/pages/AreaPages'
+import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
@@ -123,7 +124,9 @@ export default function App() {
               <Route path="/usage" element={<UsagePage />} />
             </Route>
 
-            <Route path="/notifications" element={<NotificationsPage />} />
+            {/* A Family account's home; other accounts are sent to their own. */}
+          <Route path="/family" element={<FamilyHomePage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="/help/:slug?" element={<HelpPage />} />
             <Route path="/invitations" element={<InvitationsPage />} />

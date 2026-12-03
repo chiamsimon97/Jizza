@@ -21,6 +21,7 @@ import { useHistory } from './history'
 import { RecordFlow } from '@/components/web/RecordFlow'
 import { canConfigureWithJizza } from '@/jizza/commands'
 import { createGroup, foldedGraph, groupOfNode, groupsOf, isLockedEdge, lockedChange, lockedGroupOf, removeFromGroup, ungroup, updateGroup, type StepGroup } from './groupModel'
+import { confirmAction } from '@/components/ui/confirm'
 import {
   CARD_H, CARD_W, autoAlign, deleteStep, distanceTo, dropOnStep, exitPoint, inPoint, isArranged, keepPlaces, keepWiresSettings, placeStep, previewPath, rewire, rewireTargets, route,
   setWireLabel, stepNumbers, wireKey, wireLabel, wiresLayout, type Box, type Point, type Route,
@@ -198,19 +199,18 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   /** Where each step is drawn now, for keeping it there through an edit. */
   const placesRef = useRef<Map<string, Box>>(new Map())
 
-  const mayLeave = useCallback(() => {
-    if (!unsaved.current) return true
-    if (!window.confirm('Leave this step without saving your changes?')) return false
-    unsaved.current = false
-    return true
-  }, [])
   const openSettings = useCallback((id: string | null, how?: { note?: boolean; jizza?: boolean }) => {
-    if (id !== editing && !mayLeave()) return
-    setFocusNote(!!how?.note)
-    setAskJizza(!!how?.jizza)
-    setEditing(id)
-    if (id) setSelected(id)
-  }, [editing, mayLeave])
+    const open = () => {
+      setFocusNote(!!how?.note)
+      setAskJizza(!!how?.jizza)
+      setEditing(id)
+      if (id) setSelected(id)
+    }
+    // With nothing unsaved it opens at once; otherwise it asks first, in the app's own dialog.
+    if (id === editing || !unsaved.current) { open(); return }
+    void confirmAction('Leave this step without saving your changes?', { confirmLabel: 'Leave without saving', danger: true })
+      .then(ok => { if (ok) { unsaved.current = false; open() } })
+  }, [editing])
 
   // ---- Layout and wires -------------------------------------------------------------------
 

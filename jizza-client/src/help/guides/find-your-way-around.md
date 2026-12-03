@@ -20,7 +20,7 @@ The left menu holds only the places you work in every day. Pages that belong tog
 | [Agents](/agents) | Agents, Memory |
 | [Activity](/activity) | Activity, Routine runs, Spending |
 
-In an Organization account the menu shows the Inbox and **Organization** (Members, Public listing, Shared agents, as your role allows). A Family account shows Members and the Inbox.
+In an Organization account the menu shows the Inbox and **Organization** (Members, Public listing, Shared agents, as your role allows). A Family account opens on its own home page (who is in it, open invitations, health sharing and household jobs), with Members and the Inbox beside it.
 
 **Help** and **Settings** sit at the foot of the left menu. Settings opens over the page you're on, with General (theme, accounts and who is signed in), Security, AI models, Devices, Apps and Permissions down its left side. Close it, or press Esc, to carry on where you were.
 

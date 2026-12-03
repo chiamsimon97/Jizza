@@ -306,7 +306,7 @@ describe('My medicines today', () => {
     expect(postSignInDestination(makeSnapshot('PERSONAL'), undefined, 'my-medicines')).toEqual({ to: '/my-medicines' })
     expect(postSignInDestination(makeSnapshot('PERSONAL'), '/tasks', 'my-medicines')).toEqual({ to: '/tasks' })
     expect(postSignInDestination(makeSnapshot('PERSONAL'), undefined, null)).toEqual({ to: '/chat' })
-    expect(postSignInDestination(makeSnapshot('FAMILY'), undefined, 'my-medicines')).toEqual({ to: '/members' })
+    expect(postSignInDestination(makeSnapshot('FAMILY'), undefined, 'my-medicines')).toEqual({ to: '/family' })
     expect(menuFor(makeSnapshot('PERSONAL'), { myMedicines: true }).main[0].label).toBe('My medicines')
     expect(menuFor(makeSnapshot('PERSONAL')).main.map(h => h.label)).not.toContain('My medicines')
     expect(canOpenPage('my_medicines', makeSnapshot('PERSONAL'))).toBe(true)

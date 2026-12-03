@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet,
+  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -113,6 +113,7 @@ const organizationMenu: NavHub[] = [
  * Members still has a page in the menu (their home is the Inbox).
  */
 const familyMenu: NavHub[] = [
+  single('/family', 'Family', Home),
   single('/members', 'Members', Users, { permission: PERMISSIONS.MEMBERS_VIEW }),
   INBOX,
 ]

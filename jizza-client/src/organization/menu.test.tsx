@@ -50,14 +50,14 @@ describe('menuFor', () => {
     const off = menuFor(orgSnapshot('OWNER')).main.map(h => h.label)
     expect(off).toEqual(['Inbox', 'Organization'])
     expect(menuFor(makeSnapshot('PERSONAL'), { blueprints: true }).main.map(h => h.label)).not.toContain('People')
-    expect(menuFor(makeSnapshot('FAMILY')).main.map(h => h.label)).toEqual(['Members', 'Inbox'])
+    expect(menuFor(makeSnapshot('FAMILY')).main.map(h => h.label)).toEqual(['Family', 'Members', 'Inbox'])
   })
 
   it('gives a Family account the same Blueprints entries, with Members under People (spec 2.12)', () => {
     const { main } = menuFor(makeSnapshot('FAMILY'), { blueprints: true, orgPermissions: ['org_tree_view', 'org_templates_install'] })
-    expect(main.map(h => h.label)).toEqual(['Work', 'People', 'Blueprints', 'Inbox'])
-    expect(main[1].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Starter packs'])
+    expect(main.map(h => h.label)).toEqual(['Family', 'Work', 'People', 'Blueprints', 'Inbox'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Starter packs'])
   })
 
   it('adds People and moves Members under it while Blueprints is on', () => {

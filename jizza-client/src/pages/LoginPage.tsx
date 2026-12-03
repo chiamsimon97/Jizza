@@ -55,7 +55,7 @@ export function LoginPage() {
         await signedIn(result)
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Login failed')
+      setError(err instanceof Error ? err.message : 'That didn’t work. Check your email and password and try again.')
     } finally {
       setLoading(false)
     }
