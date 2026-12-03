@@ -50,6 +50,7 @@ import { HubLayout } from '@/components/layout/HubLayout'
 import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { GetReadyPage } from '@/components/onboarding/GetReady'
+import { HealthPage, MoneyPage } from '@/pages/AreaPages'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
@@ -92,6 +93,9 @@ export default function App() {
               <Route path="/my-medicines" element={<MyMedicinesPage />} />
             {/* "Get Jizza ready": the first-run checklist, linked from the empty chat. */}
             <Route path="/welcome" element={<GetReadyPage />} />
+            {/* Vita's Health and Kai's Money, in the menu; /agents/<id>?tab=health|portfolio redirect here. */}
+            <Route path="/health" element={<HealthPage />} />
+            <Route path="/money" element={<MoneyPage />} />
               {/* Conversations live in the chat workspace's left column now. */}
               <Route path="/conversations" element={<Navigate to="/chat" replace />} />
               <Route element={<HubLayout hub="agents" />}>

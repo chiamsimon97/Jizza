@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 ## Preparing for a visit
 
-Open **Doctors and visits** in Vita's Health tab. An upcoming visit has a **Prepare** button. It opens one page with:
+Open **Doctors and visits** on the Health page. An upcoming visit has a **Prepare** button. It opens one page with:
 
 - your questions for the doctor
 - readings from the last 30 days, with the target and who set it

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArrowLeft, Brain, History, Lock, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Brain, History, Lock, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { agentsApi } from '@/api/agents'
 import { groupModels, priceHint } from '@/api/aiModels'
 import { useModels } from '@/jizza/ModelControls'
@@ -18,9 +18,7 @@ import { Input } from '@/components/ui/Input'
 import { ACTION_LABELS, MODE_BADGE, MODE_LABELS } from '@/components/guardrails/labels'
 import { AgentAvatar, AgentBadges, COLOURS, SHARED_DOMAINS, Section, TeamTrailList, errorText } from '@/components/agents/agentParts'
 import { ManagerSelect } from './NewAgentPage'
-import { PortfolioTab } from '@/portfolio/PortfolioTab'
 import { usePortfolioEnabled } from '@/portfolio/usePortfolioEnabled'
-import { HealthTab } from '@/vita/HealthTab'
 import { useHealthEnabled } from '@/vita/useHealthEnabled'
 import type { AgentDto, AgentTrial, ConnectorCard } from '@/types'
 import { confirmAction } from '@/components/ui/confirm'
@@ -51,6 +49,13 @@ export function AgentDetailPage() {
   const health = useHealthEnabled(agent)
 
   if (isLoading) return <div className="flex justify-center py-16"><Spinner /></div>
+  // Vita's Health and Kai's Portfolio moved to their own pages; old links and bookmarks land there, scope kept.
+  if (tab === 'Health' || tab === 'Portfolio') {
+    const rest = new URLSearchParams(params)
+    rest.delete('tab')
+    const query = rest.toString()
+    return <Navigate to={`${tab === 'Health' ? '/health' : '/money'}${query ? `?${query}` : ''}`} replace />
+  }
   if (!agent) return <div className="page"><p className="text-sm text-gray-500">This agent doesn't exist, or isn't yours.</p></div>
 
   const manager = agents?.find(a => a.id === agent.parentAgentId)
@@ -70,12 +75,18 @@ export function AgentDetailPage() {
       </div>
 
       <nav className="mb-4 flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-800" aria-label="Agent sections">
-        {TABS.filter(t => !(agent.orchestrator && (t === 'Try it' || t === 'Team')) && (t !== 'Portfolio' || portfolio) && (t !== 'Health' || health)).map(t => (
+        {TABS.filter(t => !(agent.orchestrator && (t === 'Try it' || t === 'Team')) && t !== 'Portfolio' && t !== 'Health').map(t => (
           <button key={t} type="button" onClick={() => setTab(t)}
             className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === t ? 'border-brand-500 font-medium text-brand-600 dark:text-brand-300' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}>
             {t}
           </button>
         ))}
+        {(health || portfolio) && (
+          <Link to={health ? '/health' : '/money'}
+            className="mb-1 ml-auto inline-flex items-center gap-1 self-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+            {health ? 'Health records are under Health' : 'Money is in the menu'} <ArrowRight className="h-3 w-3" />
+          </Link>
+        )}
       </nav>
 
       {tab === 'Overview' && <Overview agent={agent} />}
@@ -84,8 +95,6 @@ export function AgentDetailPage() {
       {tab === 'Guardrails' && <Modes agent={agent} />}
       {tab === 'Try it' && <TryIt agent={agent} />}
       {tab === 'Team' && <Team agent={agent} agents={agents ?? []} />}
-      {tab === 'Portfolio' && portfolio && <PortfolioTab agent={agent} />}
-      {tab === 'Health' && health && <HealthTab agent={agent} />}
     </div>
   )
 }

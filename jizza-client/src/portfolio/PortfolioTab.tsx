@@ -77,7 +77,8 @@ export function PortfolioTab({ agent }: { agent: AgentDto }) {
   const advanced = profile.settings.advanced
   const hidden = profile.settings.hideAmounts
   const view = findView(scope.view)
-  const visible = PORTFOLIO_VIEWS.filter(v => !v.hidden && (!v.advanced || advanced))
+  // Views not built yet stay out of the menu (a direct link still says what they will hold).
+  const visible = PORTFOLIO_VIEWS.filter(v => !v.hidden && (!v.advanced || advanced) && BUILT_VIEWS.has(v.id))
   const investments = visible.filter(v => v.group === 'investments')
   const people = shown.people.filter(p => p.status === 'active')
   const inInvestments = view.group === 'investments'

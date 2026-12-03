@@ -19,6 +19,8 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   forms:         { path: '/forms',         label: 'Forms',         aliases: ['forms', 'form', 'form builder', 'public forms', 'submissions'] },
   devices:       { path: '/settings/devices', label: 'Devices',     aliases: ['devices', 'device', 'agents on my computer', 'paired devices', 'browsers', 'phones'] },
   welcome:       { path: '/welcome',       label: 'Get Jizza ready', aliases: ['get started', 'getting started', 'welcome', 'setup', 'set up jizza', 'onboarding'] },
+  health:        { path: '/health',        label: 'Health',        aliases: ['health', 'health record', 'medical records', 'vita'] },
+  money:         { path: '/money',         label: 'Money',         aliases: ['money', 'portfolio', 'finance', 'investments', 'net worth', 'kai'] },
   help:          { path: '/help',          label: 'Help',          aliases: ['help', 'guides', 'docs', 'how to'] },
   usage:         { path: '/usage',         label: 'Usage',         aliases: ['usage', 'cost', 'costs', 'spend', 'billing', 'tokens'] },
   my_medicines:  { path: '/my-medicines',  label: 'My medicines',  aliases: ['my medicines', 'my medicines today', 'my tablets', 'my doses'] },

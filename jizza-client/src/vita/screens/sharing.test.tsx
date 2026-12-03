@@ -284,7 +284,7 @@ describe('My medicines today', () => {
     expect(morning.className).toMatch(/ring-2/)
     expect(screen.getByText(/Marked by brother@example.com/)).toBeInTheDocument()
     expect(await screen.findByText('+91 00000 00030')).toHaveAttribute('href', 'tel:+910000000030')
-    expect(await screen.findByRole('link', { name: 'Open my full health record' })).toHaveAttribute('href', '/agents/a2?tab=health&person=p-amma')
+    expect(await screen.findByRole('link', { name: 'Open my full health record' })).toHaveAttribute('href', '/health?person=p-amma')
     expect(screen.getByRole('link', { name: 'Add a reading' })).toBeInTheDocument()
     fireEvent.click(within(morning).getByRole('button', { name: 'All taken' }))
     await waitFor(() => expect(act).toHaveBeenCalledWith('p-amma', '2026-11-28T02:30:00Z', { action: 'taken' }))

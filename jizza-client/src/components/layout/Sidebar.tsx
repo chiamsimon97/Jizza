@@ -13,6 +13,7 @@ import { useOrgAccess } from '@/organization/useOrgAccess'
 import { useMyWork } from '@/organization/useMyWork'
 import { badgeText } from '@/organization/model/work'
 import { menuFor, pathMatches, type NavHub } from './navigation'
+import { useAreaSwitches } from '@/pages/AreaPages'
 
 interface SidebarProps {
   collapsed: boolean
@@ -35,7 +36,9 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
   const { on: blueprints } = useBlueprintsEnabled()
   const orgAccess = useOrgAccess(blueprints)
   const myWork = useMyWork()
-  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, orgPermissions: orgAccess.data?.permissions }) : { main: [], platform: null }
+  // Health and Money join the Individual menu while the server's health and finance switches are on.
+  const areas = useAreaSwitches(!!snapshot && !hasMembers(snapshot))
+  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, orgPermissions: orgAccess.data?.permissions, ...areas }) : { main: [], platform: null }
   // What is waiting on the user shows on the Notifications item, red when any of it is urgent.
   const { data: inbox } = useQuery({
     queryKey: ['notifications', 'summary'],

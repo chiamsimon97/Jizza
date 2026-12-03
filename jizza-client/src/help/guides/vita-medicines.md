@@ -8,7 +8,7 @@ updated: 2026-11-27
 
 ## Where to find it
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, then **Medicines**. **Add**, then **Medicine**, at the top of the tab opens the same form.
+Open [Health](/health) in the left menu, then **Medicines**. **Add**, then **Medicine**, at the top of the page opens the same form.
 
 Vita keeps this list and reminds. It never changes a dose or suggests starting or stopping a medicine. Make changes here only when the doctor has made them.
 

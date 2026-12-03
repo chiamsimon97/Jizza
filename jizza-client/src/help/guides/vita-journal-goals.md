@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 ## Where to find them
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, pick the person in **Person**, then open **Journal** or **Goals**.
+Open [Health](/health) in the left menu, pick the person in **Person**, then open **Journal** or **Goals**.
 
 ## The daily journal
 
@@ -35,7 +35,7 @@ You can **Pause**, **Resume**, **Mark met** or **Stop** a goal. Met and stopped 
 
 ## The weekly note
 
-Open **Weekly note** in the Health tab. Every Sunday evening Vita writes what changed in the record that week: medicine changes, missed doses, readings outside the range, lab reports added, visits coming up and refills due. Each sentence is built from entries in the record, and the links under it open them. Use the arrows to read an earlier week. The note goes to whoever keeps the record and, when they have their own login, to the person themself, and the inbox item opens it.
+Open **Weekly note** on the Health page. Every Sunday evening Vita writes what changed in the record that week: medicine changes, missed doses, readings outside the range, lab reports added, visits coming up and refills due. Each sentence is built from entries in the record, and the links under it open them. Use the arrows to read an earlier week. The note goes to whoever keeps the record and, when they have their own login, to the person themself, and the inbox item opens it.
 
 ## Goes with
 

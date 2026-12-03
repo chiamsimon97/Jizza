@@ -8,7 +8,7 @@ updated: 2026-11-25
 
 ## Goals
 
-Open **Kai**, then **Portfolio**, then **Goals**. Each goal shows its target date, the amount grown by inflation, how funded it is at today's pace, and the monthly amount that would reach it.
+Open [Money](/money), then **Goals**. Each goal shows its target date, the amount grown by inflation, how funded it is at today's pace, and the monthly amount that would reach it.
 
 Press **New goal** to pick from the library: emergency fund, retirement, child education, home down payment, car, travel, wedding or your own. Kai fills in the amount, the date and the priority from what you told it in Quick start. You only correct what is wrong. The date decides the bucket: **Short** is under 3 years, **Mid** is 3 to 7 years, **Long** is 7 years or more.
 

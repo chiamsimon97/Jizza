@@ -8,7 +8,7 @@ updated: 2026-11-25
 
 ## Where to find it
 
-Open [Agents](/agents), then **Kai**, then the **Portfolio** tab. The tab shows only while finance is switched on for your Jizza.
+Open [Money](/money) in the left menu. It shows only while finance is switched on for your Jizza.
 
 Kai looks at your own money and the money of people you manage who have no login, such as a child or a parent. Kai suggests; you decide. In this release Kai never buys, sells or moves anything.
 

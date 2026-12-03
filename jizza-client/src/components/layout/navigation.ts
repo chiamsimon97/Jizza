@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network,
+  Cpu, Hammer, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -91,6 +91,10 @@ const personalMenu: NavHub[] = [
   HUBS.build,
   HUBS.activity,
 ]
+
+/** Vita's Health and Kai's Money, after the Inbox, each only while the server's switch for it is on. */
+export const HEALTH_HUB: NavHub = single('/health', 'Health', HeartPulse)
+export const MONEY_HUB: NavHub = single('/money', 'Money', Wallet)
 
 /** "My medicines today" (Vita 7.20), first in the menu for a person linked to their own health record. */
 export const MY_MEDICINES_HUB: NavHub = single('/my-medicines', 'My medicines', Pill)
@@ -228,9 +232,11 @@ const canHaveBlueprints = (snapshot: AuthorizationSnapshot | undefined) =>
  */
 export function menuFor(
   snapshot: AuthorizationSnapshot | undefined,
-  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[] } = {},
+  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[]; health?: boolean; money?: boolean } = {},
 ): { main: NavHub[]; platform: NavHub | null } {
-  const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...personalMenu] : personalMenu
+  const areas = [...(opts.health ? [HEALTH_HUB] : []), ...(opts.money ? [MONEY_HUB] : [])]
+  const withAreas = [...personalMenu.slice(0, 2), ...areas, ...personalMenu.slice(2)]
+  const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...withAreas] : withAreas
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
   const base = opts.blueprints && canHaveBlueprints(snapshot) ? withBlueprints(picked) : picked
   return {

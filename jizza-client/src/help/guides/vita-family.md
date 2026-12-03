@@ -20,7 +20,7 @@ Switch to the Family from the account menu to see **Members**, the only page it 
 
 ## Sharing a record
 
-Open [Agents](/agents), then **Vita**, then the **Health** tab, pick the person in **Person**, then open **Sharing**.
+Open [Health](/health) in the left menu, pick the person in **Person**, then open **Sharing**.
 
 The view starts with your Family and its members. **Share with a member** lets you pick a member and what they may see:
 

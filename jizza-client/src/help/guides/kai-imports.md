@@ -8,7 +8,7 @@ updated: 2026-11-26
 
 ## Where to start
 
-Open **Kai**, then **Portfolio**, then **Connect**. There is one card for each kind of file, with what it brings in and what it can't do. Press **Import a file** on the card you need.
+Open [Money](/money), then **Connect**. There is one card for each kind of file, with what it brings in and what it can't do. Press **Import a file** on the card you need.
 
 Nothing is saved when you upload. Kai reads the file and shows you what it found. Only **Save** brings it in.
 
@@ -39,7 +39,7 @@ Download your holdings and your tradebook from your broker's website as CSV, and
 Instead of downloading a holdings file, you can let Kai read your holdings straight from your broker.
 
 1. Open **Connectors** and add **Zerodha Kite** from the list (its address is `https://mcp.kite.trade/mcp`). On its page, press **Sign in** and log in with your Zerodha account. Zerodha asks you to sign in again from time to time; the page shows **Sign in** when it does.
-2. In Kai, open **Portfolio**, then **Connect**. Under **Connected brokers**, choose Kite and the demat account it holds, then press **Connect**.
+2. Open [Money](/money), then **Connect**. Under **Connected brokers**, choose Kite and the demat account it holds, then press **Connect**.
 3. Press **Sync now**. Kai reads your shares and your mutual funds held with Zerodha and opens the review below, just like a holdings file.
 
 **Or just ask Kai in chat.** Once Kite is signed in, say "Sync my Zerodha" to Kai. Kai links Kite to your Zerodha demat account by itself (or makes one for you if you don't have one yet), reads your shares, your mutual funds and the cash left in your trading account, and tells you what it found. Nothing is saved until you say so; then it all lands in **Holdings** and **Net worth**, and you can undo it under **Connect**, **Import history**. Which goal each holding is for stays yours to set.
@@ -53,7 +53,7 @@ Kai uses only Kite's tools that read your holdings and your cash balance. It nev
 Your CAS and many bank statements arrive by email every month. Kai can pick them up from your mailbox so you don't have to download and upload them.
 
 1. Open **Connectors** and add Gmail (or another mail server that can search and read mail). Sign in when it asks.
-2. In Kai, open **Portfolio**, then **Connect**. Under **Statements from your email**, choose what to look for:
+2. Open [Money](/money), then **Connect**. Under **Statements from your email**, choose what to look for:
    - **Mutual fund CAS**: choose whose funds. Leave **From** empty to look for mails from CAMS and KFintech.
    - **Bank statement**: choose the bank account, and type the address your bank sends statements from. It's on any statement email.
 3. Type the PDF password (for a CAS it's usually your PAN in capitals), then press **Add**.
