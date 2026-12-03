@@ -382,6 +382,87 @@ class WebAutomationWorkflowTest {
         .hasMessageContaining("needs the input 'url'");
   }
 
+  @Test
+  void aCheckNeedsAnElementOnlyForElementChecksAndTextForTextChecks() {
+    WorkflowValidator validator = new EngineHarness(line()).validator;
+    validator.validate(line(node("url", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"url","text":"/orders"}}""")));
+    validator.validate(line(node("mapped", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"text","text":"{{ input.total }}",
+                   "element":{"strategies":[{"by":"text","value":"Total"}]}}}""")));
+    assertThatThrownBy(() -> validator.validate(line(node("shown", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"shown"}}"""))))
+        .isInstanceOf(ValidationException.class)
+        .hasMessage("Pick the element this step works on.");
+    assertThatThrownBy(() -> validator.validate(line(node("title", NodeType.DEVICE_ACTION, """
+        {"preset":"web","action":"browser.assert","target":"sameBrowser",
+         "inputs":{"check":"title"}}"""))))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("needs the text it expects");
+  }
+
+  private static final String CHECK_TOTAL = """
+      {"preset":"web","action":"browser.assert","version":1,"target":"sameBrowser",
+       "inputs":{"check":"text","text":"2,345","soft":%s,
+                 "element":{"strategies":[{"by":"text","value":"Total"}]}}}
+      """;
+
+  @Test
+  void aFailedCheckStopsTheRunOnceWithoutRetryOrFix() {
+    WorkflowNode check = new WorkflowNode("check", NodeType.DEVICE_ACTION, "check",
+        Json.read(CHECK_TOTAL.formatted(false).replace("\"version\":1,",
+            "\"version\":1,\"onFailure\":\"dead_letter\",")),
+        new WorkflowNode.RetryPolicy(3, 1, 1, 10));
+    EngineHarness harness = new EngineHarness(line(check));
+    harness.deviceFailures.put("browser.assert", Json.obj()
+        .put("passed", false).put("actual", "2,400").put("waitedMs", 5000)
+        .set("error", Json.obj().put("kind", "check_failed").put("url", "https://example.test")
+            .put("detail", "Expected the text of \"Total\" to contain \"2,345\"")));
+
+    var run = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "manual");
+
+    assertThat(run.status()).isEqualTo(RunStatus.FAILED);
+    assertThat(harness.deviceRequests).extracting(r -> r.action()).containsExactly("browser.assert");
+    assertThat(harness.run(run.id()).getContext().path("state").path("check")
+        .path("error").path("kind").asText()).isEqualTo("check_failed");
+    assertThat(harness.proposedFixes).isEmpty();
+
+    // An older browser that says the element was not found still opens no fix for a check.
+    EngineHarness missing = new EngineHarness(line(once("check", CHECK_TOTAL.formatted(false))));
+    com.fasterxml.jackson.databind.node.ObjectNode error = Json.obj().put("kind", "element_not_found");
+    error.putArray("candidates").addObject().put("score", 0.9).put("text", "Grand total")
+        .putObject("element").putArray("strategies").addObject().put("by", "text")
+        .put("value", "Grand total");
+    missing.deviceFailures.put("browser.assert", Json.obj().set("error", error));
+    missing.engine.start(missing.workflow.getId(), 1, Json.obj(), "manual");
+    assertThat(missing.proposedFixes).isEmpty();
+  }
+
+  @Test
+  void aSoftCheckThatFailsLetsTheRunGoOnWithPassedFalse() {
+    String note = """
+        {"preset":"web","action":"browser.setText","version":1,"target":"sameBrowser",
+         "inputs":{"element":{"strategies":[{"by":"text","value":"Note"}]},
+                   "text":"total ok: {{ nodes.check.passed }}"}}
+        """;
+    EngineHarness harness = new EngineHarness(line(
+        once("check", CHECK_TOTAL.formatted(true)), node("note", NodeType.DEVICE_ACTION, note)));
+    harness.deviceOutputs.put("browser.assert", Json.obj()
+        .put("passed", false).put("actual", "2,400").put("waitedMs", 5000));
+
+    var run = harness.engine.start(harness.workflow.getId(), 1, Json.obj(), "manual");
+
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+    assertThat(harness.deviceRequests).extracting(r -> r.action())
+        .containsExactly("browser.assert", "browser.setText");
+    assertThat(harness.deviceRequests.get(0).input().path("soft").asBoolean()).isTrue();
+    assertThat(harness.deviceRequests.get(1).input().path("text").asText())
+        .isEqualTo("total ok: false");
+  }
+
   // ---- W5: locator fixes and fast replay ----------------------------------------------------
 
   private static final String OPEN = """

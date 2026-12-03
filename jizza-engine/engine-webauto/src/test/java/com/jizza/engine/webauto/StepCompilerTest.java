@@ -66,6 +66,75 @@ class StepCompilerTest {
   }
 
   @Test
+  void recordedChecksDialogsHoverKeysAndTabClosesCompileToOrdinarySteps() {
+    JsonNode dialog = step("""
+        {"seq":1,"action":"browser.handleDialog","version":1,
+         "label":"Answer \\"Name the copy\\" with OK",
+         "input":{"answer":"accept","times":"once","promptText":"Q3 copy"},
+         "meta":{"dialog":{"type":"prompt","message":"Name the copy"}},
+         "mappings":{"promptText":{"name":"copyName","type":"text","default":"Q3 copy"}}}""");
+    JsonNode hover = step("""
+        {"seq":2,"action":"browser.hover","version":1,"label":"Point at Products",
+         "input":{"element":{"strategies":[{"by":"text","value":"Products"}]},"holdMs":300},"meta":{}}""");
+    JsonNode keys = step("""
+        {"seq":3,"action":"browser.sendKeys","version":1,"label":"Press ControlOrMeta+K",
+         "input":{"keys":"ControlOrMeta+K"},"meta":{}}""");
+    JsonNode check = step("""
+        {"seq":4,"action":"browser.assert","version":1,"label":"Check Total shows 2,345",
+         "input":{"element":{"strategies":[{"by":"text","value":"Total"}]},"check":"text",
+                  "text":"2,345","match":"contains","soft":true},"meta":{},
+         "mappings":{"text":{"name":"expectedTotal","type":"text","default":"2,345"}}}""");
+    JsonNode closeTab = step("""
+        {"seq":5,"action":"browser.close","version":1,"label":"Close the receipt tab",
+         "input":{"what":"tab"},"meta":{}}""");
+
+    var graph = StepCompiler.compile("https://portal.example.com",
+        List.of(OPEN, dialog, hover, keys, check, closeTab));
+
+    var nodes = graph.path("nodes");
+    assertThat(nodes).extracting(n -> n.path("config").path("action").asText(n.path("type").asText()))
+        .containsExactly("TRIGGER", "browser.open", "browser.handleDialog", "browser.hover",
+            "browser.sendKeys", "browser.assert", "browser.close", "browser.close", "END");
+    for (int i = 1; i <= 7; i++) {
+      assertThat(nodes.get(i).path("type").asText()).isEqualTo("DEVICE_ACTION");
+      assertThat(nodes.get(i).path("config").path("target").asText()).isEqualTo("sameBrowser");
+    }
+    assertThat(nodes.get(2).path("config").path("inputs").path("promptText").asText())
+        .isEqualTo("{{ input.copyName }}");
+    assertThat(nodes.get(4).path("config").path("inputs").path("keys").asText())
+        .isEqualTo("ControlOrMeta+K");
+    var assertion = nodes.get(5).path("config").path("inputs");
+    assertThat(assertion.path("text").asText()).isEqualTo("{{ input.expectedTotal }}");
+    assertThat(assertion.path("check").asText()).isEqualTo("text");
+    assertThat(assertion.path("soft").asBoolean()).isTrue();
+    // Closing one tab leaves the browser open, so the run still closes it at the end.
+    assertThat(nodes.get(6).path("config").path("inputs").path("what").asText()).isEqualTo("tab");
+    assertThat(nodes.get(7).path("config").path("inputs").path("what").asText()).isEqualTo("session");
+    assertThat(nodes.get(0).path("config").path("inputs")).extracting(i -> i.path("name").asText())
+        .containsExactly("copyName", "expectedTotal");
+  }
+
+  @Test
+  void aSecretPromptNeedsItsAnswerAsAnInputNotASavedLogin() {
+    JsonNode secret = step("""
+        {"seq":1,"action":"browser.handleDialog","version":1,"label":"Answer \\"PIN\\" with OK",
+         "input":{"answer":"accept","times":"once"},
+         "meta":{"sensitive":true,"dialog":{"type":"prompt","message":"PIN"}},"secretRef":null}""");
+    assertThatThrownBy(() -> StepCompiler.compile("https://portal.example.com", List.of(OPEN, secret)))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("looked secret");
+
+    ((com.fasterxml.jackson.databind.node.ObjectNode) secret).putObject("mappings")
+        .putObject("promptText").put("name", "dialogAnswer").put("type", "text")
+        .put("required", true).put("default", "");
+    var nodes = StepCompiler.compile("https://portal.example.com", List.of(OPEN, secret))
+        .path("nodes");
+    assertThat(nodes.get(2).path("config").path("inputs").path("promptText").asText())
+        .isEqualTo("{{ input.dialogAnswer }}");
+    assertThat(nodes.get(2).path("config").path("inputs").has("secretRef")).isFalse();
+  }
+
+  @Test
   void mandatoryInputsAreMarkedForTheCard() {
     JsonNode name = step("""
         {"seq":1,"action":"browser.setText","version":1,"label":"Passenger name",

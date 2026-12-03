@@ -158,6 +158,9 @@ public class WorkflowValidator {
   private static final java.util.regex.Pattern WHOLE_TEMPLATE =
       java.util.regex.Pattern.compile("\\{\\{(?:(?!\\{\\{|}})[\\s\\S])+}}");
   static final int MAX_SWITCH_CASES = 10;
+  private static final java.util.Set<String> CHECKS_WITH_TEXT =
+      java.util.Set.of("text", "value", "url", "title");
+  private static final java.util.Set<String> PAGE_CHECKS = java.util.Set.of("url", "title");
   private static final java.util.Set<String> WEB_ELEMENT_ACTIONS = java.util.Set.of(
       "browser.click", "browser.hover", "browser.setText", "browser.getText",
       "browser.setCheckbox", "browser.getCheckbox", "browser.ensureState", "browser.setNumber", "browser.selectItem",
@@ -235,8 +238,18 @@ public class WorkflowValidator {
     }
     var inputs = node.config().path("inputs");
     validateRequiredInputs(node, spec.get().input(), inputs);
+    boolean needsElement = WEB_ELEMENT_ACTIONS.contains(action);
+    if ("browser.assert".equals(action)) {
+      String check = inputs.path("check").asText();
+      if (CHECKS_WITH_TEXT.contains(check) && !hasInput(inputs, "text")) {
+        throw new ValidationException("Check step '" + node.id()
+            + "' needs the text it expects the page to show");
+      }
+      if (PAGE_CHECKS.contains(check)) return;
+      needsElement = true;
+    }
     var element = inputs.get("element");
-    if (element == null && !WEB_ELEMENT_ACTIONS.contains(action)) return;
+    if (element == null && !needsElement) return;
     boolean locator = element != null && element.isObject()
         && element.path("strategies").isArray() && !element.path("strategies").isEmpty();
     boolean template = element != null && element.isTextual()

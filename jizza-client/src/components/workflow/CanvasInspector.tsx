@@ -8,13 +8,15 @@ import { useQuery } from '@tanstack/react-query'
 import type { AgentDto, Device, DeviceActionSpec, DeviceItem, McpServer, RunStepDto, TeamStep } from '@/types'
 import { devicesApi } from '@/api/devices'
 import { ElementPreview } from '@/components/web/PageView'
-import { webApi, type BrowserAgent, type WebTestResult } from '@/api/web'
+import { webApi, type BrowserAgent, type PictureFit, type WebTestResult } from '@/api/web'
 import {
-  MAX_CASES, NODE_META, buttonPathsAfter, clickedCondition, groupButtonsOf, WEB_ELEMENT_ACTIONS, WEB_ELEMENT_INPUT_ACTIONS, WEB_PALETTE, casesOf, fieldIssues, fromDuration, isInlineScript, issues as findIssues, nextCaseId, recordedItem, toDuration, updateNode,
+  ASSERT_PAGE_CHECKS, ASSERT_TEXT_CHECKS, MAX_CASES, NODE_META, buttonPathsAfter, clickedCondition, groupButtonsOf, WEB_ELEMENT_INPUT_ACTIONS, WEB_PALETTE, casesOf, webStepNeedsElement, fieldIssues, fromDuration, isInlineScript, issues as findIssues, nextCaseId, recordedItem, toDuration, updateNode,
   type CanvasGraph, type CanvasNode, type FieldIssue, type SwitchCase,
 } from './canvasModel'
 import { NODE_ICON, ORG_JOB_ACTIONS } from './canvasParts'
 import { LayerFields } from './LayerFields'
+import { ASSERT_OWN_INPUTS, AssertCheckField, AssertFields, FileField, WaitForFields } from './WebStepParts'
+import { FitPictureField } from '@/components/web/FitPictureField'
 import { FoldSection, MoreOptions, countOf } from './MoreOptions'
 import { GOES_BACK, GoBackFields } from './GoBackFields'
 import { dataSourcesFor, type DeclaredField } from './dataMapping'
@@ -1388,6 +1390,15 @@ function webInputIssues(node: CanvasNode, catalog?: DeviceActionSpec[]): FieldIs
       if (!located) issues.push({ field: 'inputs.fields', message: `"${node.label}": pick the element of field ${i + 1}.` })
     })
   }
+  if (spec.action === 'browser.assert' && ASSERT_TEXT_CHECKS.has(String(inputs.check)) && !present('text')) {
+    issues.push({ field: 'inputs.text', message: `"${node.label}" needs the text it expects the page to show.` })
+  }
+  if (spec.action === 'browser.download' && !present('url') && !present('element')) {
+    issues.push({ field: 'inputs.element', message: `"${node.label}" needs the element to click or the file's address.` })
+  }
+  if (spec.action === 'browser.waitFor' && (!Array.isArray(inputs.outcomes) || inputs.outcomes.length === 0)) {
+    issues.push({ field: 'inputs.outcomes', message: `"${node.label}" needs at least one thing to wait for.` })
+  }
   if (schema.oneOf?.length) {
     const matches = schema.oneOf.filter(choice => (choice.required ?? []).every(present)).length
     if (matches !== 1) {
@@ -1421,7 +1432,9 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
   const inputs = asInputs(node.config.inputs)
   const schema = (spec?.input ?? {}) as { properties?: Record<string, WebProperty>; required?: string[] }
   const required = new Set(schema.required ?? [])
+  const checks = action === 'browser.assert'
   const elementAction = WEB_ELEMENT_INPUT_ACTIONS.has(action)
+    && !(checks && ASSERT_PAGE_CHECKS.has(typeof inputs.check === 'string' ? inputs.check : ''))
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<WebTestResult>()
   const [testError, setTestError] = useState('')
@@ -1469,7 +1482,11 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
     // Grouped buttons keep their elements as recorded; only which one to click is chosen.
     && !(key === 'options' && action === 'browser.clickOneOf')
     // A dropdown's items and where they come from have their own section (below).
-    && !((key === 'options' || key === 'mode') && action === 'browser.selectOption'))
+    && !((key === 'options' || key === 'mode') && action === 'browser.selectOption')
+    && !(checks && ASSERT_OWN_INPUTS.has(key))
+    && !(action === 'browser.download' && key === 'selector')
+    && !(action === 'browser.waitFor' && (key === 'outcomes' || key === 'reloadFirst'))
+    && !(action === 'browser.tapPoints' && key === 'points'))
   const groupButtons = action === 'browser.clickOneOf' && Array.isArray(inputs.options)
     ? (inputs.options as { name?: unknown }[]).map(o => typeof o?.name === 'string' ? o.name : '').filter(Boolean)
     : []
@@ -1518,11 +1535,29 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
     </Labelled>
     {spec?.description && <p className="text-[11px] text-gray-500">{spec.description}</p>}
 
+    {checks && <AssertCheckField inputs={inputs} missing={isMissing('inputs.check')} setInputs={setInputs} />}
+
     {elementAction && (
       <ElementField label={choosesAtRunTime || action === 'browser.listItems' ? 'One item of the list' : undefined}
         value={inputs.element} deviceId={concrete?.id} browsers={browsers}
         hasEarlierOpen={mapping.graph.nodes.some(n => n.id !== node.id && n.config.action === 'browser.open')} mapping={mapping}
-        required={WEB_ELEMENT_ACTIONS.has(action)} missing={isMissing('inputs.element')} onChange={value => setInput('element', value)} />
+        required={webStepNeedsElement(action, inputs)} missing={isMissing('inputs.element')} onChange={value => setInput('element', value)} />
+    )}
+
+    {checks && <AssertFields inputs={inputs} mapping={mapping} isMissing={isMissing} setInputs={setInputs} />}
+
+    {action === 'browser.download' && (
+      <p className="text-[11px] text-gray-500">Pick the link or button that downloads the file, or give the file's address below. The file is kept with the run; later steps can use it as file.</p>
+    )}
+
+    {action === 'browser.tapPoints' && (
+      <p className="text-[11px] text-gray-500">Pick the area to tap on, such as a seat map. Each run shows you a picture of it, and the browser clicks where you tap.</p>
+    )}
+
+    {action === 'browser.waitFor' && (
+      <WaitForFields inputs={inputs} rules={node.config.onOutcome} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
+        missing={isMissing('inputs.outcomes')}
+        onChange={(outcomes, onOutcome) => setConfig({ inputs: { ...inputs, outcomes }, onOutcome })} />
     )}
 
     {pickable && (
@@ -1616,6 +1651,16 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
             value={Array.isArray(inputs[key]) ? (inputs[key] as unknown[]).join(', ') : typeof inputs[key] === 'string' ? inputs[key] as string : ''}
             onChange={v => setInput(key, v)} />
         </Labelled>
+      : key === 'file' && action === 'browser.uploadFile'
+      ? <FileField key={key} value={inputs[key]} mapping={mapping} required={required.has(key)} missing={isMissing('inputs.file')}
+          onChange={value => setInput(key, value)} />
+      : key === 'transform' && action === 'browser.uploadFile'
+      ? <Labelled key={key} group label="Fit a picture to the site's limits">
+          <FitPictureField fit={inputs.transform as PictureFit | undefined} onChange={next => setInput('transform', next ?? undefined)} />
+        </Labelled>
+      : key === 'url' && action === 'browser.download'
+      ? <WebSchemaField key={key} name={key} property={property} value={inputs[key]} required={false} label="File address (instead of an element)"
+          mapping={mapping} onChange={value => setInput(key, value)} />
       : isLocatorProperty(property)
       ? <ElementField key={key} label={webInputLabel(key)} value={inputs[key]} deviceId={concrete?.id} browsers={browsers}
           hasEarlierOpen mapping={mapping} required={required.has(key)} missing={isMissing(`inputs.${key}`)}
@@ -1634,11 +1679,11 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
           <input type="checkbox" checked={inputs.trusted === true} onChange={e => setInput('trusted', e.target.checked || undefined)} /> Trusted input
         </label>}
         {hasTrusted && <p className="text-[11px] text-gray-500">Trusted input types and clicks like a real keyboard and mouse. Use it when a site ignores the step otherwise; Chrome shows a debugging bar while it runs.</p>}
-        <Labelled group label="Timeout (milliseconds)">
+        {!checks && <Labelled group label="Timeout (milliseconds)">
           <MappedField aria-label="Timeout (milliseconds)" mode="template" context={mapping} mono
             value={inputs.timeoutMs == null ? '' : String(inputs.timeoutMs)}
             onChange={v => setInput('timeoutMs', v && !v.includes('{{') && !Number.isNaN(Number(v)) ? Number(v) : v)} />
-        </Labelled>
+        </Labelled>}
         <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
           <input type="checkbox" checked={inputs.screenshotOnError !== false} onChange={e => setInput('screenshotOnError', e.target.checked)} /> Screenshot on error
         </label>

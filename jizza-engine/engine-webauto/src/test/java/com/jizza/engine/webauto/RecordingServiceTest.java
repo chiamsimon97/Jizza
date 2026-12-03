@@ -830,6 +830,50 @@ class RecordingServiceTest {
   }
 
   @Test
+  void insertsACheckThePageShowsStep() {
+    var id = started().id();
+    service.accept(browser.id(), access.userId(), "browser.recording.step", event(id,
+        step(0, "browser.click", "Submit", "{\"element\":{\"label\":\"Submit\",\"strategies\":[{\"by\":\"css\",\"value\":\"#s\"}]}}", false)));
+    service.stop(access, id);
+
+    var edited = service.edit(access, id, List.of(new Recordings.EditOp("insertCheck", 0, null,
+        null, null, null, null, new Recordings.Check("browser.assert", 0))));
+
+    var check = edited.steps().get(1).step();
+    assertThat(check.path("action").asText()).isEqualTo("browser.assert");
+    assertThat(check.path("input").path("check").asText()).isEqualTo("shown");
+    assertThat(check.path("label").asText()).isEqualTo("Check that Submit is shown");
+  }
+
+  @Test
+  void aSecretPromptKeepsNoAnswerAndAsksForItOnEachRun() {
+    var id = started().id();
+    JsonNode dialog = step(0, "browser.handleDialog", "Answer PIN with OK",
+        "{\"answer\":\"accept\",\"times\":\"once\",\"promptText\":\"4821\"}", true);
+    ((com.fasterxml.jackson.databind.node.ObjectNode) dialog.get("meta")).putObject("dialog")
+        .put("type", "prompt").put("message", "Enter your PIN");
+    service.accept(browser.id(), access.userId(), "browser.recording.step", event(id, dialog));
+    service.accept(browser.id(), access.userId(), "browser.recording.step", event(id,
+        step(1, "browser.assert", "Check the page says Saved",
+            "{\"check\":\"title\",\"text\":\"Saved\"}", false)));
+    service.stop(access, id);
+
+    var held = service.get(access, id).steps().get(0).step();
+    assertThat(held.toString()).doesNotContain("4821");
+    assertThat(held.path("mappings").path("promptText").path("name").asText()).isEqualTo("dialogAnswer");
+    assertThat(held.path("mappings").path("promptText").path("label").asText()).isEqualTo("Enter your PIN");
+    assertThatThrownBy(() -> service.edit(access, id, List.of(new Recordings.EditOp("map", 0, null,
+        null, "promptText", null, null, null))))
+        .isInstanceOf(ValidationException.class);
+    service.edit(access, id, List.of(new Recordings.EditOp("map", 0, null, null, "promptText",
+        new Recordings.Input("pin", "text", null), null, null)));
+
+    service.save(access, id, new Recordings.SaveRequest("PIN", null, null));
+    var graph = savedWorkflows.get(0).graph().toString();
+    assertThat(graph).contains("{{ input.pin }}").doesNotContain("4821");
+  }
+
+  @Test
   void aStoppedCommandMovesARecordingToReviewAndOthersCannotSeeIt() {
     var id = started().id();
     when(commands.find(commandId)).thenReturn(Optional.of(command(DeviceCommandStatus.SUCCEEDED)));

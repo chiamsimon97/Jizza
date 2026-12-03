@@ -151,6 +151,8 @@ public final class EngineHarness {
   public DeviceActionNodeExecutor deviceActions;
 
   public final SagaWorkflowEngine engine;
+  /** The validator the engine uses, with the harness's browser catalog. */
+  public final WorkflowValidator validator;
   public final WorkflowRunRepository runs;
   public final WorkflowRunStepRepository steps;
 
@@ -301,7 +303,7 @@ public final class EngineHarness {
     ChildRuns childRuns = new ChildRuns(engineProvider, runs);
     var deviceCommands = deviceCommands();
     var deviceCatalog = deviceCatalog();
-    WorkflowValidator validator = new WorkflowValidator();
+    validator = new WorkflowValidator();
     validator.setDeviceActions(deviceCatalog);
     List<NodeExecutor> executors = List.of(
         new TriggerNodeExecutor(),

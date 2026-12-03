@@ -3,7 +3,7 @@ import type { EditOp, RecordedStep, RecordingInput } from '@/api/web'
 /** Fields of a step that hold a typed value a person might want to change on each run.
  *  `item` and `within.item` are what a "Choose from a list" step chooses (the movie, and the
  *  theatre whose showtimes it chooses among). */
-const VALUE_FIELDS = ['text', 'url', 'value', 'keys', 'query', 'item', 'within.item', 'items', 'date', 'state'] as const
+const VALUE_FIELDS = ['text', 'url', 'value', 'keys', 'query', 'item', 'within.item', 'items', 'date', 'state', 'promptText'] as const
 
 /** A field of a step's input, where `within.item` is field `item` of object `within`. */
 function valueAt(input: Record<string, unknown>, field: string): unknown {
@@ -19,7 +19,11 @@ function valueAt(input: Record<string, unknown>, field: string): unknown {
 export const liveSteps = (steps: RecordedStep[] | undefined): RecordedStep[] =>
   [...(steps ?? [])].filter(s => !s.deleted).sort((a, b) => a.position - b.position)
 
-export const isPassword = (s: RecordedStep): boolean => s.step.meta?.sensitive === true
+/** A pop-up answered with typed text that looked secret: nothing was kept, and each run asks for it. */
+export const isSecretPrompt = (s: RecordedStep): boolean => s.step.action === 'browser.handleDialog'
+  && s.step.meta?.sensitive === true && s.step.input?.answer !== 'dismiss' && s.step.input?.answer !== 'off'
+
+export const isPassword = (s: RecordedStep): boolean => s.step.meta?.sensitive === true && !isSecretPrompt(s)
 
 /** A box typed into that is not a password (a username box): it can type a saved login's username. */
 export const isUsernameBox = (s: RecordedStep): boolean =>
@@ -27,6 +31,7 @@ export const isUsernameBox = (s: RecordedStep): boolean =>
 
 /** The values in a step that can become an input. A password never can; it takes a saved login. */
 export function mappableFields(s: RecordedStep): { field: string; value: string }[] {
+  if (isSecretPrompt(s)) return [{ field: 'promptText', value: '' }]
   if (isPassword(s) || s.step.secretRef) return []
   const input = s.step.input ?? {}
   // A form step (browser agent 0.8.0+): each field's value.
@@ -42,7 +47,7 @@ export function mappableFields(s: RecordedStep): { field: string; value: string 
   })]
 }
 
-const FIELD_NAMES: Record<string, string> = { item: 'Item chosen', 'within.item': 'Chosen in', items: 'Option chosen', date: 'Date', state: 'Ticked or not' }
+const FIELD_NAMES: Record<string, string> = { item: 'Item chosen', 'within.item': 'Chosen in', items: 'Option chosen', date: 'Date', state: 'Ticked or not', promptText: 'Answer typed' }
 
 /** What a value of a step is called: a form field's label, or the names given to a marked list. */
 export function fieldName(s: RecordedStep, field: string): string {
@@ -55,7 +60,50 @@ export function fieldName(s: RecordedStep, field: string): string {
   const list = s.step.meta?.list
   if (list?.named && field === 'item' && list.title) return list.title
   if (list?.named && field === 'within.item' && list.withinTitle) return list.withinTitle
+  if (s.step.action === 'browser.assert' && field === 'text') return 'Expected text'
   return FIELD_NAMES[field] ?? field
+}
+
+const CHECK_WORDS: Record<string, string> = {
+  shown: 'is shown', gone: 'is gone', checked: 'is ticked', unchecked: 'is not ticked',
+}
+const MATCH_WORDS: Record<string, string> = { contains: 'contains', equals: 'is', matches: 'matches' }
+
+/** A key as the person presses it: ControlOrMeta is Ctrl, or Cmd on a Mac. */
+export const keysInWords = (keys: unknown): string =>
+  (Array.isArray(keys) ? keys.map(String) : [String(keys ?? '')]).join(', ').replace(/ControlOrMeta/g, 'Ctrl (Cmd on a Mac)')
+
+/** What a step of a kind whose label may not say it all does, in words; undefined for the rest. */
+export function stepSummary(s: RecordedStep): string | undefined {
+  const input = s.step.input ?? {}
+  const element = typeof (input.element as { label?: unknown } | undefined)?.label === 'string' ? (input.element as { label: string }).label : 'the element'
+  switch (s.step.action) {
+    case 'browser.assert': {
+      const check = String(input.check ?? '')
+      const how = MATCH_WORDS[String(input.match ?? 'contains')] ?? 'contains'
+      const what = CHECK_WORDS[check] ? `${element} ${CHECK_WORDS[check]}`
+        : check === 'url' ? `the page address ${how} "${input.text ?? ''}"`
+        : check === 'title' ? `the page title ${how} "${input.text ?? ''}"`
+        : `the ${check === 'value' ? 'value' : 'text'} of ${element} ${how} "${input.text ?? ''}"`
+      return `Checks that ${what}${input.soft === true ? '; if not, notes it and goes on' : '; if not, the run stops'}`
+    }
+    case 'browser.handleDialog': {
+      const dialog = s.step.meta?.dialog
+      const answer = input.answer === 'dismiss' ? 'Cancel' : 'OK'
+      const asked = dialog?.message ? ` "${dialog.message}"` : ''
+      const typed = isSecretPrompt(s) ? ', typing an answer asked on each run (it looked secret, so it was not kept)'
+        : typeof input.promptText === 'string' ? `, typing "${input.promptText}"` : ''
+      return `Answers the ${dialog?.type ?? 'pop-up'}${asked} with ${answer}${typed}, before the step that opens it`
+    }
+    case 'browser.sendKeys':
+      return String(input.keys ?? '').includes('ControlOrMeta') ? `Presses ${keysInWords(input.keys)}` : undefined
+    case 'browser.hover':
+      return `Points at ${element} so the menu it opens shows`
+    case 'browser.close':
+      return input.what === 'tab' ? 'Closes this tab; the others stay open' : undefined
+    default:
+      return undefined
+  }
 }
 
 /** The name an input gets by default: the last words of the step's label, as a lowercase word. */

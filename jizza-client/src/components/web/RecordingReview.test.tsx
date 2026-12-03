@@ -59,6 +59,54 @@ describe('RecordingReview', () => {
   })
 })
 
+describe('RecordingReview checks, pop-ups, keys and tabs', () => {
+  const recorded: Recording = {
+    ...recording,
+    steps: [
+      { seq: 1, position: 1, deleted: false, step: { action: 'browser.handleDialog', label: 'Answer "Name the copy" with OK',
+        input: { answer: 'accept', times: 'once', promptText: 'Q3 copy' }, meta: { dialog: { type: 'prompt', message: 'Name the copy' } } } },
+      { seq: 2, position: 2, deleted: false, step: { action: 'browser.assert', label: 'Check Total',
+        input: { check: 'text', text: '2,345', match: 'contains', soft: true, element: { label: 'Total', strategies: [] } } } },
+      { seq: 3, position: 3, deleted: false, step: { action: 'browser.sendKeys', label: 'Press a shortcut', input: { keys: 'ControlOrMeta+K' } } },
+      { seq: 4, position: 4, deleted: false, step: { action: 'browser.close', label: 'Close the receipt tab', input: { what: 'tab' } } },
+      { seq: 5, position: 5, deleted: false, step: { action: 'browser.handleDialog', label: 'Answer "PIN" with OK',
+        input: { answer: 'accept', times: 'once' }, secretRef: null,
+        mappings: { promptText: { name: 'dialogAnswer', type: 'text', default: '', required: true } },
+        meta: { sensitive: true, dialog: { type: 'prompt', message: 'PIN' } } } },
+    ],
+  }
+
+  it('says what each step does', () => {
+    render(<RecordingReview recording={recorded} onEdit={vi.fn()} />)
+    const summaries = screen.getAllByTestId('step-summary').map(p => p.textContent)
+    expect(summaries).toEqual([
+      'Answers the prompt "Name the copy" with OK, typing "Q3 copy", before the step that opens it',
+      'Checks that the text of Total contains "2,345"; if not, notes it and goes on',
+      'Presses Ctrl (Cmd on a Mac)+K',
+      'Closes this tab; the others stay open',
+      'Answers the prompt "PIN" with OK, typing an answer asked on each run (it looked secret, so it was not kept), before the step that opens it',
+    ])
+  })
+
+  it("makes a check's expected text and a pop-up's answer inputs, and asks no saved login for a secret answer", () => {
+    const onEdit = vi.fn()
+    render(<RecordingReview recording={recorded} onEdit={onEdit} />)
+    expect(screen.queryByLabelText('Saved login')).toBeNull()
+    expect(screen.queryByLabelText('Stop "dialogAnswer" being an input')).toBeNull()
+    const offers = screen.getAllByLabelText('Make this an input')
+    // The prompt's answer, the check's text, the keys, and the secret answer (to rename it).
+    expect(offers).toHaveLength(4)
+    fireEvent.click(offers[0])
+    expect((screen.getByLabelText('Input name') as HTMLInputElement).value).toBe('nameTheCopy')
+    fireEvent.click(screen.getByRole('button', { name: 'Make input' }))
+    expect(onEdit).toHaveBeenLastCalledWith([{ op: 'map', seq: 1, field: 'promptText', input: { name: 'nameTheCopy', type: 'text', default: 'Q3 copy' } }])
+    fireEvent.click(screen.getAllByLabelText('Make this an input')[1])
+    fireEvent.change(screen.getByLabelText('Input name'), { target: { value: 'expectedTotal' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Make input' }))
+    expect(onEdit).toHaveBeenLastCalledWith([{ op: 'map', seq: 2, field: 'text', input: { name: 'expectedTotal', type: 'text', default: '2,345' } }])
+  })
+})
+
 describe('RecordingReview list choices', () => {
   it('makes the recorded choices inputs in one go', () => {
     const onEdit = vi.fn()

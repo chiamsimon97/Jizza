@@ -187,6 +187,19 @@ describe('canvasModel', () => {
     expect(fromGraph(toGraph(hook.graph)).nodes.find(n => n.id === hook.id)?.type).toBe('MCP_TOOL')
   })
 
+  it('asks a check for an element only when it checks an element', () => {
+    const entry = WEB_PALETTE.find(e => e.config?.action === 'browser.assert')!
+    const made = addAfter(emptyGraph(), 'start', null, entry)
+    const node = made.graph.nodes.find(n => n.id === made.id)!
+    const withInputs = (inputs: Record<string, unknown>) => ({ ...node, config: { ...node.config, inputs } })
+    expect(fieldIssues(withInputs({ check: 'text', text: 'Paid' })).map(f => f.field)).toEqual(['inputs.element'])
+    expect(fieldIssues(withInputs({ check: 'url', text: '/orders' }))).toEqual([])
+    expect(fieldIssues(withInputs({ check: 'title', text: 'Orders' }))).toEqual([])
+    expect(fieldIssues(withInputs({ check: 'shown', element: { strategies: [{ by: 'text', value: 'Paid' }] } }))).toEqual([])
+    const upload = addAfter(emptyGraph(), 'start', null, WEB_PALETTE.find(e => e.config?.action === 'browser.uploadFile')!)
+    expect(fieldIssues(upload.graph.nodes.find(n => n.id === upload.id)!).map(f => f.field)).toEqual(['inputs.element'])
+  })
+
   it('lists a step\'s mandatory fields and saves an edit without losing canvas changes', () => {
     const hook = addAfter(emptyGraph(), 'start', null, 'HTTP_REQUEST')
     const node = hook.graph.nodes.find(n => n.id === hook.id)!
@@ -218,12 +231,13 @@ describe('palette groups', () => {
       ['Read a table', 'browser.extractTable', 1], ['Act on a table row', 'browser.tableRow', 1], ['Select radio button', 'browser.selectRadio', 1],
       ['Get radio button state', 'browser.getRadio', 1], ['Scroll', 'browser.scroll', 1],
       ['Press a key', 'browser.sendKeys', 1], ['Type text key by key', 'browser.typeInto', 1],
-      ['Check it is on the page', 'browser.exists', 1], ['Switch to', 'browser.switchTo', 1],
+      ['Check it is on the page', 'browser.exists', 1], ['Check the page shows', 'browser.assert', 1], ['Switch to', 'browser.switchTo', 1],
       ['Refresh page', 'browser.refresh', 1], ['Get element selectors', 'browser.getSelectors', 1],
       ['Get web page details', 'browser.pageInfo', 1], ['Go forward a page', 'browser.forward', 1],
       ['Go back a page', 'browser.back', 1], ['Close browser', 'browser.close', 1],
-      ['Wait', 'browser.wait', 1], ['Screenshot', 'browser.screenshot', 1],
-      ['Answer browser pop-ups', 'browser.handleDialog', 1], ['Drag this onto that', 'browser.dragDrop', 1],
+      ['Wait', 'browser.wait', 1], ['Wait until the page answers', 'browser.waitFor', 1], ['Screenshot', 'browser.screenshot', 1],
+      ['Upload a file', 'browser.uploadFile', 1], ['Download a file', 'browser.download', 1],
+      ['Answer browser pop-ups', 'browser.handleDialog', 1], ['Drag this onto that', 'browser.dragDrop', 1], ['Tap on a picture', 'browser.tapPoints', 1],
       ['Fill several fields', 'browser.fillForm', 1], ['Fill a whole form', 'browser.fillLayer', 1], ['Type a date', 'browser.setDate', 1],
       ['Pick a date in a calendar', 'browser.pickDate', 1], ['Type and pick a suggestion', 'browser.chooseOption', 1],
       ['Tick several boxes', 'browser.checkItems', 1], ['Add tags', 'browser.addTags', 1],

@@ -1102,7 +1102,8 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
           // through. The person checks the site and says so before it is tried again.
           yield Outcome.permanentFailure(message);
         }
-        if (state.path("browserAction").asBoolean(false) && "element_not_found".equals(kind)) {
+        if (state.path("browserAction").asBoolean(false) && "element_not_found".equals(kind)
+            && !ASSERT.equals(command.action())) {
           proposeFix(execution, command.output().path("error"));
         }
         yield state.path("browserAction").asBoolean(false) && kind != null
@@ -1130,6 +1131,7 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
   static final String UPLOAD_FILE = "browser.uploadFile";
   static final String WAIT_UNTIL = "browser.waitUntil";
   static final String TAP_POINTS = "browser.tapPoints";
+  static final String ASSERT = "browser.assert";
 
   private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -1315,7 +1317,7 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
 
   private static final java.util.Set<String> PERMANENT_BROWSER_FAILURES = java.util.Set.of(
       "element_not_found", "element_ambiguous", "not_actionable", "site_not_allowed",
-      "bad_input", "secret_missing", "no_session", "cancelled_by_person");
+      "bad_input", "secret_missing", "no_session", "cancelled_by_person", "check_failed");
 
   private static void preserveError(ObjectNode state, DeviceCommandDto command) {
     ObjectNode error = command.output() != null && command.output().path("error").isObject()
