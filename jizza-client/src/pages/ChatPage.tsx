@@ -70,7 +70,7 @@ export function ChatPage() {
   // Beside a thread its own memory comes first; beside a chat with threads on, its threads.
   const tabs: [Side, string][] = thread
     ? [['guide', 'Thread memory'], ['work', 'Activity']]
-    : threadsOn ? [['threads', 'Threads'], ['work', 'Activity & memory']] : [['work', 'Activity & memory']]
+    : threadsOn ? [['threads', 'Threads'], ['work', 'Behind this answer']] : [['work', 'Behind this answer']]
   const shown: Side = side && tabs.some(([id]) => id === side) ? side
     : thread ? 'guide' : threadsOn ? 'threads' : 'work'
   const sidePanel = (
@@ -153,7 +153,7 @@ export function ChatPage() {
             <EyeOff className="h-4 w-4" />
             <span className="hidden sm:inline">{incognito ? 'Exit incognito' : 'Incognito'}</span>
           </button>
-          <IconButton label="Activity and memory" className="xl:hidden" onClick={() => setWorkOpen(true)}>
+          <IconButton label="Behind this answer" className="xl:hidden" onClick={() => setWorkOpen(true)}>
             <span className="relative">
               <PanelRight className="h-4 w-4" />
               {thinking && <span className="absolute -right-1 -top-1 h-2 w-2 animate-pulse rounded-full bg-brand-500" />}
@@ -171,7 +171,7 @@ export function ChatPage() {
         {sidePanel}
       </aside>
       {workOpen && (
-        <Drawer side="right" onClose={() => setWorkOpen(false)} label={thread ? 'Thread memory and activity' : 'Threads, activity and memory'}>
+        <Drawer side="right" onClose={() => setWorkOpen(false)} label={thread ? 'Thread memory and what happened' : 'Threads and what happened behind each answer'}>
           {sidePanel}
         </Drawer>
       )}

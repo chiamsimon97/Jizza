@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useMyWork } from '@/organization/useMyWork'
 import { badgeText } from '@/organization/model/work'
-import { AlertTriangle, ArrowRight, Bell, Building2, CheckCheck, Inbox, Mail, Search, X } from 'lucide-react'
+import { ArrowRight, Bell, Building2, CheckCheck, Search, X } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
@@ -63,8 +63,6 @@ export function NotificationsPage() {
   const sections = useMemo(() => buildInbox(all, view, filters, now), [all, view, filters, now])
   const visible = useMemo(() => sections.flatMap(s => s.items), [sections])
   const agents = useMemo(() => [...new Set(all.map(agentOf))].sort(), [all])
-  const urgent = useMemo(() => buildInbox(all, 'needs_you', { ...NO_FILTERS, urgentOnly: true }, now)
-    .reduce((sum, s) => sum + s.items.length, 0), [all, now])
   const unread = all.filter(n => n.status === 'UNREAD' && !n.archivedAt).length
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
 
@@ -125,15 +123,6 @@ export function NotificationsPage() {
 
       <JobStepsWaiting />
 
-      {/* At a glance */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat icon={Inbox} label="Waiting on you" value={counts.needs_you} tone={counts.needs_you > 0 ? 'brand' : 'muted'}
-          onClick={() => { setView('needs_you'); setFilters(NO_FILTERS) }} />
-        <Stat icon={AlertTriangle} label="Urgent" value={urgent} tone={urgent > 0 ? 'danger' : 'muted'}
-          onClick={() => { setView('needs_you'); setFilters({ ...NO_FILTERS, urgentOnly: true }) }} />
-        <Stat icon={Mail} label="Unread" value={unread} tone="muted"
-          onClick={() => setFilters({ ...NO_FILTERS, unreadOnly: true })} />
-      </div>
 
       {banner && (
         <div className="mb-4 flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
@@ -252,22 +241,6 @@ export function NotificationsPage() {
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="rounded border border-gray-300 bg-white px-1 font-mono text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{children}</kbd>
-}
-
-function Stat({ icon: Icon, label, value, tone, onClick }: {
-  icon: typeof Bell; label: string; value: number; tone: 'brand' | 'danger' | 'muted'; onClick: () => void
-}) {
-  const color = tone === 'danger' ? 'text-red-600 dark:text-red-400' : tone === 'brand' ? 'text-brand-600 dark:text-brand-400' : 'text-gray-500 dark:text-gray-400'
-  return (
-    <button onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700">
-      <Icon className={`h-5 w-5 ${color}`} />
-      <div>
-        <p className={`text-xl font-semibold leading-none ${tone === 'muted' ? 'text-gray-900 dark:text-gray-100' : color}`}>{value}</p>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{label}</p>
-      </div>
-    </button>
-  )
 }
 
 /**

@@ -18,8 +18,8 @@ function isTopmost(el: HTMLElement | null): boolean {
 
 /**
  * Settings: the configuration pages (theme, accounts, security, AI models, devices, connectors and
- * guardrails) in a large dialog over the page the person was on, opened from the account menu at the
- * bottom of the left menu. The section list sits on the left on a wide screen and scrolls across the
+ * guardrails) in a large dialog over the page the person was on, opened from Settings at the foot of
+ * the left menu. An app's own editor (a service or an MCP server) opens inside it too. The section list sits on the left on a wide screen and scrolls across the
  * top on a phone. Each section keeps its own address, so a link to one opens the dialog on it.
  * Esc or the close button goes back to the page behind; focus stays inside while it is open.
  */

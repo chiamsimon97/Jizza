@@ -183,16 +183,13 @@ export default function App() {
                 <Route path="/blueprints/:id" element={<Designer />} />
               </Route>
             </Route>
-            <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
-              <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
-              <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
-            </Route>
             <Route path="/connections" element={<Navigate to="/connectors" replace />} />
 
             {/* Settings opens as a dialog over the page behind (SettingsOverlay); here its addresses
                 show no page of their own. */}
             <Route path="/settings/*" element={null} />
             <Route path="/connectors" element={null} />
+            <Route path="/connectors/*" element={null} />
             <Route path="/guardrails" element={null} />
             <Route path="/organization/guardrails" element={null} />
           </Route>
@@ -229,6 +226,9 @@ function SettingsOverlay() {
         </Route>
         <Route element={<RequirePermission permission={PERMISSIONS.CONNECTOR_VIEW} />}>
           <Route path="/connectors" element={<ConnectorsPage />} />
+          {/* An app's editor stays inside Settings, with the section list and the way back. */}
+          <Route path="/connectors/mcp/:mcpId" element={<McpServerPage />} />
+          <Route path="/connectors/:serviceId/:tab?" element={<ServiceEditorPage />} />
         </Route>
         <Route element={<PersonalOnly />}>
           <Route path="/guardrails" element={<GuardrailsPage />} />

@@ -271,5 +271,6 @@ const SETTINGS_SECTIONS_OUTSIDE = ['/connectors', '/guardrails', '/organization/
  */
 export function isSettingsPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/'
-  return path === '/settings' || path.startsWith('/settings/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
+  // An app's own editor (/connectors/<service> or /connectors/mcp/<server>) opens inside Settings too.
+  return path === '/settings' || path.startsWith('/settings/') || path.startsWith('/connectors/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
 }

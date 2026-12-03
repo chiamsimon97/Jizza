@@ -151,10 +151,11 @@ describe('Settings dialog', () => {
   })
 
   it('knows which addresses are Settings sections', () => {
-    for (const p of ['/settings', '/settings/general', '/settings/devices', '/connectors', '/guardrails', '/organization/guardrails']) {
+    // An app's own editor opens inside Settings too (web redesign phase 8).
+    for (const p of ['/settings', '/settings/general', '/settings/devices', '/connectors', '/connectors/gmail', '/connectors/mcp/x', '/guardrails', '/organization/guardrails']) {
       expect(isSettingsPath(p)).toBe(true)
     }
-    for (const p of ['/chat', '/connectors/gmail', '/connectors/mcp/x', '/members', '/settingsx']) {
+    for (const p of ['/chat', '/connectorsx', '/members', '/settingsx']) {
       expect(isSettingsPath(p)).toBe(false)
     }
   })
