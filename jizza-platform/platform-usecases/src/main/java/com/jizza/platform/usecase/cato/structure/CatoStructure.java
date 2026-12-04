@@ -1,0 +1,122 @@
+package com.jizza.platform.usecase.cato.structure;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.jizza.engine.api.enums.DataClassification;
+import com.jizza.engine.api.memory.Actor;
+import com.jizza.engine.api.structure.AgentStructure;
+import com.jizza.engine.api.structure.ConfirmPolicy;
+import com.jizza.engine.api.structure.Slot;
+import com.jizza.engine.api.structure.SlotWrite;
+import com.jizza.engine.api.structure.SlotWriteResult;
+import com.jizza.platform.usecase.cato.records.CatoField;
+import com.jizza.platform.usecase.cato.records.CatoTable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Cato's Work record as slots (spec 4.4): a work fact said anywhere in chat ("I finished the AWS
+ * Solutions Architect today") is saved straight into the record with a "Saved to Cato · Undo" chip
+ * (Chiam, 4 Dec 2026). Pay asks first, on a form.
+ */
+@Component
+public class CatoStructure implements AgentStructure {
+
+  public static final String AGENT_KEY = "professional";
+
+  private static final Map<CatoTable, String> DESCRIPTIONS = new LinkedHashMap<>();
+  static {
+    DESCRIPTIONS.put(CatoTable.PROFILE, "The user's own work profile: headline, summary, where they live, "
+        + "links (LinkedIn, GitHub), languages they speak, roles and places they want, work mode, notice "
+        + "period. E.g. 'My notice period is 60 days'.");
+    DESCRIPTIONS.put(CatoTable.POSITION, "A job the user has or had: employer, title, start and end month. "
+        + "A promotion is a new title at the same employer with its start month. E.g. 'I moved to Zoho as "
+        + "Senior Software Engineer from 1 Dec'. Leave endMonth out for the current job.");
+    DESCRIPTIONS.put(CatoTable.COMPENSATION, "The user's pay: CTC, base, bonus, stock or a hike, as an amount "
+        + "in rupees (24 LPA = 2400000). E.g. 'My CTC is 24 LPA'.");
+    DESCRIPTIONS.put(CatoTable.EDUCATION, "A degree or course of study: institute, degree, field, years. "
+        + "E.g. 'I did my B.E. in CS at PSG Tech, 2014 to 2018'.");
+    DESCRIPTIONS.put(CatoTable.SKILL, "One work skill the user has, with level when they said how well "
+        + "(learning, working, strong, expert; 'well' = strong). One fact per skill. E.g. 'I know Kotlin well'.");
+    DESCRIPTIONS.put(CatoTable.CERTIFICATION, "A professional certification: name, issuer, issued and expiry "
+        + "dates; validYears when they said how long it is valid. E.g. 'I passed the CKA today, valid 3 years'.");
+  }
+
+  private final ObjectProvider<CatoWriter> writer;
+  private final boolean enabled;
+  private final List<Slot> slots;
+
+  public CatoStructure(ObjectProvider<CatoWriter> writer,
+                       @Value("${jizza.professional.enabled:false}") boolean enabled) {
+    this.writer = writer;
+    this.enabled = enabled;
+    List<Slot> out = new ArrayList<>();
+    DESCRIPTIONS.forEach((t, description) -> out.add(new Slot(AGENT_KEY + "." + CatoWriter.slotName(t), t.label,
+        description + " Only about the user themself.", fields(t),
+        t == CatoTable.COMPENSATION ? ConfirmPolicy.ASK : ConfirmPolicy.AUTO,
+        t == CatoTable.COMPENSATION ? DataClassification.FINANCIAL : DataClassification.NONE,
+        "/career?view=" + view(t))));
+    this.slots = List.copyOf(out);
+  }
+
+  /** The Work page view that shows a table. */
+  public static String view(CatoTable t) {
+    return switch (t) {
+      case PROFILE, COMPENSATION -> "profile";
+      case POSITION -> "experience";
+      case EDUCATION -> "education";
+      case SKILL -> "skills";
+      case CERTIFICATION -> "certifications";
+    };
+  }
+
+  private static List<Slot.Field> fields(CatoTable t) {
+    List<Slot.Field> out = new ArrayList<>();
+    for (CatoField f : t.fields.values()) {
+      if (f.type() == CatoField.Type.REF) continue;
+      out.add(new Slot.Field(f.name(), f.hint(), f.required()));
+    }
+    if (t == CatoTable.CERTIFICATION) out.add(Slot.Field.of("validYears", "whole number of years"));
+    return out;
+  }
+
+  @Override public String agentKey() { return AGENT_KEY; }
+  @Override public String agentName() { return "Cato"; }
+  @Override public boolean enabled() { return enabled; }
+
+  @Override
+  public String routingHint() {
+    return "Work and career (jobs, promotions, skills, certifications, CV, job applications and "
+        + "interviews, work goals, appraisals, work contacts and meetings) are the professional specialist's.";
+  }
+
+  @Override public List<Slot> slots() { return slots; }
+
+  @Override
+  public SlotWriteResult write(UUID userId, SlotWrite write, Actor actor) {
+    // A fact about someone else (a colleague's new job) is not the user's Work record.
+    JsonNode about = write.values().get("_about");
+    if (about != null && about.isArray() && !about.isEmpty()) return SlotWriteResult.rejected("Not about the user");
+    String name = write.slotId().substring(write.slotId().indexOf('.') + 1);
+    Optional<CatoTable> t = CatoWriter.bySlotName(name);
+    if (t.isEmpty()) return SlotWriteResult.rejected("Cato keeps no " + name);
+    String sourceRef = write.sourceMessageId() == null ? null : "message:" + write.sourceMessageId();
+    return writer.getObject().save(userId, t.get(), write.values(), sourceRef, write.force());
+  }
+
+  @Override
+  public void undo(UUID userId, String recordRef, JsonNode before, Actor actor) {
+    writer.getObject().undo(userId, recordRef, before);
+  }
+
+  @Override
+  public Optional<String> describe(UUID userId, String recordRef) {
+    return writer.getObject().describe(userId, recordRef);
+  }
+}

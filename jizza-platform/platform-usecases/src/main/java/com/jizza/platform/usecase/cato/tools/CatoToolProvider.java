@@ -1,0 +1,263 @@
+package com.jizza.platform.usecase.cato.tools;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jizza.engine.api.autonomy.ActionTypeSource;
+import com.jizza.engine.api.chat.ChatScope;
+import com.jizza.engine.api.dto.AgentDto;
+import com.jizza.engine.api.enums.ActionType;
+import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.orchestrator.AgentDirectory;
+import com.jizza.engine.api.orchestrator.UiAction;
+import com.jizza.engine.api.structure.SlotWriteResult;
+import com.jizza.engine.api.structure.Structures;
+import com.jizza.engine.api.tool.JsonSchemas;
+import com.jizza.engine.api.tool.ToolCall;
+import com.jizza.engine.api.tool.ToolProvider;
+import com.jizza.engine.api.tool.ToolResult;
+import com.jizza.engine.api.tool.ToolSpec;
+import com.jizza.engine.api.util.Json;
+import com.jizza.platform.usecase.cato.records.CatoField;
+import com.jizza.platform.usecase.cato.records.CatoRecordsUseCase;
+import com.jizza.platform.usecase.cato.records.CatoTable;
+import com.jizza.platform.usecase.cato.structure.CatoStructure;
+import com.jizza.platform.usecase.cato.structure.CatoWriter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Cato's own tools for the Work record (spec 7). Only the built-in agent with key
+ * {@code professional} gets them, and only while {@code jizza.professional.enabled} is on.
+ */
+@Component
+public class CatoToolProvider implements ToolProvider, ActionTypeSource {
+
+  public static final String FIND = "cato_find";
+  public static final String SAVE = "cato_save";
+  public static final String SHOW_FORM = "cato_show_form";
+  public static final String OPEN_SCREEN = "cato_open_screen";
+
+  static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications");
+
+  static final Map<String, ActionType> TYPES = Map.of(FIND, ActionType.READ, SAVE, ActionType.DRAFT,
+      SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT);
+
+  private final AgentDirectory agents;
+  private final ObjectProvider<CatoRecordsUseCase> records;
+  private final ObjectProvider<CatoWriter> writer;
+  private final ObjectProvider<Structures> structures;
+  private final boolean enabled;
+  private final List<ToolSpec> specs;
+
+  public CatoToolProvider(AgentDirectory agents, ObjectProvider<CatoRecordsUseCase> records,
+                          ObjectProvider<CatoWriter> writer, ObjectProvider<Structures> structures,
+                          @Value("${jizza.professional.enabled:false}") boolean enabled) {
+    this.agents = agents;
+    this.records = records;
+    this.writer = writer;
+    this.structures = structures;
+    this.enabled = enabled;
+    List<String> kinds = CatoWriter.KINDS.stream().map(CatoWriter::slotName).toList();
+    StringBuilder fields = new StringBuilder("Fields by kind. ");
+    for (CatoTable t : CatoWriter.KINDS) {
+      fields.append(CatoWriter.slotName(t)).append(": ");
+      fields.append(String.join(", ", t.fields.values().stream()
+          .filter(f -> f.type() != CatoField.Type.REF || t == CatoTable.COMPENSATION)
+          .map(f -> f.name() + " (" + f.hint() + ")").toList()));
+      if (t == CatoTable.CERTIFICATION) fields.append(", validYears (whole number of years)");
+      fields.append(". ");
+    }
+    ObjectNode kind = enumOf("Which kind of row", kinds);
+    this.specs = List.of(
+        new ToolSpec(FIND, "Read the user's Work record: their profile, jobs (newest first, with ids), "
+            + "pay, education, skills or certifications, exactly as stored. Optional text filters rows "
+            + "by any word. Quote what it holds; never add facts of your own.",
+            JsonSchemas.object(props("kind", kind, "text", JsonSchemas.string("Optional words to look for")),
+                List.of("kind")), false, false),
+        new ToolSpec(SAVE, "Save one row the user told you about into their Work record, with the "
+            + "record's own rules: it matches an existing row (same employer and start month, same "
+            + "skill name, same certificate and issuer) and changes only what they stated; a new job "
+            + "ends the open one the month before; a new title at the same employer is a promotion "
+            + "step. Pay is never saved here: it comes back as a form for the user to save. Fill only "
+            + "values the user stated. The user sees a chip with Undo. " + fields,
+            JsonSchemas.object(props("kind", kind,
+                "values", JsonSchemas.objectSchema("The row's values, by field")), List.of("kind", "values")),
+            false, false),
+        new ToolSpec(SHOW_FORM, "Put a Work form in the chat, filled in with what you know, for the user "
+            + "to check and save: use it for pay, or when the user wants to fill a row in themselves. "
+            + "Give rowId (from cato_find) to change an existing row. Nothing is saved until they press "
+            + "Save. Say in a sentence what to check, then end your turn.",
+            JsonSchemas.object(props("kind", kind,
+                "rowId", JsonSchemas.string("Optional: the row to change"),
+                "title", JsonSchemas.string("Optional heading"),
+                "values", JsonSchemas.objectSchema("What you know, by field")), List.of("kind")), false, false),
+        new ToolSpec(OPEN_SCREEN, "Give the user a link card to a view of the Work page. Changes nothing.",
+            JsonSchemas.object(props("view", enumOf("The view to open", VIEWS)), List.of("view")), false, false));
+  }
+
+  @Override
+  public List<ToolSpec> toolsFor(UUID agentId) {
+    return cato(agentId).isPresent() ? specs : List.of();
+  }
+
+  @Override
+  public boolean supports(UUID agentId, String toolName) {
+    return TYPES.containsKey(toolName) && cato(agentId).isPresent();
+  }
+
+  @Override
+  public boolean redactArguments(String toolName) {
+    return true;
+  }
+
+  @Override
+  public Optional<ActionType> actionTypeOf(UUID agentId, String toolRef) {
+    return Optional.ofNullable(TYPES.get(toolRef));
+  }
+
+  @Override
+  public ToolResult invoke(UUID agentId, ToolCall call) {
+    Optional<AgentDto> cato = cato(agentId);
+    if (cato.isEmpty()) return ToolResult.error("Only Cato has the Work record tools");
+    UUID user = cato.get().userId();
+    JsonNode args = call.args() == null ? Json.obj() : call.args();
+    try {
+      return switch (call.name()) {
+        case FIND -> ToolResult.ok(find(user, table(args), args.path("text").asText("")));
+        case SAVE -> save(user, table(args), args.path("values"));
+        case SHOW_FORM -> showForm(user, table(args), args);
+        case OPEN_SCREEN -> ToolResult.ok(openScreen(args.path("view").asText("home")));
+        default -> ToolResult.error("Unknown tool " + call.name());
+      };
+    } catch (ValidationException bad) {
+      return ToolResult.error(bad.getMessage());
+    }
+  }
+
+  private static CatoTable table(JsonNode args) {
+    return CatoWriter.bySlotName(args.path("kind").asText())
+        .orElseThrow(() -> new ValidationException("kind must be one of "
+            + String.join(", ", CatoWriter.KINDS.stream().map(CatoWriter::slotName).toList())));
+  }
+
+  private JsonNode find(UUID user, CatoTable t, String text) {
+    ObjectNode out = Json.obj().put("kind", CatoWriter.slotName(t));
+    if (t.single) {
+      out.set("profile", records.getObject().profile(user));
+      return out;
+    }
+    String q = text.strip().toLowerCase(Locale.ROOT);
+    ArrayNode rows = out.putArray("rows");
+    for (ObjectNode r : records.getObject().list(user, t)) {
+      if (!q.isEmpty() && !r.toString().toLowerCase(Locale.ROOT).contains(q)) continue;
+      ObjectNode copy = r.deepCopy();
+      copy.remove(List.of("userId", "createdAt", "normalizedName"));
+      rows.add(copy);
+    }
+    if (rows.isEmpty()) out.put("note", "Nothing on file yet.");
+    return out;
+  }
+
+  private ToolResult save(UUID user, CatoTable t, JsonNode values) {
+    if (!values.isObject()) return ToolResult.error("values must be an object");
+    Structures s = structures.getIfAvailable();
+    String slot = CatoStructure.AGENT_KEY + "." + CatoWriter.slotName(t);
+    if (s == null) return ToolResult.error("Saving is not available");
+    var outcome = s.write(user, new com.jizza.engine.api.structure.SlotWrite(slot, (ObjectNode) values,
+        CatoWriter.summary(t, values), null, false), com.jizza.engine.api.memory.Actor.system());
+    SlotWriteResult r = outcome.result();
+    ObjectNode out = Json.obj().put("status", r.status().name().toLowerCase(Locale.ROOT));
+    if (r.summary() != null) out.put("summary", r.summary());
+    switch (r.status()) {
+      case SAVED, UPDATED -> {
+        if (outcome.chip() != null) ChatScope.record(outcome.chip());
+        out.put("note", "Saved. The user sees a chip with Undo; say what you saved in one line.");
+      }
+      case DUPLICATE -> out.put("note", "Already in the record; nothing changed.");
+      case NEEDS_CONFIRM -> {
+        ChatScope.record(r.form());
+        out.put("note", "Shown as a form in the chat. It is saved only when the user presses Save.");
+      }
+      case REJECTED -> {
+        out.put("reason", r.reason());
+        return ToolResult.error("Not saved: " + r.reason());
+      }
+    }
+    return ToolResult.ok(out);
+  }
+
+  private ToolResult showForm(UUID user, CatoTable t, JsonNode args) {
+    if (ChatScope.current().isEmpty()) {
+      return ToolResult.error("There is no chat to show a form in. Point the user to the Work page instead.");
+    }
+    UUID rowId = null;
+    if (args.hasNonNull("rowId")) {
+      try {
+        rowId = UUID.fromString(args.get("rowId").asText());
+      } catch (IllegalArgumentException e) {
+        return ToolResult.error("rowId must be an id from cato_find");
+      }
+      records.getObject().get(user, t, rowId);
+    }
+    ObjectNode values = Json.obj();
+    ArrayNode dropped = Json.mapper().createArrayNode();
+    JsonNode given = args.path("values");
+    if (given.isObject()) {
+      given.fields().forEachRemaining(e -> {
+        CatoField f = t.fields.get(e.getKey());
+        if (f == null) {
+          dropped.add(e.getKey() + ": not a field of this form");
+          return;
+        }
+        try {
+          JsonNode v = f.clean(e.getValue());
+          if (!v.isNull()) values.set(f.name(), v);
+        } catch (ValidationException bad) {
+          dropped.add(bad.getMessage());
+        }
+      });
+    }
+    if (t == CatoTable.COMPENSATION && !values.has("positionId") && rowId == null) {
+      writer.getObject().currentJobs(user).stream().findFirst()
+          .ifPresent(j -> values.put("positionId", j.path("id").asText()));
+    }
+    UiAction card = writer.getObject().formCard(user, t, values, rowId,
+        args.hasNonNull("title") ? args.get("title").asText() : null, null);
+    ChatScope.record(card);
+    ObjectNode out = Json.obj().put("shown", true).put("note", "The form is in the chat. Say in a sentence "
+        + "what the user should check, then end your turn. It is saved only when they press Save.");
+    if (!dropped.isEmpty()) out.set("leftOut", dropped);
+    return ToolResult.ok(out);
+  }
+
+  private static JsonNode openScreen(String view) {
+    if (!VIEWS.contains(view)) throw new ValidationException("view must be one of " + String.join(", ", VIEWS));
+    return Json.obj().put("type", "link").put("label", "Open Work: " + view).put("url", "/career?view=" + view);
+  }
+
+  private Optional<AgentDto> cato(UUID agentId) {
+    if (!enabled || agentId == null) return Optional.empty();
+    return agents.byId(agentId).filter(a -> CatoStructure.AGENT_KEY.equals(a.key()));
+  }
+
+  private static Map<String, JsonNode> props(Object... pairs) {
+    Map<String, JsonNode> map = new LinkedHashMap<>();
+    for (int i = 0; i < pairs.length; i += 2) map.put((String) pairs[i], (JsonNode) pairs[i + 1]);
+    return map;
+  }
+
+  private static ObjectNode enumOf(String description, List<String> values) {
+    ObjectNode node = JsonSchemas.string(description);
+    ArrayNode allowed = node.putArray("enum");
+    values.forEach(allowed::add);
+    return node;
+  }
+}

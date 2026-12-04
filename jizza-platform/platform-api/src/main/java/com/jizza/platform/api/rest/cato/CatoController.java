@@ -1,0 +1,113 @@
+package com.jizza.platform.api.rest.cato;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.util.AuthenticatedOnly;
+import com.jizza.engine.security.session.CurrentUser;
+import com.jizza.platform.usecase.cato.home.CatoHomeUseCase;
+import com.jizza.platform.usecase.cato.records.CatoRecordsUseCase;
+import com.jizza.platform.usecase.cato.records.CatoTable;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Cato's Work record (spec 4.1), behind the professional switch: while it is off none of these
+ * routes exist and the Work page stays hidden.
+ */
+@RestController
+@AuthenticatedOnly
+@RequestMapping("/api/cato")
+@ConditionalOnProperty(name = "jizza.professional.enabled", havingValue = "true")
+public class CatoController {
+
+  private final CatoRecordsUseCase records;
+  private final CatoHomeUseCase home;
+
+  public CatoController(CatoRecordsUseCase records, CatoHomeUseCase home) {
+    this.records = records;
+    this.home = home;
+  }
+
+  public record CatoStatus(boolean enabled) {}
+
+  /** What the client needs to show the Work page. */
+  @GetMapping("/status")
+  public CatoStatus status() {
+    return new CatoStatus(true);
+  }
+
+  /** Each list's form: its fields, labels and choices (the same checks the server makes). */
+  @GetMapping("/forms")
+  public ObjectNode forms() {
+    ObjectNode out = com.jizza.engine.api.util.Json.obj();
+    for (CatoTable t : CatoTable.values()) {
+      out.putObject(t.path).put("label", t.label).put("noun", t.noun).put("single", t.single)
+          .set("fields", com.jizza.platform.usecase.cato.structure.CatoWriter.fieldsOf(t));
+    }
+    return out;
+  }
+
+  @GetMapping("/home")
+  public ObjectNode home() {
+    return home.home(CurrentUser.userId());
+  }
+
+  @GetMapping("/profile")
+  public ObjectNode profile() {
+    return records.profile(CurrentUser.userId());
+  }
+
+  @PutMapping("/profile")
+  public ObjectNode putProfile(@RequestBody JsonNode body) {
+    return records.putProfile(CurrentUser.userId(), body, "manual", null);
+  }
+
+  @PutMapping("/setup-marks")
+  public ObjectNode setupMarks(@RequestBody JsonNode body) {
+    return home.setupMarks(CurrentUser.userId(), body);
+  }
+
+  @GetMapping("/{kind}")
+  public List<ObjectNode> list(@PathVariable String kind) {
+    return records.list(CurrentUser.userId(), table(kind));
+  }
+
+  @GetMapping("/{kind}/{id}")
+  public ObjectNode get(@PathVariable String kind, @PathVariable UUID id) {
+    return records.get(CurrentUser.userId(), table(kind), id);
+  }
+
+  @PostMapping("/{kind}")
+  public ObjectNode create(@PathVariable String kind, @RequestBody JsonNode body) {
+    return records.create(CurrentUser.userId(), table(kind), body, "manual", null);
+  }
+
+  @PatchMapping("/{kind}/{id}")
+  public ObjectNode update(@PathVariable String kind, @PathVariable UUID id, @RequestBody JsonNode body) {
+    return records.update(CurrentUser.userId(), table(kind), id, body, "manual");
+  }
+
+  @DeleteMapping("/{kind}/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable String kind, @PathVariable UUID id) {
+    records.delete(CurrentUser.userId(), table(kind), id, "manual");
+  }
+
+  private static CatoTable table(String kind) {
+    return CatoTable.byPath(kind).filter(t -> !t.single)
+        .orElseThrow(() -> new NotFoundException("Work list", kind));
+  }
+}

@@ -390,6 +390,8 @@ export type UiAction =
   | { type: 'finance_form'; payload: KaiForm }
   /** A short Health form Vita filled in, to check and save right in the chat. */
   | { type: 'vita_form'; payload: VitaForm }
+  /** A Work form Cato filled in (pay, or a row the user wanted to fill in), to check and save in the chat. */
+  | { type: 'cato_form'; payload: import('@/api/cato').CatoFormCardData }
   /** A filled-in "post a job" card for an organization's blueprint: nothing exists until the person presses Post. */
   | { type: 'org_job_draft'; payload: OrgPostDraft }
 

@@ -60,7 +60,7 @@ class StructureLearningTest {
   private final AgentStructure cato = new FakeStructure("professional", "Cato",
       new Slot("professional.certification", "Certifications", "A certification", List.of(
           Slot.Field.required("name", "text"), Slot.Field.of("issuedOn", "YYYY-MM-DD")),
-          ConfirmPolicy.AUTO, DataClassification.NONE, "/work?view=certifications"));
+          ConfirmPolicy.AUTO, DataClassification.NONE, "/career?view=certifications"));
   private final AgentStructure vita = new FakeStructure("health", "Vita",
       new Slot("health.reading", "Readings", "A reading", List.of(Slot.Field.required("kind", "bp")),
           ConfirmPolicy.ASK, DataClassification.HEALTH, "/health"));

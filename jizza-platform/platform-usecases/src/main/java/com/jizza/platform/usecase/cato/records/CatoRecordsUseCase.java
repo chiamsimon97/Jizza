@@ -1,0 +1,291 @@
+package com.jizza.platform.usecase.cato.records;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.jizza.engine.api.audit.AuditLog;
+import com.jizza.engine.api.cato.CatoRecords;
+import com.jizza.engine.api.enums.ActorType;
+import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.ValidationException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Reads and writes Cato's Work record for its owner (spec 4.3). Every value is checked against the
+ * table's {@link CatoField}s; a field that is not listed cannot be written. The audit log records
+ * what changed, never a value. Nothing here runs while {@code jizza.professional.enabled} is off.
+ */
+@Service
+public class CatoRecordsUseCase {
+
+  public static final Set<String> SOURCES = Set.of("manual", "chat", "import", "review");
+
+  /** Fields whose column has a default and can't hold null: a null sent for them is ignored. */
+  private static final Set<String> KEEP_DEFAULT = Set.of("employmentType", "skillGroup", "kind", "currency",
+      "status", "top");
+
+  /** REF fields and the table their id must name. */
+  private static final Map<String, CatoTable> REFS = Map.of(
+      "positionId", CatoTable.POSITION, "parentPositionId", CatoTable.POSITION);
+
+  /** Rows of one kind an account may hold. */
+  public static final int MAX_ROWS = 500;
+
+  private final CatoRecords records;
+  private final AuditLog audit;
+  private final boolean enabled;
+
+  public CatoRecordsUseCase(CatoRecords records, AuditLog audit,
+                            @Value("${jizza.professional.enabled:false}") boolean enabled) {
+    this.records = records;
+    this.audit = audit;
+    this.enabled = enabled;
+  }
+
+  public boolean enabled() {
+    return enabled;
+  }
+
+  private void requireOn() {
+    if (!enabled) throw new NotFoundException("Work record", "professional");
+  }
+
+  // ── Reads ───────────────────────────────────────────────────────────────────
+
+  /** The owner's rows: jobs newest first, the rest oldest first. */
+  @Transactional(readOnly = true)
+  public List<ObjectNode> list(UUID user, CatoTable t) {
+    requireOn();
+    List<ObjectNode> rows = new ArrayList<>(records.list(t.table, user, Map.of()));
+    if (t == CatoTable.POSITION) rows.sort(NEWEST_JOB_FIRST);
+    if (t == CatoTable.SKILL) {
+      rows.sort(Comparator.comparing((ObjectNode r) -> !r.path("top").asBoolean())
+          .thenComparing(r -> r.path("normalizedName").asText()));
+    }
+    return rows;
+  }
+
+  /** Open jobs first, then by start month, newest first. */
+  public static final Comparator<ObjectNode> NEWEST_JOB_FIRST = Comparator
+      .comparing((ObjectNode r) -> r.hasNonNull("endMonth"))
+      .thenComparing((ObjectNode r) -> r.path("startMonth").asText(""), Comparator.reverseOrder());
+
+  @Transactional(readOnly = true)
+  public ObjectNode get(UUID user, CatoTable t, UUID id) {
+    requireOn();
+    return records.get(t.table, user, id).orElseThrow(() -> new NotFoundException(t.noun, id));
+  }
+
+  @Transactional(readOnly = true)
+  public Optional<ObjectNode> find(UUID user, CatoTable t, UUID id) {
+    return records.get(t.table, user, id);
+  }
+
+  /** The profile, or an empty one (no id) before anything is saved. */
+  @Transactional(readOnly = true)
+  public ObjectNode profile(UUID user) {
+    requireOn();
+    return records.list(CatoTable.PROFILE.table, user, Map.of()).stream().findFirst()
+        .orElseGet(() -> {
+          ObjectNode empty = JsonNodeFactory.instance.objectNode();
+          for (CatoField f : CatoTable.PROFILE.fields.values()) {
+            if (f.type() == CatoField.Type.LIST) empty.putArray(f.name());
+            else empty.putNull(f.name());
+          }
+          return empty;
+        });
+  }
+
+  // ── Writes ──────────────────────────────────────────────────────────────────
+
+  @Transactional
+  public ObjectNode create(UUID user, CatoTable t, JsonNode body, String source, String sourceRef) {
+    requireOn();
+    if (t.single) return putProfile(user, body, source, sourceRef);
+    if (records.list(t.table, user, Map.of()).size() >= MAX_ROWS) {
+      throw new ValidationException("Your Work record can hold at most " + MAX_ROWS + " of these.");
+    }
+    ObjectNode values = clean(t, body, true);
+    checkRefs(user, values, null);
+    if (t == CatoTable.SKILL) {
+      String norm = normalize(values.path("name").asText());
+      if (skillNamed(user, norm).isPresent()) {
+        throw new ValidationException(values.path("name").asText() + " is already in your skills.");
+      }
+      values.put("normalizedName", norm);
+    }
+    values.put("source", SOURCES.contains(source) ? source : "manual");
+    if (sourceRef != null) values.put("sourceRef", cut(sourceRef, 120));
+    ObjectNode row = records.insert(t.table, user, storable(values));
+    audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".added",
+        row.path("id").asText(), null);
+    return row;
+  }
+
+  /** Changes the fields sent; a field sent as null is cleared unless the form needs it. */
+  @Transactional
+  public ObjectNode update(UUID user, CatoTable t, UUID id, JsonNode body, String source) {
+    requireOn();
+    ObjectNode current = get(user, t, id);
+    ObjectNode values = clean(t, body, false);
+    checkRefs(user, values, id);
+    if (t == CatoTable.SKILL && values.has("name")) {
+      String norm = normalize(values.path("name").asText());
+      Optional<ObjectNode> other = skillNamed(user, norm);
+      if (other.isPresent() && !other.get().path("id").asText().equals(id.toString())) {
+        throw new ValidationException(values.path("name").asText() + " is already in your skills.");
+      }
+      values.put("normalizedName", norm);
+    }
+    checkDates(t, current, values);
+    ObjectNode row = values.isEmpty() ? current
+        : records.update(t.table, user, id, storable(values)).orElseThrow(() -> new NotFoundException(t.noun, id));
+    audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".updated",
+        id.toString(), null);
+    return row;
+  }
+
+  @Transactional
+  public void delete(UUID user, CatoTable t, UUID id, String source) {
+    requireOn();
+    if (!records.delete(t.table, user, id)) throw new NotFoundException(t.noun, id);
+    audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".removed",
+        id.toString(), null);
+  }
+
+  /** Saves the fields sent into the one profile row, creating it the first time. */
+  @Transactional
+  public ObjectNode putProfile(UUID user, JsonNode body, String source, String sourceRef) {
+    requireOn();
+    CatoTable t = CatoTable.PROFILE;
+    Optional<ObjectNode> current = records.list(t.table, user, Map.of()).stream().findFirst();
+    ObjectNode values = clean(t, body, current.isEmpty());
+    ObjectNode row;
+    if (current.isPresent()) {
+      UUID id = UUID.fromString(current.get().path("id").asText());
+      row = values.isEmpty() ? current.get()
+          : records.update(t.table, user, id, storable(values)).orElseThrow();
+    } else {
+      values.put("source", SOURCES.contains(source) ? source : "manual");
+      if (sourceRef != null) values.put("sourceRef", cut(sourceRef, 120));
+      row = records.insert(t.table, user, storable(values));
+    }
+    audit.record(user, actor(source), user, "cato.profile.updated", row.path("id").asText(), null);
+    return row;
+  }
+
+  /** Writes stored values back as they were (Undo of a chat save); fields are not re-checked. */
+  @Transactional
+  public Optional<ObjectNode> restore(UUID user, CatoTable t, UUID id, ObjectNode before) {
+    ObjectNode values = JsonNodeFactory.instance.objectNode();
+    for (String f : t.fields.keySet()) if (before.has(f)) values.set(f, before.get(f));
+    if (t == CatoTable.SKILL && before.has("normalizedName")) values.set("normalizedName", before.get("normalizedName"));
+    if (values.isEmpty()) return records.get(t.table, user, id);
+    return records.update(t.table, user, id, storable(values));
+  }
+
+  /** Removes a row with no audit of its own (Undo); false when it was already gone. */
+  @Transactional
+  public boolean remove(UUID user, CatoTable t, UUID id) {
+    return records.delete(t.table, user, id);
+  }
+
+  // ── Checks ──────────────────────────────────────────────────────────────────
+
+  /** The body's known fields, checked; an unknown field is refused. */
+  public static ObjectNode clean(CatoTable t, JsonNode body, boolean creating) {
+    if (body == null || !body.isObject()) throw new ValidationException("Send the fields as an object.");
+    ObjectNode out = JsonNodeFactory.instance.objectNode();
+    Iterator<Map.Entry<String, JsonNode>> it = body.fields();
+    while (it.hasNext()) {
+      var e = it.next();
+      if (e.getKey().equals("id") || e.getKey().startsWith("_")) continue;
+      CatoField f = t.fields.get(e.getKey());
+      if (f == null) throw new ValidationException(t.noun + " has no field " + e.getKey() + ".");
+      JsonNode v = f.clean(e.getValue());
+      if (v.isNull() && (creating || KEEP_DEFAULT.contains(f.name()))) continue;
+      if (v.isNull() && f.type() == CatoField.Type.LIST) v = JsonNodeFactory.instance.arrayNode();
+      out.set(f.name(), v);
+    }
+    if (creating) {
+      for (CatoField f : t.fields.values()) {
+        if (f.required() && !out.has(f.name())) throw new ValidationException(f.label() + " is needed.");
+      }
+    }
+    checkDates(t, null, out);
+    return out;
+  }
+
+  private static void checkDates(CatoTable t, ObjectNode current, ObjectNode values) {
+    String[][] pairs = {{"startMonth", "endMonth"}, {"issuedOn", "expiresOn"}, {"startYear", "endYear"}};
+    for (String[] p : pairs) {
+      if (!t.fields.containsKey(p[0])) continue;
+      String a = pick(current, values, p[0]);
+      String b = pick(current, values, p[1]);
+      if (a == null || b == null) continue;
+      boolean bad = p[0].endsWith("Year") ? Integer.parseInt(b) < Integer.parseInt(a) : b.compareTo(a) < 0;
+      if (bad) {
+        throw new ValidationException(t.fields.get(p[1]).label() + " can't be before "
+            + t.fields.get(p[0]).label().toLowerCase(Locale.ROOT) + ".");
+      }
+    }
+  }
+
+  private static String pick(ObjectNode current, ObjectNode values, String f) {
+    if (values.has(f)) return values.get(f).isNull() ? null : values.get(f).asText();
+    if (current != null && current.hasNonNull(f)) return current.get(f).asText();
+    return null;
+  }
+
+  private void checkRefs(UUID user, ObjectNode values, UUID self) {
+    for (var ref : REFS.entrySet()) {
+      JsonNode v = values.get(ref.getKey());
+      if (v == null || v.isNull()) continue;
+      UUID id = UUID.fromString(v.asText());
+      if (id.equals(self)) throw new ValidationException("A job can't follow itself.");
+      if (records.get(ref.getValue().table, user, id).isEmpty()) {
+        throw new ValidationException("That " + ref.getValue().noun.toLowerCase(Locale.ROOT) + " isn't in your record.");
+      }
+    }
+  }
+
+  /** LIST values travel to jsonb columns as JSON text. */
+  public static ObjectNode storable(ObjectNode values) {
+    ObjectNode out = values.deepCopy();
+    out.fields().forEachRemaining(e -> {
+      if (e.getValue().isArray() || e.getValue().isObject()) e.setValue(TextNode.valueOf(e.getValue().toString()));
+    });
+    return out;
+  }
+
+  public Optional<ObjectNode> skillNamed(UUID user, String normalized) {
+    return records.list(CatoTable.SKILL.table, user, Map.of("normalizedName", normalized)).stream().findFirst();
+  }
+
+  /** "  Spring  Boot " and "spring boot" are one skill. */
+  public static String normalize(String name) {
+    String s = name == null ? "" : name.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    if (s.endsWith(".") && !s.endsWith("..")) s = s.substring(0, s.length() - 1);
+    return cut(s, 80);
+  }
+
+  private static String cut(String s, int max) {
+    return s.length() <= max ? s : s.substring(0, max);
+  }
+
+  private static ActorType actor(String source) {
+    return "chat".equals(source) || "review".equals(source) ? ActorType.AGENT : ActorType.USER;
+  }
+}

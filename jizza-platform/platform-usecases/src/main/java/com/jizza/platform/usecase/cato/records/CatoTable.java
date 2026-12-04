@@ -1,0 +1,88 @@
+package com.jizza.platform.usecase.cato.records;
+
+import static com.jizza.platform.usecase.cato.records.CatoField.integer;
+import static com.jizza.platform.usecase.cato.records.CatoField.list;
+import static com.jizza.platform.usecase.cato.records.CatoField.of;
+import static com.jizza.platform.usecase.cato.records.CatoField.oneOf;
+import static com.jizza.platform.usecase.cato.records.CatoField.text;
+
+import com.jizza.platform.usecase.cato.records.CatoField.Type;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Cato's Work record (spec 4.3): each table, the path the screens use for it, and the fields a form
+ * may set. The same definitions check the Work page's forms, Cato's chat forms and facts from chat.
+ */
+public enum CatoTable {
+
+  PROFILE("cato_profile", "profile", "Profile", "Profile", true, List.of(
+      text("headline", "Headline", 160), text("summary", "Summary", 4000), text("location", "Location", 120),
+      list("links", "Links", 10), list("languages", "Languages", 20), list("rolesWanted", "Roles wanted", 10),
+      list("locationsWanted", "Places you'd work", 10),
+      oneOf("workMode", "Work mode", "office", "hybrid", "remote", "any"),
+      integer("noticePeriodDays", "Notice period (days)", 365))),
+
+  POSITION("cato_position", "positions", "Experience", "Job", false, List.of(
+      text("employer", "Employer", 160).need(), text("title", "Title", 160).need(),
+      oneOf("employmentType", "Type", "full_time", "part_time", "contract", "internship", "freelance", "other"),
+      text("location", "Location", 120), oneOf("workMode", "Work mode", "office", "hybrid", "remote"),
+      of("startMonth", "Started", Type.MONTH), of("endMonth", "Ended", Type.MONTH),
+      text("team", "Team", 160), text("managerName", "Manager", 120), text("summary", "What the job is", 4000),
+      list("bullets", "What you did", 30), list("skills", "Skills used", 40),
+      of("parentPositionId", "Follows", Type.REF))),
+
+  COMPENSATION("cato_compensation", "compensation", "Pay", "Pay", false, List.of(
+      of("positionId", "Job", Type.REF), oneOf("kind", "Kind", "ctc", "base", "bonus", "stock", "hike", "other"),
+      of("amount", "Amount", Type.MONEY).need(), text("currency", "Currency", 3),
+      of("effectiveFrom", "From", Type.DATE), text("note", "Note", 300))),
+
+  EDUCATION("cato_education", "education", "Education", "Education", false, List.of(
+      text("institute", "Institute", 200).need(), text("degree", "Degree", 160), text("field", "Field", 160),
+      integer("startYear", "Started (year)", 2200), integer("endYear", "Finished (year)", 2200),
+      text("gradeText", "Grade", 60))),
+
+  SKILL("cato_skill", "skills", "Skills", "Skill", false, List.of(
+      text("name", "Skill", 80).need(),
+      oneOf("skillGroup", "Group", "language", "framework", "tool", "platform", "domain", "soft", "other"),
+      oneOf("level", "Level", "learning", "working", "strong", "expert"), of("top", "Top skill", Type.BOOL),
+      of("lastUsedMonth", "Last used", Type.MONTH), text("note", "Note", 300))),
+
+  CERTIFICATION("cato_certification", "certifications", "Certifications", "Certification", false, List.of(
+      text("name", "Certification", 200).need(), text("issuer", "Issuer", 160),
+      text("credentialId", "Credential id", 120), of("url", "Link", Type.URL),
+      of("issuedOn", "Issued", Type.DATE), of("expiresOn", "Expires", Type.DATE),
+      oneOf("status", "Status", "active", "in_progress", "expired", "lapsed"), list("skills", "Skills", 20)));
+
+  public final String table;
+  /** The path segment under /api/cato. */
+  public final String path;
+  public final String label;
+  /** One row's name: "Job", "Skill". */
+  public final String noun;
+  /** One row per account (the profile). */
+  public final boolean single;
+  public final Map<String, CatoField> fields;
+
+  CatoTable(String table, String path, String label, String noun, boolean single, List<CatoField> fields) {
+    this.table = table;
+    this.path = path;
+    this.label = label;
+    this.noun = noun;
+    this.single = single;
+    Map<String, CatoField> map = new LinkedHashMap<>();
+    fields.forEach(f -> map.put(f.name(), f));
+    this.fields = java.util.Collections.unmodifiableMap(map);
+  }
+
+  public static Optional<CatoTable> byPath(String path) {
+    return Arrays.stream(values()).filter(t -> t.path.equals(path)).findFirst();
+  }
+
+  public static Optional<CatoTable> byTable(String table) {
+    return Arrays.stream(values()).filter(t -> t.table.equals(table)).findFirst();
+  }
+}

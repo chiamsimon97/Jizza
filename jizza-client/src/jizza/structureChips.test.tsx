@@ -15,7 +15,7 @@ const wrap = () => {
 }
 const chip: StructureChip = {
   agentKey: 'professional', agentName: 'Cato', slot: 'professional.certification', label: 'Certifications',
-  summary: 'Certifications: AWS Solutions Architect Associate', status: 'saved', token: 'tok-1', screen: '/work?view=certifications',
+  summary: 'Certifications: AWS Solutions Architect Associate', status: 'saved', token: 'tok-1', screen: '/career?view=certifications',
 }
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -25,7 +25,7 @@ describe('StructureChips', () => {
     const undo = vi.spyOn(structuresApi, 'undo').mockResolvedValue({ undone: true })
     render(<StructureChips chips={[chip]} />, { wrapper: wrap() })
     expect(screen.getByText('Saved to Cato · Certifications: AWS Solutions Architect Associate')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/work?view=certifications')
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/career?view=certifications')
     fireEvent.click(screen.getByRole('button', { name: /Undo/ }))
     await waitFor(() => expect(undo).toHaveBeenCalledWith('tok-1'))
     expect(await screen.findByText('Undone')).toBeInTheDocument()

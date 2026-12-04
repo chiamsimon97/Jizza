@@ -13,7 +13,7 @@ import java.util.List;
  * @param confirm        {@link ConfirmPolicy#AUTO}: saved straight away with Undo;
  *                       {@link ConfirmPolicy#ASK}: a form the user saves
  * @param classification how sensitive the slot's values are
- * @param screen         the view the chip opens, as a path in the web app (e.g. {@code /work?view=skills})
+ * @param screen         the view the chip opens, as a path in the web app (e.g. {@code /career?view=skills})
  */
 public record Slot(String id, String label, String description, List<Field> fields,
                    ConfirmPolicy confirm, DataClassification classification, String screen) {

@@ -10,7 +10,7 @@ export interface StructureChip {
   status: 'saved' | 'updated'
   /** Undoes this one write (for a week). */
   token: string
-  /** The page that shows the row, e.g. /work?view=skills. */
+  /** The page that shows the row, e.g. /career?view=skills. */
   screen?: string
 }
 

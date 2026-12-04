@@ -322,7 +322,11 @@ public class ConversationMemoryLearner implements MemoryLearner {
     if (!offered.isEmpty()) {
       ObjectNode catalog = com.jizza.engine.api.structure.Structures.catalog(offered);
       String text = Json.write(catalog);
-      if (text.length() <= props.getStructures().getMaxCatalogChars()) body.set("slots", catalog.path("slots"));
+      if (text.length() <= props.getStructures().getMaxCatalogChars()) {
+        body.set("slots", catalog.path("slots"));
+        // "today", "last month" and "from 1 Dec" need the date (India time, like the records).
+        body.put("today", java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString());
+      }
     }
     ArrayNode subjects = body.putArray("known_subjects");
     for (MemorySubject s : known) {

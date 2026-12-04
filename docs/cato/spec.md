@@ -182,7 +182,7 @@ Custom agents (`CustomAgentUseCase`) cannot declare structures in v1. The contra
 - API prefix `/api/cato`, `GET /api/cato/status` like Vita's and Kai's.
 - Use cases `com.jizza.platform.usecase.cato.*`; controllers `platform-api/.../rest/cato/`; entities and repositories `engine-persistence/.../entity/cato`, `.../repository/cato`; tables `cato_*`.
 - Client: `jizza-client/src/cato/` mirroring `src/vita/` and `src/portfolio/` (`WorkTab.tsx`, `data.ts`, `labels.ts`, `nav.ts`, `queryKeys.ts`, `useWorkEnabled.ts`, `screens/`, `components/`).
-- Page route **`/work`** (`WorkPage` in `pages/AreaPages.tsx`, beside Health and Money); `/agents/<cato id>?tab=work` redirects there. Menu label **"Work"** (the label the app already uses for the professional domain in `agentParts.tsx`). It joins the Individual menu while the switch is on, through `useAreaSwitches` in `Sidebar.tsx` like Health and Money. **Open Q1** (name: Work or Career).
+- Page route **`/career`** (built in Phase 1: `/work` already belongs to the Organization Blueprints work panel, so Cato's page lives at `/career` with the menu label "Work") (`WorkPage` in `pages/AreaPages.tsx`, beside Health and Money); `/agents/<cato id>?tab=work` redirects there. Menu label **"Work"** (the label the app already uses for the professional domain in `agentParts.tsx`). It joins the Individual menu while the switch is on, through `useAreaSwitches` in `Sidebar.tsx` like Health and Money. **Open Q1** (name: Work or Career).
 - Agent key stays `professional`, name Cato. Update Cato's area text and prompt (section 7).
 
 ### 4.2 Views [D]

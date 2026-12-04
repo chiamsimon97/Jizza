@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { HeartPulse, Wallet } from 'lucide-react'
+import { BriefcaseBusiness, HeartPulse, Wallet } from 'lucide-react'
 import { agentsApi } from '@/api/agents'
 import { HealthTab } from '@/vita/HealthTab'
 import { HEALTH_AGENT_KEY, useHealthEnabled } from '@/vita/useHealthEnabled'
 import { PortfolioTab } from '@/portfolio/PortfolioTab'
 import { FINANCE_AGENT_KEY, usePortfolioEnabled } from '@/portfolio/usePortfolioEnabled'
 import { SkeletonRows } from '@/portfolio/components/SkeletonRows'
+import { WorkTab } from '@/cato/WorkTab'
+import { PROFESSIONAL_AGENT_KEY, useWorkEnabled } from '@/cato/useWorkEnabled'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { AgentDto } from '@/types'
 
@@ -40,7 +42,7 @@ function AreaHeader({ icon: Icon, title, agent, about, tone }: { icon: typeof Wa
 function Unavailable({ what, agentName }: { what: string; agentName: string }) {
   return (
     <div className="page">
-      <EmptyState icon={what === 'Health' ? HeartPulse : Wallet} title={`${what} isn't turned on here`}
+      <EmptyState icon={what === 'Health' ? HeartPulse : what === 'Work' ? BriefcaseBusiness : Wallet} title={`${what} isn't turned on here`}
         description={`This Jizza server hasn't switched on ${agentName}'s ${what.toLowerCase()} pages. Ask whoever runs it, or check back later.`} />
     </div>
   )
@@ -74,9 +76,24 @@ export function MoneyPage() {
   )
 }
 
-/** Whether Health and Money belong in the menu: the same server switches the tabs used, asked once. */
+export function WorkPage() {
+  const { agent, isLoading } = useAreaAgent(PROFESSIONAL_AGENT_KEY)
+  const enabled = useWorkEnabled(agent)
+  if (isLoading) return <div className="page"><SkeletonRows rows={4} /></div>
+  if (!agent || !enabled) return <Unavailable what="Work" agentName={agent?.name ?? 'Cato'} />
+  return (
+    <div className="page max-w-7xl">
+      <AreaHeader icon={BriefcaseBusiness} title="Work" agent={agent} tone="bg-[rgb(var(--agent-professional)/0.12)] text-[rgb(var(--agent-professional))]"
+        about="Your career in one place: jobs, skills and certificates. Tell Cato in chat and it lands here, with Undo." />
+      <WorkTab agent={agent} />
+    </div>
+  )
+}
+
+/** Whether Health, Money and Work belong in the menu: the same server switches the pages use, asked once. */
 export function useAreaSwitches(ask: boolean) {
   const health = useHealthEnabled(ask ? { key: HEALTH_AGENT_KEY } : undefined)
   const money = usePortfolioEnabled(ask ? { key: FINANCE_AGENT_KEY } : undefined)
-  return { health, money }
+  const work = useWorkEnabled(ask ? { key: PROFESSIONAL_AGENT_KEY } : undefined)
+  return { health, money, work }
 }
