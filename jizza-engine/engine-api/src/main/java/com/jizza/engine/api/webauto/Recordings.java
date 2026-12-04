@@ -21,6 +21,16 @@ public interface Recordings {
   Recording start(Access access, UUID deviceId, String url, String name);
 
   /**
+   * Record with Jizza: the same recording, plus a video of the tab and pictures the browser sends
+   * once the person has seen them, from which the AI suggests workflows (see {@link
+   * RecordWithJizza}). Refused while the feature is off.
+   */
+  default Recording start(Access access, UUID deviceId, String url, String name, boolean withJizza) {
+    if (withJizza) throw new UnsupportedOperationException("Record with Jizza is not available here");
+    return start(access, deviceId, url, name);
+  }
+
+  /**
    * Edit recording: opens a saved browser recording (its workflow) in {@code deviceId} to change
    * it there, step by step. The steps are the workflow's, read back from its graph; {@code
    * testValues} fill its inputs for the test runs made while editing. Saving it writes a new
@@ -94,7 +104,16 @@ public interface Recordings {
   record Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
                    String startUrl, int stepCount, UUID workflowId, Instant updatedAt,
                    List<RecordedStep> steps, String kind, String app, UUID sourceWorkflowId,
-                   Integer sourceVersion, JsonNode imported) {
+                   Integer sourceVersion, JsonNode imported, String source, String jizza) {
+
+    /** Without {@code source} ({@code jizza}, {@code jizza-suggestion}) and the media status. */
+    public Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
+                     String startUrl, int stepCount, UUID workflowId, Instant updatedAt,
+                     List<RecordedStep> steps, String kind, String app, UUID sourceWorkflowId,
+                     Integer sourceVersion, JsonNode imported) {
+      this(id, name, status, deviceId, deviceName, startUrl, stepCount, workflowId, updatedAt,
+          steps, kind, app, sourceWorkflowId, sourceVersion, imported, null, null);
+    }
 
     public Recording(UUID id, String name, String status, UUID deviceId, String deviceName,
                      String startUrl, int stepCount, UUID workflowId, Instant updatedAt,
@@ -124,7 +143,8 @@ public interface Recordings {
   /**
    * One review edit: {@code delete}, {@code move}, {@code relabel}, {@code map}, {@code secret},
    * {@code insertCheck}, {@code note} (why the step is there, up to 500 characters; empty
-   * clears it) or {@code update} (a {@code patch} of {@code disabled}, {@code optional},
+   * clears it), {@code accept} (a step suggested by Record with Jizza, kept as suggested),
+   * {@code merge} (into the next step, when one action can hold both) or {@code update} (a {@code patch} of {@code disabled}, {@code optional},
    * {@code timeoutMs}, {@code when}, {@code check}, {@code element}, {@code variable},
    * {@code max} or a {@code value} of one field).
    */

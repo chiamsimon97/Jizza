@@ -61,9 +61,16 @@ public class WebAutomationUseCase {
   }
 
   public Recordings.Recording startRecording(Access access, UUID deviceId, String url, String name) {
-    Recordings.Recording started = recordings.start(access, deviceId, url, name);
+    return startRecording(access, deviceId, url, name, false);
+  }
+
+  /** {@code withJizza}: Record with Jizza, with a video of the tab and AI suggestions after. */
+  public Recordings.Recording startRecording(Access access, UUID deviceId, String url, String name,
+                                             boolean withJizza) {
+    Recordings.Recording started = recordings.start(access, deviceId, url, name, withJizza);
     audit.record(access.userId(), ActorType.USER, null, "web.recording_started", started.name(),
-        Json.obj().put("recordingId", started.id().toString()).put("deviceId", deviceId.toString()));
+        Json.obj().put("recordingId", started.id().toString()).put("deviceId", deviceId.toString())
+            .put("withJizza", withJizza));
     return started;
   }
 

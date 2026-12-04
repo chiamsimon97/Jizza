@@ -365,6 +365,16 @@ jizza:
   webauto:
     ai-fix-ranking: ${JIZZA_WEBAUTO_AI_FIX_RANKING:false}
     fast-replay: ${JIZZA_WEBAUTO_FAST_REPLAY:false}
+    # Record with Jizza: a recording with a video of the tab, from which the AI suggests workflows
+    # once; the person reviews each step and the saved workflow replays without AI. Off until ready:
+    # while off, /api/web/jizza-status and the /jizza routes do not exist and the entry is hidden.
+    record-with-jizza:
+      enabled: ${JIZZA_RECORD_WITH_JIZZA_ENABLED:false}
+      max-minutes: ${JIZZA_RECORD_WITH_JIZZA_MAX_MINUTES:15}
+      max-bytes: 157286400
+      retention: P7D
+      tier: ${JIZZA_RECORD_WITH_JIZZA_TIER:STANDARD}
+      cost-cap: 1.5
 
   # Kai's Portfolio tab (family finance planning). Off until the feature is ready: while off,
   # /api/finance/** does not exist and the tab stays hidden. See docs/kai-handoff/.

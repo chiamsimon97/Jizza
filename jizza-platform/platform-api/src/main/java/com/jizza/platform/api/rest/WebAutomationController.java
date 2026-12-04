@@ -40,7 +40,7 @@ public class WebAutomationController {
 
   public record PickRequest(UUID deviceId, String sessionId, String url, String prompt) {}
 
-  public record StartRecordingRequest(UUID deviceId, String url, String name) {}
+  public record StartRecordingRequest(UUID deviceId, String url, String name, Boolean withJizza) {}
 
   public record EditStepsRequest(List<Recordings.EditOp> ops) {}
 
@@ -88,7 +88,7 @@ public class WebAutomationController {
   @PostMapping("/recordings")
   public Recordings.Recording startRecording(@RequestBody StartRecordingRequest request) {
     return web.startRecording(CurrentWorkspace.access(), request.deviceId(), request.url(),
-        request.name());
+        request.name(), Boolean.TRUE.equals(request.withJizza()));
   }
 
   @RequiresPermission(Permissions.DEVICE_USE)
