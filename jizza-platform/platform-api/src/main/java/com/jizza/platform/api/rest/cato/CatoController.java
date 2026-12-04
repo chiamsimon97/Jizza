@@ -53,6 +53,12 @@ public class CatoController {
   private final CatoPrepService prep;
   private final CatoDocumentUseCase documents;
   private com.jizza.platform.usecase.cato.people.CatoMeetingService meetings;
+  private com.jizza.platform.usecase.cato.imports.CatoImportService imports;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setImports(com.jizza.platform.usecase.cato.imports.CatoImportService imports) {
+    this.imports = imports;
+  }
 
   @org.springframework.beans.factory.annotation.Autowired
   public void setMeetings(com.jizza.platform.usecase.cato.people.CatoMeetingService meetings) {
@@ -186,6 +192,54 @@ public class CatoController {
         .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(f.filename()).build().toString())
         .header("X-Content-Type-Options", "nosniff")
         .contentType(MediaType.parseMediaType(f.contentType())).body(f.bytes());
+  }
+
+  /** Reads a LinkedIn export, CV file or JSON Resume into rows to review; nothing is saved yet. */
+  @PostMapping(path = "/imports", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ObjectNode startImport(@RequestParam("file") MultipartFile file, @RequestParam("kind") String kind,
+                                @RequestParam(value = "connections", defaultValue = "false") boolean connections) throws IOException {
+    return imports.upload(CurrentUser.userId(), kind, file.getOriginalFilename(), file.getContentType(), file.getBytes(), connections);
+  }
+
+  @GetMapping("/imports")
+  public List<ObjectNode> importsList() {
+    return imports.list(CurrentUser.userId());
+  }
+
+  @GetMapping("/imports/{id}")
+  public ObjectNode importGet(@PathVariable UUID id) {
+    return imports.get(CurrentUser.userId(), id);
+  }
+
+  @PatchMapping("/imports/{id}/rows/{key}")
+  public ObjectNode importRow(@PathVariable UUID id, @PathVariable String key, @RequestBody JsonNode body) {
+    return imports.updateRow(CurrentUser.userId(), id, key, body);
+  }
+
+  @PostMapping("/imports/{id}/save")
+  public ObjectNode importSave(@PathVariable UUID id) {
+    return imports.save(CurrentUser.userId(), id);
+  }
+
+  @DeleteMapping("/imports/{id}")
+  public ObjectNode importDiscard(@PathVariable UUID id) {
+    return imports.discard(CurrentUser.userId(), id);
+  }
+
+  /** The record as a JSON Resume file. */
+  @GetMapping("/export/json-resume")
+  public ResponseEntity<ObjectNode> exportJsonResume() {
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("resume.json").build().toString())
+        .contentType(MediaType.APPLICATION_JSON).body(imports.jsonResume(CurrentUser.userId()));
+  }
+
+  /** Every Work list as stored. */
+  @GetMapping("/export/full")
+  public ResponseEntity<ObjectNode> exportFull() {
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("work-record.json").build().toString())
+        .contentType(MediaType.APPLICATION_JSON).body(imports.fullExport(CurrentUser.userId()));
   }
 
   /** Reads today and the next week from the user's calendar connectors (times, titles, attendees). */

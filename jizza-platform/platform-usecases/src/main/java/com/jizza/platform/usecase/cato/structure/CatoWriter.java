@@ -68,6 +68,19 @@ public class CatoWriter {
     this.audit = audit;
   }
 
+  /** Where rows this thread writes come from: chat, or an import the user confirmed. */
+  private static final ThreadLocal<String> SOURCE = ThreadLocal.withInitial(() -> "chat");
+
+  /** Saves one confirmed import row with the record's own matching rules, marked as imported. */
+  public SlotWriteResult saveImported(UUID user, CatoTable t, ObjectNode values, String sourceRef) {
+    SOURCE.set("import");
+    try {
+      return save(user, t, values, sourceRef, true);
+    } finally {
+      SOURCE.remove();
+    }
+  }
+
   /** The slot name of a table: {@code certification} for cato_certification. */
   public static String slotName(CatoTable t) {
     if (t == CatoTable.LEARNING) return "learning";
@@ -452,7 +465,7 @@ public class CatoWriter {
   private ObjectNode insert(UUID user, CatoTable t, ObjectNode values, String sourceRef) {
     ObjectNode v = values.deepCopy();
     CatoRecordsUseCase.lifecycle(t, null, v);
-    v.put("source", "chat");
+    v.put("source", SOURCE.get());
     if (sourceRef != null) v.put("sourceRef", sourceRef.length() > 120 ? sourceRef.substring(0, 120) : sourceRef);
     ObjectNode row = records.insert(t.table, user, CatoRecordsUseCase.storable(v));
     audit.record(user, ActorType.AGENT, user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".added",
@@ -635,7 +648,7 @@ public class CatoWriter {
   }
 
   /** "Zoho Corporation Pvt. Ltd." and "Zoho" are one employer. */
-  static boolean sameCompany(String a, String b) {
+  public static boolean sameCompany(String a, String b) {
     return companyKey(a).equals(companyKey(b));
   }
 

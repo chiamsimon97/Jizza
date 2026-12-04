@@ -26,6 +26,18 @@ export type CatoPath = 'profile' | 'positions' | 'compensation' | 'education' | 
   | 'projects' | 'achievements' | 'goals' | 'goal-milestones' | 'goal-checkins' | 'learning' | 'reviews'
   | 'contacts' | 'applications' | 'application-events' | 'cv-versions' | 'documents' | 'contact-touches' | 'meetings'
 
+export interface CatoImportRow { key: string; kind: string; label: string; keep: boolean; inRecord?: boolean; values: Record<string, unknown> }
+
+export interface CatoImport {
+  id: string
+  kind: 'linkedin' | 'cv_file' | 'json_resume'
+  filename?: string
+  status: 'review' | 'saved' | 'discarded'
+  rows: CatoImportRow[]
+  notes: string[]
+  result?: { saved: number; updated: number; same: number; skipped: number; problems: string[] } | null
+}
+
 export interface ActionItem { id: string; text: string; due?: string; done: boolean; taskId?: string }
 
 export interface MeetingPrep {
@@ -181,6 +193,18 @@ export const catoApi = {
     api.patch<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}`, body),
   removeActionItem: (id: string, itemId: string) => api.delete<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}`),
   actionItemTask: (id: string, itemId: string) => api.post<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}/task`, {}),
+  startImport: (kind: CatoImport['kind'], file: File, connections: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', kind)
+    form.append('connections', String(connections))
+    return api.upload<CatoImport>('/api/cato/imports', form)
+  },
+  importRow: (id: string, key: string, body: { keep?: boolean; values?: Record<string, unknown> }) =>
+    api.patch<CatoImport>(`/api/cato/imports/${encodeURIComponent(id)}/rows/${encodeURIComponent(key)}`, body),
+  saveImport: (id: string) => api.post<CatoImport>(`/api/cato/imports/${encodeURIComponent(id)}/save`, {}),
+  discardImport: (id: string) => api.delete<CatoImport>(`/api/cato/imports/${encodeURIComponent(id)}`),
+  exportUrl: (what: 'json-resume' | 'full') => `/api/cato/export/${what}`,
   documentUrl: (id: string) => `/api/cato/documents/${encodeURIComponent(id)}/file`,
   resetConfig: (key: string) => api.delete<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`),
 }

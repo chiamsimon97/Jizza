@@ -12,11 +12,11 @@ import java.util.List;
  * tabs (whichever the file uses), CRLF or LF, and a byte-order mark. Text that is not UTF-8 is read
  * as Windows-1252, which is what spreadsheet apps save in India.
  */
-final class Csv {
+public final class Csv {
 
   private Csv() {}
 
-  static List<List<String>> read(byte[] bytes, int maxRows) {
+  public static List<List<String>> read(byte[] bytes, int maxRows) {
     String text = decode(bytes);
     if (!text.isEmpty() && text.charAt(0) == '﻿') text = text.substring(1);
     char sep = separator(text);

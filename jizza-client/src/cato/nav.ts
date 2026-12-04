@@ -1,7 +1,7 @@
-import { Award, CalendarDays, FileText, Search, Users, FolderOpen, BriefcaseBusiness, ClipboardCheck, GraduationCap, Home, MessagesSquare, Rocket, Settings, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react'
+import { Award, CalendarDays, Import, FileText, Search, Users, FolderOpen, BriefcaseBusiness, ClipboardCheck, GraduationCap, Home, MessagesSquare, Rocket, Settings, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react'
 import type { CatoPath } from '@/api/cato'
 
-export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications' | 'projects' | 'goals' | 'reviews' | 'appraisal' | 'jobs' | 'cv' | 'people' | 'meetings' | 'documents' | 'settings'
+export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications' | 'projects' | 'goals' | 'reviews' | 'appraisal' | 'jobs' | 'cv' | 'people' | 'meetings' | 'documents' | 'import' | 'settings'
 
 export interface WorkView {
   key: WorkViewKey
@@ -32,6 +32,7 @@ export const WORK_VIEWS: WorkView[] = [
   { key: 'people', label: 'People', icon: Users, path: 'contacts', ask: 'About people I work with: ', example: 'Priya is my manager at Zoho.' },
   { key: 'meetings', label: 'Meetings', icon: CalendarDays, path: 'meetings', ask: 'About my work meetings: ', example: 'In today\'s 1:1 with Priya we decided I move to the platform team.' },
   { key: 'documents', label: 'Documents', icon: FolderOpen, path: 'documents', ask: 'About my work documents: ', example: '' },
+  { key: 'import', label: 'Import and export', icon: Import, ask: 'About importing my work record: ', example: '' },
   { key: 'settings', label: 'Settings', icon: Settings, ask: 'About Cato settings: ', example: '' },
 ]
 

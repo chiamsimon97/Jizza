@@ -52,7 +52,7 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   public static final String MEETINGS = "cato_meetings";
 
   static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications",
-      "projects", "goals", "reviews", "appraisal", "jobs", "cv", "people", "documents", "meetings");
+      "projects", "goals", "reviews", "appraisal", "jobs", "cv", "people", "documents", "meetings", "import");
 
   static final Map<String, ActionType> TYPES = Map.of(FIND, ActionType.READ, SAVE, ActionType.DRAFT,
       SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT, SKILL_GAP, ActionType.READ,

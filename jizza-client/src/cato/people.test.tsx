@@ -56,3 +56,29 @@ describe('Cato people and meetings', () => {
     expect(screen.getByText('Book the review')).toBeInTheDocument()
   })
 })
+
+describe('Cato imports', () => {
+  it('reads a file, lets the user untick a row, and saves', async () => {
+    const { ImportView } = await import('./ImportView')
+    const imp = { id: 'i1', kind: 'linkedin' as const, status: 'review' as const, notes: ['3 connections were left out.'],
+      rows: [
+        { key: 'r1', kind: 'position', label: 'Experience: Engineer at Zoho', keep: true, values: {} },
+        { key: 'r2', kind: 'skill', label: 'Skills: Kotlin', keep: true, inRecord: true, values: {} },
+      ] }
+    const start = vi.spyOn(catoApi, 'startImport').mockResolvedValue(imp)
+    const row = vi.spyOn(catoApi, 'importRow').mockResolvedValue({ ...imp, rows: [imp.rows[0], { ...imp.rows[1], keep: false }] })
+    const save = vi.spyOn(catoApi, 'saveImport').mockResolvedValue({ ...imp, status: 'saved', result: { saved: 1, updated: 0, same: 0, skipped: 1, problems: [] } })
+    render(<ImportView />, { wrapper: wrap() })
+    const file = new File(['PK'], 'export.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByLabelText('File'), { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: /Read the file/ }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith('linkedin', file, false))
+    expect(await screen.findByText('Already in your record')).toBeInTheDocument()
+    expect(screen.getByText('3 connections were left out.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kotlin Already in your record' }))
+    await waitFor(() => expect(row).toHaveBeenCalledWith('i1', 'r2', { keep: false }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 1 rows' }))
+    expect(await screen.findByText(/Saved 1 new, updated 0, 0 already in your record, 1 skipped/)).toBeInTheDocument()
+    expect(save).toHaveBeenCalledWith('i1')
+  })
+})

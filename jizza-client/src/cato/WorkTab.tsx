@@ -6,6 +6,7 @@ import { catoApi, type CatoFormDef, type CatoPath, type CatoRow } from '@/api/ca
 import { AppraisalView, GoalDetail, SettingsView, SkillsMapPanel } from './GrowthViews'
 import { CvView, DocumentsView, JobsView } from './JobViews'
 import { MeetingsView, PeopleView } from './PeopleViews'
+import { ImportView } from './ImportView'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { confirmAction } from '@/components/ui/confirm'
@@ -71,6 +72,7 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
           {view.key === 'documents' && <DocumentsView />}
           {view.key === 'people' && <PeopleView view={view} />}
           {view.key === 'meetings' && <MeetingsView view={view} />}
+          {view.key === 'import' && <ImportView />}
           {view.path && !['profile', 'projects', 'goals', 'jobs', 'cv', 'documents', 'people', 'meetings'].includes(view.key) && <RecordList view={view} path={view.path} />}
         </ErrorBoundary>
         <TellCato agentName={agent.name} view={view} />
