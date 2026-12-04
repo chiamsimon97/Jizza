@@ -24,6 +24,47 @@ export interface CatoFormDef {
 /** The lists of the Work record, by the path the API uses. */
 export type CatoPath = 'profile' | 'positions' | 'compensation' | 'education' | 'skills' | 'certifications'
   | 'projects' | 'achievements' | 'goals' | 'goal-milestones' | 'goal-checkins' | 'learning' | 'reviews'
+  | 'contacts' | 'applications' | 'application-events' | 'cv-versions' | 'documents'
+
+/** A CV version's content: lines copied from the record (spec 5.3), edited by the user. */
+export interface CvContent {
+  header?: { headline?: string; location?: string; links?: string[]; languages?: string[] }
+  summary?: string
+  experience?: { positionId?: string; employer: string; title: string; from?: string; to?: string; location?: string; bullets: string[] }[]
+  projects?: { projectId?: string; name: string; role?: string; outcome?: string; description?: string; skills?: string[] }[]
+  achievements?: { achievementId?: string; title: string; metricText?: string; onDate?: string }[]
+  skills?: string[]
+  education?: { institute: string; degree?: string; field?: string; startYear?: number; endYear?: number; gradeText?: string }[]
+  certifications?: { name: string; issuer?: string; issuedOn?: string; expiresOn?: string }[]
+  match?: JobMatch
+}
+
+export interface JobMatch {
+  backed: { item: string; by: string[] }[]
+  notBacked: string[]
+  rule: string
+}
+
+export interface StarStory {
+  from: 'project' | 'achievement'
+  id: string
+  title: string
+  situation: string
+  task: string
+  action: string
+  result: string
+  skills?: string[]
+}
+
+export interface InterviewPrep {
+  application: { id: string; company: string; role: string; stage: string | null }
+  match?: JobMatch
+  noDescription?: string
+  stories: StarStory[]
+  rounds: { kind: string; onDate?: string; stage?: string; roundName?: string; interviewer?: string; mode?: string; prepNotes?: string; outcome?: string }[]
+  people: { id: string; name: string; company?: string; role?: string; relation?: string }[]
+  rule: string
+}
 
 export interface CatoHome {
   profile: CatoRow | Record<string, unknown>
@@ -112,5 +153,16 @@ export const catoApi = {
     api.get<AppraisalPack>(`/api/cato/appraisal?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   config: () => api.get<CatoConfigItem[]>('/api/cato/config'),
   putConfig: (key: string, value: number | boolean) => api.put<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`, { value }),
+  buildCv: (body: { name?: string; target?: string; description?: string }) => api.post<CatoRow>('/api/cato/cv-versions/build', body),
+  saveCv: (id: string, content: CvContent) => api.put<CatoRow>(`/api/cato/cv-versions/${encodeURIComponent(id)}/content`, content),
+  cvText: (id: string) => api.get<{ text: string }>(`/api/cato/cv-versions/${encodeURIComponent(id)}/text`),
+  prep: (applicationId: string) => api.get<InterviewPrep>(`/api/cato/applications/${encodeURIComponent(applicationId)}/prep`),
+  uploadDocument: (file: File, details: Record<string, unknown>) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('details', JSON.stringify(details))
+    return api.upload<CatoRow>('/api/cato/documents', form)
+  },
+  documentUrl: (id: string) => `/api/cato/documents/${encodeURIComponent(id)}/file`,
   resetConfig: (key: string) => api.delete<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`),
 }

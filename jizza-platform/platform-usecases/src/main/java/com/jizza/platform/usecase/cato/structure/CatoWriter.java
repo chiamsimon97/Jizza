@@ -51,7 +51,8 @@ public class CatoWriter {
   /** The kinds a fact can be, in slot order. */
   public static final List<CatoTable> KINDS = List.of(CatoTable.PROFILE, CatoTable.POSITION,
       CatoTable.COMPENSATION, CatoTable.EDUCATION, CatoTable.SKILL, CatoTable.CERTIFICATION,
-      CatoTable.PROJECT, CatoTable.ACHIEVEMENT, CatoTable.GOAL, CatoTable.LEARNING, CatoTable.REVIEW);
+      CatoTable.PROJECT, CatoTable.ACHIEVEMENT, CatoTable.GOAL, CatoTable.LEARNING, CatoTable.REVIEW,
+      CatoTable.CONTACT, CatoTable.APPLICATION, CatoTable.APPLICATION_EVENT);
 
   private static final Set<String> COMPANY_WORDS = Set.of("pvt", "private", "ltd", "limited", "inc",
       "llp", "llc", "corp", "corporation", "co", "plc", "gmbh");
@@ -91,6 +92,16 @@ public class CatoWriter {
       if (y.canConvertToInt() && y.asInt() > 0 && y.asInt() <= 50) validYears = y.asInt();
     }
     values.remove("id");
+    // Names that stand for rows: the company of an application, the person who referred.
+    String company = t == CatoTable.APPLICATION_EVENT || t == CatoTable.COMPENSATION ? textOf(values.remove("company")) : null;
+    String role = t == CatoTable.APPLICATION_EVENT ? textOf(values.remove("role")) : null;
+    String referrer = t == CatoTable.APPLICATION ? textOf(values.remove("referrerName")) : null;
+    if (company != null) {
+      Optional<ObjectNode> app = application(user, company, role);
+      if (app.isEmpty() && t == CatoTable.APPLICATION_EVENT) return SlotWriteResult.rejected("No application at " + company);
+      app.ifPresent(a -> values.put("applicationId", a.path("id").asText()));
+      if (app.isPresent() && t == CatoTable.COMPENSATION && !values.has("kind")) values.put("kind", "offer");
+    }
     ObjectNode clean;
     try {
       clean = CatoRecordsUseCase.clean(t, values, false);
@@ -104,8 +115,12 @@ public class CatoWriter {
       clean.put("expiresOn", LocalDate.parse(clean.get("issuedOn").asText()).plusYears(validYears).toString());
     }
     if (clean.isEmpty()) return SlotWriteResult.rejected("Nothing to save");
+    if (t == CatoTable.APPLICATION && referrer != null) {
+      clean.put("referrerContactId", contact(user, referrer, clean, sourceRef).path("id").asText());
+      if (!clean.has("channel")) clean.put("channel", "referral");
+    }
     if (t == CatoTable.COMPENSATION && !force) {
-      if (!clean.has("positionId")) currentJobs(user).stream().findFirst()
+      if (!clean.has("positionId") && !clean.has("applicationId")) currentJobs(user).stream().findFirst()
           .ifPresent(j -> clean.put("positionId", j.path("id").asText()));
       return SlotWriteResult.confirm(formCard(user, t, clean, null, null, null), summary(t, clean));
     }
@@ -135,6 +150,16 @@ public class CatoWriter {
         if (!clean.has("kind")) clean.put("kind", "feedback_received");
         yield saveMatched(user, t, clean, sourceRef,
             r -> Objects.equals(text(r, "kind"), text(clean, "kind")) && Objects.equals(text(r, "onDate"), text(clean, "onDate")));
+      }
+      case CONTACT -> saveMatched(user, t, clean, sourceRef,
+          r -> same(r, clean, "name") && Objects.equals(company(text(r, "company")), company(text(clean, "company"))));
+      case APPLICATION -> saveApplication(user, clean, sourceRef);
+      case APPLICATION_EVENT -> {
+        if (!clean.has("onDate")) clean.put("onDate", today().toString());
+        if (!clean.has("kind")) clean.put("kind", clean.has("roundName") || clean.has("interviewer") ? "interview" : "note");
+        yield saveMatched(user, t, clean, sourceRef,
+            r -> Objects.equals(text(r, "applicationId"), text(clean, "applicationId"))
+                && Objects.equals(text(r, "onDate"), text(clean, "onDate")) && Objects.equals(text(r, "kind"), text(clean, "kind")));
       }
       default -> SlotWriteResult.rejected("Cato keeps " + t.noun.toLowerCase(Locale.ROOT) + " rows only from its page");
     };
@@ -221,6 +246,53 @@ public class CatoWriter {
     ObjectNode before = Json.obj().put("_created", true);
     before.set("_sideEffects", Json.mapper().valueToTree(applied));
     return new SlotWriteResult(SlotWriteResult.Status.SAVED, ref(CatoTable.POSITION, row), summary, before, null, null);
+  }
+
+  private SlotWriteResult saveApplication(UUID user, ObjectNode values, String sourceRef) {
+    Optional<ObjectNode> found = application(user, values.path("company").asText(), text(values, "role"));
+    if (found.isPresent()) {
+      SlotWriteResult r = change(user, CatoTable.APPLICATION, found.get(), values, List.of("company", "role"), false);
+      if (r.status() == SlotWriteResult.Status.UPDATED) {
+        useCase.stageEvent(user, found.get(), records.get(CatoTable.APPLICATION.table, user,
+            UUID.fromString(found.get().path("id").asText())).orElseThrow(), "chat");
+      }
+      return r;
+    }
+    if (!values.has("role")) return SlotWriteResult.rejected("An application needs the role");
+    if (!values.has("stage")) values.put("stage", "applied");
+    ObjectNode row = insert(user, CatoTable.APPLICATION, values, sourceRef);
+    useCase.stageEvent(user, null, row, "chat");
+    return SlotWriteResult.saved(ref(CatoTable.APPLICATION, row), summary(CatoTable.APPLICATION, values));
+  }
+
+  /** The open application at a company (and role, when given), newest first. */
+  public Optional<ObjectNode> application(UUID user, String company, String role) {
+    if (company == null || company.isBlank()) return Optional.empty();
+    return records.list(CatoTable.APPLICATION.table, user, Map.of()).stream()
+        .filter(a -> sameCompany(a.path("company").asText(), company))
+        .filter(a -> role == null || norm(a.path("role").asText()).equals(norm(role)))
+        .sorted(java.util.Comparator.comparing((ObjectNode a) -> a.path("createdAt").asText()).reversed())
+        .findFirst();
+  }
+
+  /** The contact by that name, made when new (a referrer says where they work: the application's company). */
+  private ObjectNode contact(UUID user, String name, ObjectNode app, String sourceRef) {
+    String company = app.path("company").asText(null);
+    for (ObjectNode c : records.list(CatoTable.CONTACT.table, user, Map.of())) {
+      if (norm(c.path("name").asText()).equals(norm(name))) return c;
+    }
+    ObjectNode v = Json.obj().put("name", name.strip()).put("relation", "referrer");
+    if (company != null) v.put("company", company);
+    v.put("howMet", "Referred you to " + (company == null ? "a job" : company));
+    return insert(user, CatoTable.CONTACT, v, sourceRef);
+  }
+
+  private static String textOf(JsonNode n) {
+    return n == null || n.isNull() || n.asText().isBlank() ? null : n.asText().strip();
+  }
+
+  private static String company(String s) {
+    return s == null ? "" : companyKey(s);
   }
 
   /** A title step keeps the job's place, type and way of working unless the user said otherwise. */
@@ -403,6 +475,13 @@ public class CatoWriter {
       case GOAL_MILESTONE -> v.path("title").asText();
       case GOAL_CHECKIN -> "check-in " + v.path("onDate").asText("");
       case LEARNING -> v.path("title").asText() + (text(v, "status") == null ? "" : " (" + text(v, "status") + ")");
+      case CONTACT -> v.path("name").asText() + (text(v, "company") == null ? "" : " (" + text(v, "company") + ")");
+      case APPLICATION -> v.path("role").asText() + " at " + v.path("company").asText()
+          + (text(v, "stage") == null ? "" : ", " + text(v, "stage"));
+      case APPLICATION_EVENT -> v.path("kind").asText("note").replace('_', ' ')
+          + (text(v, "roundName") == null ? "" : " " + text(v, "roundName")) + " on " + v.path("onDate").asText("");
+      case CV_VERSION -> v.path("name").asText();
+      case DOCUMENT -> v.path("title").asText();
       case REVIEW -> v.path("kind").asText("feedback_received").replace('_', ' ')
           + (text(v, "personName") == null ? "" : " with " + text(v, "personName"))
           + (text(v, "onDate") == null ? "" : " on " + text(v, "onDate"));
@@ -458,10 +537,10 @@ public class CatoWriter {
 
   /** "Zoho Corporation Pvt. Ltd." and "Zoho" are one employer. */
   static boolean sameCompany(String a, String b) {
-    return company(a).equals(company(b));
+    return companyKey(a).equals(companyKey(b));
   }
 
-  private static String company(String s) {
+  private static String companyKey(String s) {
     List<String> words = new ArrayList<>(List.of(norm(s).split(" ")));
     while (words.size() > 1 && COMPANY_WORDS.contains(words.get(words.size() - 1))) words.remove(words.size() - 1);
     return String.join(" ", words);

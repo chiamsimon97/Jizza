@@ -34,12 +34,14 @@ public class CatoRecordsUseCase {
 
   /** Fields whose column has a default and can't hold null: a null sent for them is ignored. */
   private static final Set<String> KEEP_DEFAULT = Set.of("employmentType", "skillGroup", "kind", "currency",
-      "status", "top", "personal", "targetLevel", "onDate");
+      "status", "top", "personal", "targetLevel", "onDate", "relation", "channel", "stage");
 
   /** REF fields and the table their id must name. */
   private static final Map<String, CatoTable> REFS = Map.of(
       "positionId", CatoTable.POSITION, "parentPositionId", CatoTable.POSITION,
-      "projectId", CatoTable.PROJECT, "goalId", CatoTable.GOAL);
+      "projectId", CatoTable.PROJECT, "goalId", CatoTable.GOAL, "applicationId", CatoTable.APPLICATION,
+      "cvVersionId", CatoTable.CV_VERSION, "referrerContactId", CatoTable.CONTACT, "contactId", CatoTable.CONTACT,
+      "certificationId", CatoTable.CERTIFICATION);
 
   /** Rows of one kind an account may hold. */
   public static final int MAX_ROWS = 500;
@@ -115,6 +117,7 @@ public class CatoRecordsUseCase {
   public ObjectNode create(UUID user, CatoTable t, JsonNode body, String source, String sourceRef) {
     requireOn();
     if (t.single) return putProfile(user, body, source, sourceRef);
+    if (t == CatoTable.DOCUMENT) throw new ValidationException("Upload the file to add a document.");
     if (records.list(t.table, user, Map.of()).size() >= MAX_ROWS) {
       throw new ValidationException("Your Work record can hold at most " + MAX_ROWS + " of these.");
     }
@@ -130,10 +133,34 @@ public class CatoRecordsUseCase {
     lifecycle(t, null, values);
     values.put("source", SOURCES.contains(source) ? source : "manual");
     if (sourceRef != null) values.put("sourceRef", cut(sourceRef, 120));
+    if (t == CatoTable.CONTACT && contactNamed(user, values.path("name").asText(), values.path("company").asText(null)).isPresent()) {
+      throw new ValidationException(values.path("name").asText() + " is already in your people.");
+    }
     ObjectNode row = records.insert(t.table, user, storable(values));
+    if (t == CatoTable.APPLICATION) stageEvent(user, null, row, source);
     audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".added",
         row.path("id").asText(), null);
     return row;
+  }
+
+  /** A contact with this name at this company (both compared without case). */
+  public Optional<ObjectNode> contactNamed(UUID user, String name, String company) {
+    String n = name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+    String c = company == null ? "" : company.strip().toLowerCase(Locale.ROOT);
+    return records.list(CatoTable.CONTACT.table, user, Map.of()).stream()
+        .filter(r -> r.path("name").asText().strip().toLowerCase(Locale.ROOT).equals(n)
+            && r.path("company").asText("").strip().toLowerCase(Locale.ROOT).equals(c))
+        .findFirst();
+  }
+
+  /** A stage change on an application leaves an update on its timeline. */
+  public void stageEvent(UUID user, ObjectNode before, ObjectNode after, String source) {
+    String was = before == null ? null : before.path("stage").asText(null);
+    String now = after.path("stage").asText(null);
+    if (now == null || now.equals(was)) return;
+    ObjectNode e = com.jizza.engine.api.util.Json.obj().put("applicationId", after.path("id").asText())
+        .put("kind", "stage_change").put("stage", now).put("source", SOURCES.contains(source) ? source : "manual");
+    records.insert(CatoTable.APPLICATION_EVENT.table, user, e);
   }
 
   /** Changes the fields sent; a field sent as null is cleared unless the form needs it. */
@@ -155,6 +182,7 @@ public class CatoRecordsUseCase {
     lifecycle(t, current, values);
     ObjectNode row = values.isEmpty() ? current
         : records.update(t.table, user, id, storable(values)).orElseThrow(() -> new NotFoundException(t.noun, id));
+    if (t == CatoTable.APPLICATION) stageEvent(user, current, row, source);
     audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".updated",
         id.toString(), null);
     return row;
@@ -257,6 +285,11 @@ public class CatoRecordsUseCase {
         if (!values.has("progressPct")) values.put("progressPct", 100);
       }
     }
+    if (t == CatoTable.APPLICATION) {
+      String stage = values.has("stage") ? values.get("stage").asText() : current == null ? "applied" : null;
+      boolean dated = values.hasNonNull("appliedOn") || (current != null && current.hasNonNull("appliedOn"));
+      if (stage != null && !"saved".equals(stage) && !dated) values.put("appliedOn", today);
+    }
     if (current == null && (t == CatoTable.GOAL || t == CatoTable.LEARNING) && values.has("metOn") && values.get("metOn").isNull()) {
       values.remove("metOn");
     }
@@ -284,7 +317,7 @@ public class CatoRecordsUseCase {
     return null;
   }
 
-  private void checkRefs(UUID user, ObjectNode values, UUID self) {
+  public void checkRefs(UUID user, ObjectNode values, UUID self) {
     for (var ref : REFS.entrySet()) {
       JsonNode v = values.get(ref.getKey());
       if (v == null || v.isNull()) continue;

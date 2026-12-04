@@ -104,6 +104,13 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
   /** While on, health cover is Vita's: Kai's chat form no longer offers or saves it. */
   private final boolean healthOn;
   private final List<ToolSpec> specs;
+  /** Cato's current pay, when the professional switch is on (read-only, spec 3.3). */
+  private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPay> catoPay;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setCatoPay(ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPay> catoPay) {
+    this.catoPay = catoPay;
+  }
 
   public FinanceToolProvider(AgentDirectory agents, ObjectProvider<FinHealthUseCase> health,
                              ObjectProvider<FinCashFlowUseCase> cashFlow,
@@ -323,6 +330,11 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
           .put("reason", a.path("reason").asText()).put("layer", a.path("layer").asText())
           .set("impactPoints", a.get("impactPoints"));
     }
+    var pay = catoPay == null ? null : catoPay.getIfAvailable();
+    var ctc = pay == null ? java.util.Optional.<com.jizza.platform.usecase.cato.jobs.CatoPay.CurrentCtc>empty()
+        : pay.currentCtc(user);
+    ctc.ifPresent(c -> out.putObject("currentCtcFromWork").put("amount", c.amount()).put("currency", c.currency())
+        .put("employer", c.employer()).put("note", "Yearly CTC from the job in Cato's Work record (read-only here)."));
     out.put("note", "Figures are Kai's engine results. Unknown checks had no data and are not counted.");
     return out;
   }

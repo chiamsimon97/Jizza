@@ -18,8 +18,16 @@ export function CatoFields({ fields, values, onChange }: {
   const { data: jobs } = useQuery({ queryKey: catoKeys.list('positions'), queryFn: () => catoApi.list('positions'), enabled: refs.has('positionId') })
   const { data: projects } = useQuery({ queryKey: catoKeys.list('projects'), queryFn: () => catoApi.list('projects'), enabled: refs.has('projectId') })
   const { data: goals } = useQuery({ queryKey: catoKeys.list('goals'), queryFn: () => catoApi.list('goals'), enabled: refs.has('goalId') })
+  const { data: apps } = useQuery({ queryKey: catoKeys.list('applications'), queryFn: () => catoApi.list('applications'), enabled: refs.has('applicationId') })
+  const { data: cvs } = useQuery({ queryKey: catoKeys.list('cv-versions'), queryFn: () => catoApi.list('cv-versions'), enabled: refs.has('cvVersionId') })
+  const { data: people } = useQuery({ queryKey: catoKeys.list('contacts'), queryFn: () => catoApi.list('contacts'), enabled: refs.has('referrerContactId') || refs.has('contactId') })
+  const { data: certs } = useQuery({ queryKey: catoKeys.list('certifications'), queryFn: () => catoApi.list('certifications'), enabled: refs.has('certificationId') })
   const optionsFor = (name: string) => name === 'projectId' ? (projects ?? []).map(p => ({ value: p.id, label: String(p.name) }))
     : name === 'goalId' ? (goals ?? []).map(g => ({ value: g.id, label: String(g.title) }))
+    : name === 'applicationId' ? (apps ?? []).map(a => ({ value: a.id, label: `${String(a.role)} at ${String(a.company)}` }))
+    : name === 'cvVersionId' ? (cvs ?? []).map(c => ({ value: c.id, label: String(c.name) }))
+    : name === 'referrerContactId' || name === 'contactId' ? (people ?? []).map(c => ({ value: c.id, label: c.company ? `${String(c.name)} (${String(c.company)})` : String(c.name) }))
+    : name === 'certificationId' ? (certs ?? []).map(c => ({ value: c.id, label: String(c.name) }))
     : (jobs ?? []).map(j => ({ value: j.id, label: `${String(j.title)} at ${String(j.employer)}` }))
   return (
     <div className="grid gap-3 sm:grid-cols-2">

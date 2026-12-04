@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, ChevronDown, ChevronRight, MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { catoApi, type CatoFormDef, type CatoPath, type CatoRow } from '@/api/cato'
 import { AppraisalView, GoalDetail, SettingsView, SkillsMapPanel } from './GrowthViews'
+import { CvView, DocumentsView, JobsView } from './JobViews'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { confirmAction } from '@/components/ui/confirm'
@@ -64,7 +65,10 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
           )}
           {view.key === 'appraisal' && <AppraisalView />}
           {view.key === 'settings' && <SettingsView />}
-          {view.path && !['profile', 'projects', 'goals'].includes(view.key) && <RecordList view={view} path={view.path} />}
+          {view.key === 'jobs' && <JobsView view={view} />}
+          {view.key === 'cv' && <CvView view={view} />}
+          {view.key === 'documents' && <DocumentsView />}
+          {view.path && !['profile', 'projects', 'goals', 'jobs', 'cv', 'documents'].includes(view.key) && <RecordList view={view} path={view.path} />}
         </ErrorBoundary>
         <TellCato agentName={agent.name} view={view} />
       </div>
@@ -223,7 +227,7 @@ function ProfileView() {
 // ── Lists ─────────────────────────────────────────────────────────────────────
 
 /** The line under a row's title, per list. */
-function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: string; sub: string } {
+export function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: string; sub: string } {
   switch (path) {
     case 'positions':
       return { title: `${String(r.title)} · ${String(r.employer)}`, sub: [spanLabel(r), r.location, r.employmentType && r.employmentType !== 'full_time' ? choiceLabel(String(r.employmentType)) : ''].filter(Boolean).join(' · ') }
@@ -243,8 +247,15 @@ function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: stri
       return { title: String(r.title), sub: [r.kind ? choiceLabel(String(r.kind)) : '', r.provider, r.status ? choiceLabel(String(r.status)) : '', r.progressPct != null ? `${String(r.progressPct)}%` : ''].filter(Boolean).join(' · ') }
     case 'reviews':
       return { title: `${choiceLabel(String(r.kind ?? 'feedback_received'))}${r.personName ? ` · ${String(r.personName)}` : ''}`, sub: [r.onDate, r.ratingText, r.strengths].filter(Boolean).join(' · ') }
+    case 'contacts':
+      return { title: String(r.name), sub: [r.role, r.company, r.relation ? choiceLabel(String(r.relation)) : '', r.howMet].filter(Boolean).join(' · ') }
+    case 'applications':
+      return { title: `${String(r.role)} · ${String(r.company)}`, sub: [r.stage ? choiceLabel(String(r.stage)) : '', r.channel ? `via ${choiceLabel(String(r.channel)).toLowerCase()}` : '', r.appliedOn ? `applied ${String(r.appliedOn)}` : '', r.nextAction ? `next: ${String(r.nextAction)}${r.nextActionOn ? ` on ${String(r.nextActionOn)}` : ''}` : ''].filter(Boolean).join(' · ') }
+    case 'cv-versions':
+      return { title: String(r.name), sub: [r.target ? `for ${String(r.target)}` : '', r.createdBy === 'cato' ? 'built by Cato' : '', typeof r.createdAt === 'string' ? r.createdAt.slice(0, 10) : ''].filter(Boolean).join(' · ') }
     case 'compensation': {
       const job = jobs.find(j => j.id === r.positionId)
+      if (r.applicationId) return { title: `${choiceLabel(String(r.kind ?? 'offer'))} ${rupees(r.amount)}`, sub: ['Offer on an application', r.note].filter(Boolean).join(' · ') }
       return { title: `${choiceLabel(String(r.kind ?? 'ctc'))} ${rupees(r.amount)}`, sub: [job ? `${String(job.title)} at ${String(job.employer)}` : '', r.effectiveFrom ? `from ${String(r.effectiveFrom)}` : '', r.note].filter(Boolean).join(' · ') }
     }
     default:
@@ -252,7 +263,7 @@ function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: stri
   }
 }
 
-function RecordList({ view, path, detail }: { view: WorkView; path: CatoPath; detail?: (row: CatoRow) => ReactNode }) {
+export function RecordList({ view, path, detail }: { view: WorkView; path: CatoPath; detail?: (row: CatoRow) => ReactNode }) {
   const qc = useQueryClient()
   const forms = useForms()
   const rows = useQuery({ queryKey: catoKeys.list(path), queryFn: () => catoApi.list(path) })

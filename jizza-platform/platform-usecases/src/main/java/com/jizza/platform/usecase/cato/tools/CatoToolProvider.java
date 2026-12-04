@@ -47,13 +47,15 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   public static final String SKILL_GAP = "cato_skill_gap";
   public static final String APPRAISAL = "cato_appraisal_pack";
   public static final String SKILLS_MAP = "cato_skills_map";
+  public static final String BUILD_CV = "cato_build_cv";
+  public static final String PREPARE = "cato_prepare";
 
   static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications",
-      "projects", "goals", "reviews", "appraisal");
+      "projects", "goals", "reviews", "appraisal", "jobs", "cv", "people", "documents");
 
   static final Map<String, ActionType> TYPES = Map.of(FIND, ActionType.READ, SAVE, ActionType.DRAFT,
       SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT, SKILL_GAP, ActionType.READ,
-      APPRAISAL, ActionType.READ, SKILLS_MAP, ActionType.READ);
+      APPRAISAL, ActionType.READ, SKILLS_MAP, ActionType.READ, BUILD_CV, ActionType.DRAFT, PREPARE, ActionType.READ);
 
   private final AgentDirectory agents;
   private final ObjectProvider<CatoRecordsUseCase> records;
@@ -62,6 +64,15 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   private final ObjectProvider<com.jizza.platform.usecase.cato.insights.CatoInsightsUseCase> insights;
   private final boolean enabled;
   private final List<ToolSpec> specs;
+  private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoCvService> cv;
+  private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPrepService> prep;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setJobSearch(ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoCvService> cv,
+                           ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPrepService> prep) {
+    this.cv = cv;
+    this.prep = prep;
+  }
 
   public CatoToolProvider(AgentDirectory agents, ObjectProvider<CatoRecordsUseCase> records,
                           ObjectProvider<CatoWriter> writer, ObjectProvider<Structures> structures,
@@ -121,7 +132,20 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
             + "finished, feedback and goals met, from the record only, with a plain-text version. Use it for "
             + "self-reviews and brag documents; add nothing that is not in it.",
             JsonSchemas.object(props("from", JsonSchemas.string("Start date, YYYY-MM-DD"),
-                "to", JsonSchemas.string("End date, YYYY-MM-DD")), List.of("from", "to")), false, false));
+                "to", JsonSchemas.string("End date, YYYY-MM-DD")), List.of("from", "to")), false, false),
+        new ToolSpec(BUILD_CV, "Build and keep a CV version from the Work record only, ordered for a job when "
+            + "the user gives its description. Every line comes from the record; the result also lists which "
+            + "requirement lines the record backs and which it does not. Never add a skill, number or line the "
+            + "record does not hold: tell the user what is not backed instead. The user edits it on the Work page.",
+            JsonSchemas.object(props("target", JsonSchemas.string("Optional: the role or company it is for"),
+                "description", JsonSchemas.string("Optional: the pasted job description"),
+                "name", JsonSchemas.string("Optional: a name for this version")), List.of()), false, false),
+        new ToolSpec(PREPARE, "Interview prep for one job application (its id from cato_find kind "
+            + "job_application): requirement lines backed or not by the record, STAR outlines from the user's own "
+            + "projects and wins (parts marked Add are missing; ask the user, never fill them in), rounds so "
+            + "far and people they know there.",
+            JsonSchemas.object(props("applicationId", JsonSchemas.string("The application's id")),
+                List.of("applicationId")), false, false));
   }
 
   @Override
@@ -160,10 +184,31 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
         case SKILL_GAP -> ToolResult.ok(insights.getObject().gap(user, goalId(args)));
         case APPRAISAL -> ToolResult.ok(insights.getObject().appraisal(user, args.path("from").asText(null),
             args.path("to").asText(null)));
+        case BUILD_CV -> ToolResult.ok(buildCv(user, args));
+        case PREPARE -> ToolResult.ok(prep.getObject().prepare(user, id(args, "applicationId")));
         default -> ToolResult.error("Unknown tool " + call.name());
       };
-    } catch (ValidationException bad) {
+    } catch (ValidationException | com.jizza.engine.api.error.NotFoundException bad) {
       return ToolResult.error(bad.getMessage());
+    }
+  }
+
+  private JsonNode buildCv(UUID user, JsonNode args) {
+    ObjectNode row = cv.getObject().build(user, args, "cato");
+    ObjectNode out = Json.obj().put("id", row.path("id").asText()).put("name", row.path("name").asText());
+    JsonNode content = row.path("content");
+    out.put("text", com.jizza.platform.usecase.cato.jobs.CatoCvService.plainText(content));
+    if (content.has("match")) out.set("match", content.get("match"));
+    out.put("url", "/career?view=cv&id=" + row.path("id").asText());
+    out.put("note", "Saved as a CV version. Give the user the link to edit it; mention lines not backed.");
+    return out;
+  }
+
+  private static UUID id(JsonNode args, String field) {
+    try {
+      return UUID.fromString(args.path(field).asText());
+    } catch (IllegalArgumentException e) {
+      throw new ValidationException(field + " must be an id from cato_find");
     }
   }
 

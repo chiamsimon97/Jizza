@@ -16,7 +16,8 @@ public class JdbcCatoRecords extends JdbcOwnedRecords implements CatoRecords {
   public static final List<String> TABLES_IN_ORDER = List.of(
       "cato_profile", "cato_position", "cato_compensation", "cato_education", "cato_skill",
       "cato_certification", "cato_project", "cato_achievement", "cato_goal", "cato_goal_milestone",
-      "cato_goal_checkin", "cato_learning_item", "cato_review", "cato_config");
+      "cato_goal_checkin", "cato_learning_item", "cato_review", "cato_config", "cato_contact",
+      "cato_cv_version", "cato_application", "cato_application_event", "cato_document");
 
   public JdbcCatoRecords(JdbcTemplate jdbc) {
     super(jdbc, TABLES_IN_ORDER, "Cato");
@@ -33,7 +34,8 @@ public class JdbcCatoRecords extends JdbcOwnedRecords implements CatoRecords {
     return jdbc().queryForList("""
         select user_id from cato_profile union select user_id from cato_position
         union select user_id from cato_certification union select user_id from cato_goal
-        union select user_id from cato_learning_item order by 1""", UUID.class);
+        union select user_id from cato_learning_item union select user_id from cato_application
+        union select user_id from cato_contact order by 1""", UUID.class);
   }
 
   @Override

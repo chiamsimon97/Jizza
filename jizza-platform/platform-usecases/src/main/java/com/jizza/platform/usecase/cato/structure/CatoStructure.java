@@ -57,6 +57,15 @@ public class CatoStructure implements AgentStructure {
     DESCRIPTIONS.put(CatoTable.REVIEW, "An appraisal, 1:1 or feedback: kind (appraisal, one_on_one, feedback_received, "
         + "feedback_given), date, with whom, rating as given, strengths, what to work on. E.g. 'My manager said my "
         + "design docs are excellent'.");
+    DESCRIPTIONS.put(CatoTable.CONTACT, "A work contact: name, company, role, relation (manager, peer, report, mentor, "
+        + "recruiter, client, other), how they met. E.g. 'Meera is a recruiter at Freshworks'.");
+    DESCRIPTIONS.put(CatoTable.APPLICATION, "A job the user applied for or is considering: company, role, how they "
+        + "applied (referral, portal, recruiter, direct), stage (saved, applied, screening, interviewing, offer, "
+        + "accepted, rejected, withdrawn), referrerName when someone referred them. E.g. 'Applied to Freshworks for "
+        + "SDE-3 via referral from Arun'.");
+    DESCRIPTIONS.put(CatoTable.APPLICATION_EVENT, "An interview round or update on an application, named by its "
+        + "company (and role): date, round, interviewer, mode, outcome. E.g. 'I have the system design round at "
+        + "Freshworks on Monday'.");
   }
 
   private final ObjectProvider<CatoWriter> writer;
@@ -87,6 +96,8 @@ public class CatoStructure implements AgentStructure {
       case PROJECT, ACHIEVEMENT -> "projects";
       case GOAL, GOAL_MILESTONE, GOAL_CHECKIN, LEARNING -> "goals";
       case REVIEW -> "reviews";
+      case CONTACT -> "people";
+      case APPLICATION, APPLICATION_EVENT, CV_VERSION, DOCUMENT -> "jobs";
     };
   }
 
@@ -97,6 +108,11 @@ public class CatoStructure implements AgentStructure {
       out.add(new Slot.Field(f.name(), f.hint(), f.required()));
     }
     if (t == CatoTable.CERTIFICATION) out.add(Slot.Field.of("validYears", "whole number of years"));
+    if (t == CatoTable.APPLICATION) out.add(Slot.Field.of("referrerName", "the person who referred them"));
+    if (t == CatoTable.APPLICATION_EVENT || t == CatoTable.COMPENSATION) {
+      out.add(Slot.Field.of("company", t == CatoTable.COMPENSATION ? "for an offer: the company offering" : "the application's company"));
+    }
+    if (t == CatoTable.APPLICATION_EVENT) out.add(Slot.Field.of("role", "the application's role, when they have two at one company"));
     return out;
   }
 

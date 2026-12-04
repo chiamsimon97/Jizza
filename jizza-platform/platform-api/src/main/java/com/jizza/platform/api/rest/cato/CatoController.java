@@ -10,6 +10,10 @@ import com.jizza.platform.usecase.cato.home.CatoHomeUseCase;
 import com.jizza.platform.usecase.cato.insights.CatoInsightsUseCase;
 import com.jizza.platform.usecase.cato.records.CatoRecordsUseCase;
 import com.jizza.platform.usecase.cato.records.CatoTable;
+import com.jizza.platform.usecase.cato.jobs.CatoCvService;
+import com.jizza.platform.usecase.cato.jobs.CatoDocumentUseCase;
+import com.jizza.platform.usecase.cato.jobs.CatoPrepService;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,6 +29,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Cato's Work record (spec 4.1), behind the professional switch: while it is off none of these
@@ -40,9 +49,16 @@ public class CatoController {
   private final CatoHomeUseCase home;
   private final CatoInsightsUseCase insights;
   private final CatoConfigService config;
+  private final CatoCvService cv;
+  private final CatoPrepService prep;
+  private final CatoDocumentUseCase documents;
 
   public CatoController(CatoRecordsUseCase records, CatoHomeUseCase home, CatoInsightsUseCase insights,
-                        CatoConfigService config) {
+                        CatoConfigService config, CatoCvService cv, CatoPrepService prep,
+                        CatoDocumentUseCase documents) {
+    this.cv = cv;
+    this.prep = prep;
+    this.documents = documents;
     this.records = records;
     this.home = home;
     this.insights = insights;
@@ -123,6 +139,49 @@ public class CatoController {
     return config.reset(CurrentUser.userId(), key);
   }
 
+  /** Builds and keeps a CV version from the record (spec 5.3): name, target, description. */
+  @PostMapping("/cv-versions/build")
+  public ObjectNode buildCv(@RequestBody(required = false) JsonNode body) {
+    records.list(CurrentUser.userId(), CatoTable.CV_VERSION);
+    return cv.build(CurrentUser.userId(), body, "user");
+  }
+
+  @PutMapping("/cv-versions/{id}/content")
+  public ObjectNode saveCv(@PathVariable UUID id, @RequestBody JsonNode content) {
+    return cv.saveContent(CurrentUser.userId(), id, content);
+  }
+
+  public record CvText(String text) {}
+
+  @GetMapping("/cv-versions/{id}/text")
+  public CvText cvText(@PathVariable UUID id) {
+    return new CvText(CatoCvService.plainText(records.get(CurrentUser.userId(), CatoTable.CV_VERSION, id).path("content")));
+  }
+
+  /** Interview prep for one application (spec 5.5). */
+  @GetMapping("/applications/{id}/prep")
+  public ObjectNode prep(@PathVariable UUID id) {
+    return prep.prepare(CurrentUser.userId(), id);
+  }
+
+  /** Keeps a work document: a PDF, PNG, JPEG or .docx up to 10 MB, with its details. */
+  @PostMapping(path = "/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ObjectNode upload(@RequestParam("file") MultipartFile file,
+                           @RequestParam(value = "details", required = false) String details) throws IOException {
+    JsonNode parsed = details == null || details.isBlank() ? null : com.jizza.engine.api.util.Json.read(details);
+    ObjectNode d = parsed instanceof ObjectNode o ? o : com.jizza.engine.api.util.Json.obj();
+    return documents.upload(CurrentUser.userId(), file.getOriginalFilename(), file.getContentType(), file.getBytes(), d);
+  }
+
+  @GetMapping("/documents/{id}/file")
+  public ResponseEntity<byte[]> documentFile(@PathVariable UUID id) {
+    var f = documents.file(CurrentUser.userId(), id);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(f.filename()).build().toString())
+        .header("X-Content-Type-Options", "nosniff")
+        .contentType(MediaType.parseMediaType(f.contentType())).body(f.bytes());
+  }
+
   @GetMapping("/{kind}")
   public List<ObjectNode> list(@PathVariable String kind) {
     return records.list(CurrentUser.userId(), table(kind));
@@ -146,6 +205,10 @@ public class CatoController {
   @DeleteMapping("/{kind}/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String kind, @PathVariable UUID id) {
+    if (table(kind) == CatoTable.DOCUMENT) {
+      documents.delete(CurrentUser.userId(), id);
+      return;
+    }
     records.delete(CurrentUser.userId(), table(kind), id, "manual");
   }
 

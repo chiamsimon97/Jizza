@@ -12,4 +12,5 @@ export const catoKeys = {
   gap: (goalId: string) => ['cato', 'gap', goalId] as const,
   appraisal: (from: string, to: string) => ['cato', 'appraisal', from, to] as const,
   config: ['cato', 'config'] as const,
+  prep: (applicationId: string) => ['cato', 'prep', applicationId] as const,
 }

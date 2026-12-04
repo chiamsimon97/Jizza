@@ -36,7 +36,8 @@ public enum CatoTable {
       of("parentPositionId", "Follows", Type.REF))),
 
   COMPENSATION("cato_compensation", "compensation", "Pay", "Pay", false, List.of(
-      of("positionId", "Job", Type.REF), oneOf("kind", "Kind", "ctc", "base", "bonus", "stock", "hike", "other"),
+      of("positionId", "Job", Type.REF), of("applicationId", "Application (for an offer)", Type.REF),
+      oneOf("kind", "Kind", "ctc", "base", "bonus", "stock", "hike", "offer", "other"),
       of("amount", "Amount", Type.MONEY).need(), text("currency", "Currency", 3),
       of("effectiveFrom", "From", Type.DATE), text("note", "Note", 300))),
 
@@ -93,7 +94,41 @@ public enum CatoTable {
       oneOf("kind", "Kind", "appraisal", "one_on_one", "feedback_received", "feedback_given"),
       of("onDate", "On", Type.DATE), of("periodFrom", "Period from", Type.DATE), of("periodTo", "Period to", Type.DATE),
       text("personName", "With", 160), text("ratingText", "Rating (as given)", 160), text("strengths", "Strengths", 4000),
-      text("toImprove", "To work on", 4000), text("notes", "Notes", 4000), list("goalsAgreed", "Goals agreed", 20)));
+      text("toImprove", "To work on", 4000), text("notes", "Notes", 4000), list("goalsAgreed", "Goals agreed", 20))),
+
+  CONTACT("cato_contact", "contacts", "People", "Contact", false, List.of(
+      text("name", "Name", 160).need(), text("company", "Company", 160), text("role", "Role", 160),
+      oneOf("relation", "Relation", "manager", "peer", "report", "mentor", "recruiter", "client", "referrer", "other"),
+      text("email", "Email", 200), text("phone", "Phone", 30), of("linkedinUrl", "LinkedIn", Type.URL),
+      text("howMet", "How you met", 300), integer("cadenceDays", "Keep in touch every (days)", 730),
+      of("lastContactOn", "Last in touch", Type.DATE), text("notes", "Notes", 4000))),
+
+  APPLICATION("cato_application", "applications", "Job search", "Application", false, List.of(
+      text("company", "Company", 160).need(), text("role", "Role", 160).need(), of("url", "Job link", Type.URL),
+      oneOf("channel", "How you applied", "referral", "portal", "recruiter", "direct", "other"),
+      oneOf("stage", "Stage", "saved", "applied", "screening", "interviewing", "offer", "accepted", "rejected", "withdrawn"),
+      of("appliedOn", "Applied on", Type.DATE), of("nextActionOn", "Next step on", Type.DATE),
+      text("nextAction", "Next step", 300), of("cvVersionId", "CV sent", Type.REF),
+      of("referrerContactId", "Referred by", Type.REF), text("description", "Job description", 20000),
+      text("notes", "Notes", 4000), text("closedReason", "Why it closed", 300))),
+
+  APPLICATION_EVENT("cato_application_event", "application-events", "Rounds and updates", "Update", false, List.of(
+      of("applicationId", "Application", Type.REF).need(), of("onDate", "On", Type.DATE),
+      oneOf("kind", "Kind", "stage_change", "interview", "follow_up", "note"),
+      oneOf("stage", "New stage", "saved", "applied", "screening", "interviewing", "offer", "accepted", "rejected", "withdrawn"),
+      text("roundName", "Round", 120), text("interviewer", "Interviewer", 160),
+      oneOf("mode", "Mode", "onsite", "video", "phone", "other"), text("prepNotes", "Prep notes", 4000),
+      text("outcome", "Outcome", 300))),
+
+  CV_VERSION("cato_cv_version", "cv-versions", "CVs", "CV", false, List.of(
+      text("name", "Name", 160).need(), text("target", "For (role or company)", 200),
+      text("description", "Job description", 20000))),
+
+  DOCUMENT("cato_document", "documents", "Documents", "Document", false, List.of(
+      text("title", "Title", 200).need(),
+      oneOf("kind", "Kind", "cv", "offer_letter", "relieving_letter", "experience_letter", "certificate", "appraisal_letter", "other"),
+      of("onDate", "Dated", Type.DATE), of("applicationId", "Application", Type.REF), of("positionId", "Job", Type.REF),
+      of("certificationId", "Certification", Type.REF), text("notes", "Notes", 2000)));
 
   public final String table;
   /** The path segment under /api/cato. */
