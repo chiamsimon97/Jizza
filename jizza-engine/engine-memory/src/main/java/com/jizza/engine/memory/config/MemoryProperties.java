@@ -37,6 +37,7 @@ public class MemoryProperties {
   private final Retention retention = new Retention();
   private final Access access = new Access();
   private final Review review = new Review();
+  private final StructureRouting structures = new StructureRouting();
 
   private static Map<MemoryCategory, List<String>> defaultCategoryDomains() {
     Map<MemoryCategory, List<String>> map = new EnumMap<>(MemoryCategory.class);
@@ -251,6 +252,22 @@ public class MemoryProperties {
   public Retention getRetention() { return retention; }
   public Review getReview() { return review; }
   public Access getAccess() { return access; }
+  public StructureRouting getStructures() { return structures; }
+
+  /**
+   * Facts that fit an agent's record (Kai, Vita, Cato) go into that record instead of loose
+   * memory. Off sends every fact to memory as before.
+   */
+  public static class StructureRouting {
+    private boolean enabled = true;
+    /** The slot list is left out of the learner's prompt when it grows past this. */
+    private int maxCatalogChars = 9000;
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean v) { this.enabled = v; }
+    public int getMaxCatalogChars() { return maxCatalogChars; }
+    public void setMaxCatalogChars(int v) { this.maxCatalogChars = v; }
+  }
 
   /** Read stamps: which agent was handed which memory, once per run. */
   public static class Access {

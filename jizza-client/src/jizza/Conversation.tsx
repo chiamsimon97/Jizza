@@ -28,6 +28,7 @@ import { StartRunCard } from './StartRunCard'
 import { KaiFormCard } from './KaiFormCard'
 import { OrgPostCard } from './OrgPostCard'
 import { VitaFormCard } from './VitaFormCard'
+import { StructureChips } from './StructureChips'
 import { RunInChat } from './RunInChat'
 import { matchAgents, mentionOf, mentionQuery } from './mentions'
 import { AnsweredByLabel, AskAnotherModel, CompareAnswers, DepthSwitch, ModelPicker, TeamStrip } from './ModelControls'
@@ -724,6 +725,7 @@ function MessageBubble({ msg, compact, onChoose, onOpenJob, inlineDiscussion, on
         {!msg.streaming && msg.kaiForms?.map(card => <KaiFormCard key={card.id} card={card} />)}
         {!msg.streaming && msg.orgPosts?.map(card => <OrgPostCard key={card.id} card={card} />)}
         {!msg.streaming && msg.vitaForms?.map(card => <VitaFormCard key={card.id} card={card} />)}
+        {!msg.streaming && msg.structureChips && <StructureChips chips={msg.structureChips} />}
         {!msg.streaming && msg.runs?.map(r => <RunInChat key={r.runId} runId={r.runId} name={r.name} />)}
         {!msg.streaming && msg.userSteps?.map((card, i) => (
           <UserStepsCard key={i} card={card} onSend={onSendMany} disabled={busy}

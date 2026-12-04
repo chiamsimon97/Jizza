@@ -67,6 +67,16 @@ public class SpecialistRouter {
   private final CostAccountant costs;
   private final ChatProperties props;
   private final String systemPrompt;
+  private org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.structure.Structures> structures;
+
+  /**
+   * Agents with a switched-on record structure take messages in their area too (Cato's work
+   * record), with the area in the structure's own words.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setStructures(org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.structure.Structures> structures) {
+    this.structures = structures;
+  }
 
   public SpecialistRouter(ThreadService threads, LlmClient llm, CostAccountant costs,
                           ChatProperties props) {
@@ -102,7 +112,7 @@ public class SpecialistRouter {
     try {
       String model = llm.modelFor(props.getSpecialists().getTier());
       LlmResponse response = llm.complete(model,
-          List.of(Msg.system(systemPrompt), Msg.user(prompt(candidates, message, history))), List.of());
+          List.of(Msg.system(systemPrompt + extraAreas(candidates)), Msg.user(prompt(candidates, message, history))), List.of());
       costs.record(scope.userId(), response.model() == null ? model : response.model(),
           response.inputTokens(), response.outputTokens(), "chat:specialist-route");
       return pick(response.text(), candidates);
@@ -120,9 +130,37 @@ public class SpecialistRouter {
     return costs.withinBudget(scope.userId());
   }
 
+  /** Keys whose area is already written into {@link #PROMPT}. */
+  private static final List<String> BUILT_IN_AREAS = List.of("finance", "health");
+
+  /** Areas of switched-on record structures the prompt does not already describe. */
+  String extraAreas(List<AgentEntity> candidates) {
+    StringBuilder out = new StringBuilder();
+    for (var s : enabledStructures()) {
+      if (BUILT_IN_AREAS.contains(s.agentKey())) continue;
+      boolean candidate = candidates.stream().anyMatch(a -> s.agentKey().equalsIgnoreCase(a.getKey()));
+      if (!candidate || s.routingHint() == null || s.routingHint().isBlank()) continue;
+      out.append("\n").append(s.routingHint().strip());
+    }
+    return out.isEmpty() ? "" : "\n\nMore areas:" + out;
+  }
+
+  private List<com.jizza.engine.api.structure.AgentStructure> enabledStructures() {
+    if (structures == null) return List.of();
+    var s = structures.getIfAvailable();
+    if (s == null) return List.of();
+    try {
+      return s.enabled();
+    } catch (RuntimeException e) {
+      return List.of();
+    }
+  }
+
   private List<AgentEntity> candidates(ChatScope.Scope scope) {
-    List<String> keys = props.getSpecialists().getKeys().stream()
-        .map(k -> k.toLowerCase(Locale.ROOT).strip()).toList();
+    java.util.Set<String> keys = new java.util.LinkedHashSet<>(props.getSpecialists().getKeys().stream()
+        .map(k -> k.toLowerCase(Locale.ROOT).strip()).toList());
+    // An agent whose record is switched on takes messages in its area as well.
+    for (var s : enabledStructures()) keys.add(s.agentKey().toLowerCase(Locale.ROOT));
     return threads.leads(scope.userId()).stream()
         .filter(a -> !a.isOrchestrator() && a.getKey() != null
             && keys.contains(a.getKey().toLowerCase(Locale.ROOT)))

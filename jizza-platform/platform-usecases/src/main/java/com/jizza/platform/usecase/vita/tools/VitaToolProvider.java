@@ -74,7 +74,7 @@ public class VitaToolProvider implements ToolProvider, ActionTypeSource {
       "vaccinations", "events", "summary", "settings", "sharing", "insurance", "journal", "goals", "activity",
       "connect", "insights");
   /** Fields a reading form may carry, as the user typed them (Save posts them unchanged). */
-  static final List<String> READING_FORM = List.of("kind", "value", "value2", "value3", "unit", "context",
+  public static final List<String> READING_FORM = List.of("kind", "value", "value2", "value3", "unit", "context",
       "meal", "setting", "takenAt", "note");
 
   static final Map<String, ActionType> TYPES = Map.of(
@@ -447,11 +447,33 @@ public class VitaToolProvider implements ToolProvider, ActionTypeSource {
     if (ChatScope.current().isEmpty()) {
       return ToolResult.error("There is no chat to show a form in. Point the user to the Health tab instead.");
     }
+    ArrayNode dropped = Json.mapper().createArrayNode();
+    UiAction card;
+    try {
+      card = formCard(user, args, dropped);
+    } catch (ValidationException bad) {
+      return ToolResult.error(bad.getMessage());
+    }
+    ChatScope.record(card);
+    ObjectNode out = Json.obj().put("shown", true).put("note", "The form is in the chat with what you "
+        + "filled in. Say in a sentence what the user should check, then end your turn. It is saved "
+        + "only when they press Save.");
+    if (!dropped.isEmpty()) out.set("leftOut", dropped);
+    return ToolResult.ok(out);
+  }
+
+  /**
+   * The form card for what was said, checked field by field with the Health tab's own rules; a
+   * value that would not pass is left out and named in {@code dropped}. Nothing is written. Also
+   * used when a fact from chat fits Vita's record (Agent Structures).
+   *
+   * @throws ValidationException when the form or the reading as a whole cannot be shown
+   */
+  public UiAction formCard(UUID user, JsonNode args, ArrayNode dropped) {
     String form = args.path("form").asText();
-    if (!FORMS.contains(form)) return ToolResult.error("form must be one of " + String.join(", ", FORMS));
+    if (!FORMS.contains(form)) throw new ValidationException("form must be one of " + String.join(", ", FORMS));
     PersonScope p = scopes.getObject().personOrSelf(user, uuid(args, "personId"));
     ObjectNode values = Json.obj();
-    ArrayNode dropped = Json.mapper().createArrayNode();
     if ("reading".equals(form)) {
       ObjectNode typed = Json.obj();
       args.path("values").fields().forEachRemaining(e -> {
@@ -461,7 +483,7 @@ public class VitaToolProvider implements ToolProvider, ActionTypeSource {
       try {
         VitaMeasurementUseCase.check(typed);
       } catch (ValidationException bad) {
-        return ToolResult.error("The reading would not save: " + bad.getMessage()
+        throw new ValidationException("The reading would not save: " + bad.getMessage()
             + " Ask the user for it again; do not guess.");
       }
       values.setAll(typed);
@@ -488,24 +510,24 @@ public class VitaToolProvider implements ToolProvider, ActionTypeSource {
     if (!title.isBlank()) payload.put("title", title);
     if (!intro.isBlank()) payload.put("intro", intro);
     payload.set("values", values);
-    ChatScope.record(new UiAction(FORM_CARD, payload));
-    ObjectNode out = Json.obj().put("shown", true).put("note", "The form is in the chat with what you "
-        + "filled in. Say in a sentence what the user should check, then end your turn. It is saved "
-        + "only when they press Save.");
-    if (!dropped.isEmpty()) out.set("leftOut", dropped);
-    return ToolResult.ok(out);
+    return new UiAction(FORM_CARD, payload);
+  }
+
+  /** Whether Vita's tools are on (the Health switch). */
+  public boolean enabled() {
+    return enabled;
   }
 
   /** The profile fields a chat form may carry: never the ABHA number. */
-  static final List<String> PROFILE_FORM = List.of("bloodGroup", "heightCm", "sexAtBirth", "dob",
+  public static final List<String> PROFILE_FORM = List.of("bloodGroup", "heightCm", "sexAtBirth", "dob",
       "organDonor", "preferredHospital", "preferredHospitalPhone");
 
   /** A medicine form also carries its schedule, flat: times, doseUnits, doseUnit, withFood. */
-  static final List<String> SCHEDULE_FORM = List.of("times", "doseUnits", "doseUnit", "withFood");
+  public static final List<String> SCHEDULE_FORM = List.of("times", "doseUnits", "doseUnit", "withFood");
   /** A dose form marks one time slot: its due time, the action and when it was taken. */
   static final List<String> DOSE_FORM = List.of("dueAt", "action", "takenAt", "note");
 
-  static boolean allowed(String form, String field) {
+  public static boolean allowed(String form, String field) {
     if ("profile".equals(form)) return PROFILE_FORM.contains(field);
     if ("dose".equals(form)) return DOSE_FORM.contains(field);
     if ("journal".equals(form)) return com.jizza.platform.usecase.vita.journal.VitaJournalUseCase.FORM_FIELDS.contains(field);
@@ -517,7 +539,7 @@ public class VitaToolProvider implements ToolProvider, ActionTypeSource {
         && !"documentId".equals(field) && !"documentIds".equals(field);
   }
 
-  static VitaTable table(String form) {
+  public static VitaTable table(String form) {
     return switch (form) {
       case "emergency_contact" -> VitaTable.CONTACT;
       case "condition" -> VitaTable.CONDITION;
