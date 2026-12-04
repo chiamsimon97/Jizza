@@ -4,7 +4,7 @@ import { ChevronsUpDown, Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { useSignOut } from '@/hooks/useSignOut'
-import { AccountChoices, CreateFamily, CreateOrganization, PublicBadge, accountDescription, accountIcon, accountLabel, type CreateKind } from './AccountSwitcher'
+import { AccountChoices, CreateFamily, CreateOrganization, PublicBadge, accountDescription, accountIcon, accountShortDescription, accountLabel, type CreateKind } from './AccountSwitcher'
 
 /**
  * The active account at the top of the left menu. It opens one menu with the accounts to switch
@@ -71,7 +71,7 @@ export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onN
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Open account menu"
-        title={collapsed ? `${label} · ${email}` : undefined}
+        title={collapsed ? `${label} · ${email}` : snapshot ? `${label} · ${accountDescription(snapshot)}` : undefined}
         className={`relative flex w-full items-center gap-2.5 rounded-panel border border-gray-200 bg-white py-1.5 text-left shadow-card transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 ${
           collapsed ? 'justify-center px-1' : 'px-2'
         } ${open ? 'border-gray-300 dark:border-gray-700' : ''}`}
@@ -87,7 +87,7 @@ export function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onN
                 {activePublic && <PublicBadge />}
               </span>
               <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-                {snapshot ? accountDescription(snapshot) : ''}
+                {snapshot ? accountShortDescription(snapshot) : ''}
               </span>
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-gray-400" />

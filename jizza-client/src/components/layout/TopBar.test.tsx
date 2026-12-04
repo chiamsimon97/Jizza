@@ -35,10 +35,9 @@ describe('TopBar', () => {
     await waitFor(() => expect(guardrailsApi.setPaused).toHaveBeenCalledWith(false))
   })
 
-  it('has no pause control in an Organization account, whose kill switch is personal', async () => {
+  it('shows the pause control in an Organization account too, since it pauses your own agents', async () => {
     renderWithSnapshot(<TopBar />, makeSnapshot('ORGANIZATION', 'OWNER'))
     expect(screen.getByRole('button', { name: /Ask Jizza/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Pause all' })).not.toBeInTheDocument()
-    expect(guardrailsApi.overview).not.toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: 'Pause all' })).toBeInTheDocument()
   })
 })
