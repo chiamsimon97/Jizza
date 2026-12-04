@@ -23,6 +23,7 @@ export interface CatoFormDef {
 
 /** The lists of the Work record, by the path the API uses. */
 export type CatoPath = 'profile' | 'positions' | 'compensation' | 'education' | 'skills' | 'certifications'
+  | 'projects' | 'achievements' | 'goals' | 'goal-milestones' | 'goal-checkins' | 'learning' | 'reviews'
 
 export interface CatoHome {
   profile: CatoRow | Record<string, unknown>
@@ -47,6 +48,46 @@ export interface CatoFormCardData {
   fields: CatoFieldDef[]
 }
 
+export interface SkillsMapEntry {
+  name: string
+  skillId: string | null
+  level?: string | null
+  top?: boolean
+  months: number
+  years: number
+  lastUsed?: string
+  evidence: { kind: 'position' | 'project' | 'certification' | 'learning'; id: string; label: string }[]
+  noEvidence: boolean
+}
+
+export interface GoalGap {
+  goal: CatoRow
+  needLevel: string
+  have: number
+  total: number
+  skills: { name: string; state: 'have' | 'partial' | 'missing'; level: string | null; months: number; learning: { id: string; title: string; status: string }[] }[]
+}
+
+export interface AppraisalPack {
+  from: string
+  to: string
+  achievements: CatoRow[]
+  projects: CatoRow[]
+  certifications: CatoRow[]
+  learning: CatoRow[]
+  feedback: CatoRow[]
+  goalsMet: CatoRow[]
+  text: string
+}
+
+export interface CatoConfigItem {
+  key: string
+  label: string
+  value: number | boolean
+  defaultValue: number | boolean
+  changed: boolean
+}
+
 const list = (path: CatoPath) => `/api/cato/${path}`
 
 /**
@@ -65,4 +106,11 @@ export const catoApi = {
   update: (path: CatoPath, id: string, body: Record<string, unknown>) =>
     api.patch<CatoRow>(`${list(path)}/${encodeURIComponent(id)}`, body),
   remove: (path: CatoPath, id: string) => api.delete<void>(`${list(path)}/${encodeURIComponent(id)}`),
+  skillsMap: () => api.get<{ skills: SkillsMapEntry[] }>('/api/cato/skills-map'),
+  gap: (goalId: string) => api.get<GoalGap>(`/api/cato/goals/${encodeURIComponent(goalId)}/gap`),
+  appraisal: (from: string, to: string) =>
+    api.get<AppraisalPack>(`/api/cato/appraisal?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  config: () => api.get<CatoConfigItem[]>('/api/cato/config'),
+  putConfig: (key: string, value: number | boolean) => api.put<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`, { value }),
+  resetConfig: (key: string) => api.delete<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`),
 }

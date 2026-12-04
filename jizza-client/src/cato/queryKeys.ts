@@ -8,4 +8,8 @@ export const catoKeys = {
   home: ['cato', 'home'] as const,
   profile: ['cato', 'profile'] as const,
   list: (path: CatoPath) => ['cato', 'list', path] as const,
+  skillsMap: ['cato', 'skills-map'] as const,
+  gap: (goalId: string) => ['cato', 'gap', goalId] as const,
+  appraisal: (from: string, to: string) => ['cato', 'appraisal', from, to] as const,
+  config: ['cato', 'config'] as const,
 }

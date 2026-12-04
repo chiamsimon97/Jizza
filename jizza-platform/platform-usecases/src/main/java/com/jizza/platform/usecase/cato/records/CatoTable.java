@@ -55,7 +55,45 @@ public enum CatoTable {
       text("name", "Certification", 200).need(), text("issuer", "Issuer", 160),
       text("credentialId", "Credential id", 120), of("url", "Link", Type.URL),
       of("issuedOn", "Issued", Type.DATE), of("expiresOn", "Expires", Type.DATE),
-      oneOf("status", "Status", "active", "in_progress", "expired", "lapsed"), list("skills", "Skills", 20)));
+      oneOf("status", "Status", "active", "in_progress", "expired", "lapsed"), list("skills", "Skills", 20))),
+
+  PROJECT("cato_project", "projects", "Projects", "Project", false, List.of(
+      text("name", "Project", 200).need(), text("role", "Your role", 160), of("positionId", "Job", Type.REF),
+      of("personal", "Personal project", Type.BOOL), of("startMonth", "Started", Type.MONTH),
+      of("endMonth", "Ended", Type.MONTH), text("description", "What it is", 4000), text("outcome", "Outcome", 2000),
+      list("links", "Links", 10), list("skills", "Skills and tools", 40))),
+
+  ACHIEVEMENT("cato_achievement", "achievements", "Achievements", "Achievement", false, List.of(
+      text("title", "What you did", 300).need(), of("onDate", "When", Type.DATE), text("detail", "Detail", 4000),
+      text("metricText", "Result in numbers", 300), text("fromWhom", "Praise from", 160),
+      of("positionId", "Job", Type.REF), of("projectId", "Project", Type.REF))),
+
+  GOAL("cato_goal", "goals", "Goals", "Goal", false, List.of(
+      text("title", "Goal", 300).need(), oneOf("kind", "Kind", "role", "skill", "learning", "network", "other"),
+      of("targetDate", "By", Type.DATE), oneOf("status", "Status", "active", "met", "dropped"),
+      text("why", "Why it matters", 2000), list("skills", "Skills it needs", 20),
+      oneOf("targetLevel", "Level needed", "working", "strong", "expert"))),
+
+  GOAL_MILESTONE("cato_goal_milestone", "goal-milestones", "Milestones", "Milestone", false, List.of(
+      of("goalId", "Goal", Type.REF).need(), text("title", "Milestone", 300).need(), of("dueOn", "Due", Type.DATE),
+      of("doneOn", "Done on", Type.DATE))),
+
+  GOAL_CHECKIN("cato_goal_checkin", "goal-checkins", "Check-ins", "Check-in", false, List.of(
+      of("goalId", "Goal", Type.REF).need(), of("onDate", "On", Type.DATE), text("note", "How it is going", 2000),
+      integer("progressPct", "Progress (%)", 100))),
+
+  LEARNING("cato_learning_item", "learning", "Learning", "Learning item", false, List.of(
+      text("title", "Title", 300).need(), oneOf("kind", "Kind", "course", "book", "talk", "other"),
+      text("provider", "From", 160), of("url", "Link", Type.URL),
+      oneOf("status", "Status", "planned", "doing", "done", "dropped"), integer("progressPct", "Progress (%)", 100),
+      of("startedOn", "Started", Type.DATE), of("finishedOn", "Finished", Type.DATE), of("goalId", "For goal", Type.REF),
+      list("skills", "Skills", 20), text("costNote", "Cost (a note)", 200))),
+
+  REVIEW("cato_review", "reviews", "Reviews and feedback", "Review", false, List.of(
+      oneOf("kind", "Kind", "appraisal", "one_on_one", "feedback_received", "feedback_given"),
+      of("onDate", "On", Type.DATE), of("periodFrom", "Period from", Type.DATE), of("periodTo", "Period to", Type.DATE),
+      text("personName", "With", 160), text("ratingText", "Rating (as given)", 160), text("strengths", "Strengths", 4000),
+      text("toImprove", "To work on", 4000), text("notes", "Notes", 4000), list("goalsAgreed", "Goals agreed", 20)));
 
   public final String table;
   /** The path segment under /api/cato. */

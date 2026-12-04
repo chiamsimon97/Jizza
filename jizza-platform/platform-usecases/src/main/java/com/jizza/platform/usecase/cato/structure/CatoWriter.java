@@ -50,7 +50,8 @@ public class CatoWriter {
 
   /** The kinds a fact can be, in slot order. */
   public static final List<CatoTable> KINDS = List.of(CatoTable.PROFILE, CatoTable.POSITION,
-      CatoTable.COMPENSATION, CatoTable.EDUCATION, CatoTable.SKILL, CatoTable.CERTIFICATION);
+      CatoTable.COMPENSATION, CatoTable.EDUCATION, CatoTable.SKILL, CatoTable.CERTIFICATION,
+      CatoTable.PROJECT, CatoTable.ACHIEVEMENT, CatoTable.GOAL, CatoTable.LEARNING, CatoTable.REVIEW);
 
   private static final Set<String> COMPANY_WORDS = Set.of("pvt", "private", "ltd", "limited", "inc",
       "llp", "llc", "corp", "corporation", "co", "plc", "gmbh");
@@ -67,6 +68,7 @@ public class CatoWriter {
 
   /** The slot name of a table: {@code certification} for cato_certification. */
   public static String slotName(CatoTable t) {
+    if (t == CatoTable.LEARNING) return "learning";
     return t.table.substring("cato_".length());
   }
 
@@ -120,6 +122,21 @@ public class CatoWriter {
           r -> Objects.equals(text(r, "positionId"), text(clean, "positionId"))
               && Objects.equals(text(r, "kind"), Optional.ofNullable(text(clean, "kind")).orElse("ctc"))
               && Objects.equals(text(r, "effectiveFrom"), text(clean, "effectiveFrom")));
+      case PROJECT -> saveMatched(user, t, clean, sourceRef, r -> same(r, clean, "name"));
+      case ACHIEVEMENT -> {
+        if (!clean.has("onDate")) clean.put("onDate", today().toString());
+        yield saveMatched(user, t, clean, sourceRef,
+            r -> same(r, clean, "title") && Objects.equals(text(r, "onDate"), text(clean, "onDate")));
+      }
+      case GOAL -> saveMatched(user, t, clean, sourceRef, r -> same(r, clean, "title"));
+      case LEARNING -> saveMatched(user, t, clean, sourceRef, r -> same(r, clean, "title") && sameOrMissing(r, clean, "provider"));
+      case REVIEW -> {
+        if (!clean.has("onDate")) clean.put("onDate", today().toString());
+        if (!clean.has("kind")) clean.put("kind", "feedback_received");
+        yield saveMatched(user, t, clean, sourceRef,
+            r -> Objects.equals(text(r, "kind"), text(clean, "kind")) && Objects.equals(text(r, "onDate"), text(clean, "onDate")));
+      }
+      default -> SlotWriteResult.rejected("Cato keeps " + t.noun.toLowerCase(Locale.ROOT) + " rows only from its page");
     };
   }
 
@@ -252,6 +269,10 @@ public class CatoWriter {
       before.set(e.getKey(), now == null ? JsonNodeFactory.instance.nullNode() : now);
     }
     if (diff.isEmpty()) return SlotWriteResult.duplicate(ref(t, current), summary(t, current));
+    CatoRecordsUseCase.lifecycle(t, current, diff);
+    for (String f : List.of("metOn", "startedOn", "finishedOn", "progressPct")) {
+      if (diff.has(f) && !before.has(f)) before.set(f, current.has(f) ? current.get(f) : JsonNodeFactory.instance.nullNode());
+    }
     UUID id = UUID.fromString(current.path("id").asText());
     ObjectNode row = records.update(t.table, user, id, CatoRecordsUseCase.storable(diff)).orElseThrow();
     audit.record(user, ActorType.AGENT, user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".updated",
@@ -261,6 +282,7 @@ public class CatoWriter {
 
   private ObjectNode insert(UUID user, CatoTable t, ObjectNode values, String sourceRef) {
     ObjectNode v = values.deepCopy();
+    CatoRecordsUseCase.lifecycle(t, null, v);
     v.put("source", "chat");
     if (sourceRef != null) v.put("sourceRef", sourceRef.length() > 120 ? sourceRef.substring(0, 120) : sourceRef);
     ObjectNode row = records.insert(t.table, user, CatoRecordsUseCase.storable(v));
@@ -374,6 +396,16 @@ public class CatoWriter {
       case SKILL -> v.path("name").asText() + (text(v, "level") == null ? "" : " (" + text(v, "level") + ")");
       case CERTIFICATION -> v.path("name").asText()
           + (text(v, "expiresOn") == null ? "" : ", valid to " + text(v, "expiresOn"));
+      case PROJECT -> v.path("name").asText();
+      case ACHIEVEMENT -> v.path("title").asText() + (text(v, "onDate") == null ? "" : " (" + text(v, "onDate") + ")");
+      case GOAL -> v.path("title").asText() + (text(v, "targetDate") == null ? "" : " by " + text(v, "targetDate"))
+          + ("met".equals(text(v, "status")) ? " (met)" : "");
+      case GOAL_MILESTONE -> v.path("title").asText();
+      case GOAL_CHECKIN -> "check-in " + v.path("onDate").asText("");
+      case LEARNING -> v.path("title").asText() + (text(v, "status") == null ? "" : " (" + text(v, "status") + ")");
+      case REVIEW -> v.path("kind").asText("feedback_received").replace('_', ' ')
+          + (text(v, "personName") == null ? "" : " with " + text(v, "personName"))
+          + (text(v, "onDate") == null ? "" : " on " + text(v, "onDate"));
     };
     return t.label + ": " + what;
   }

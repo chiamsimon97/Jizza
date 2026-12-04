@@ -46,6 +46,17 @@ public class CatoStructure implements AgentStructure {
         + "(learning, working, strong, expert; 'well' = strong). One fact per skill. E.g. 'I know Kotlin well'.");
     DESCRIPTIONS.put(CatoTable.CERTIFICATION, "A professional certification: name, issuer, issued and expiry "
         + "dates; validYears when they said how long it is valid. E.g. 'I passed the CKA today, valid 3 years'.");
+    DESCRIPTIONS.put(CatoTable.PROJECT, "A project the user worked on: name, their role, dates, what it was, the "
+        + "outcome, skills and tools used. E.g. 'I led the payments revamp at Zoho in 2024 with Kotlin and Kafka'.");
+    DESCRIPTIONS.put(CatoTable.ACHIEVEMENT, "A work win worth remembering for an appraisal: what they did, when, "
+        + "the result in numbers, who praised it. E.g. 'Today I cut our build time from 20 to 8 minutes'.");
+    DESCRIPTIONS.put(CatoTable.GOAL, "A career goal: title, kind (role, skill, learning, network, other), target "
+        + "date, skills it needs, status (met when they reached it). E.g. 'I want to be a staff engineer by Dec 2027'.");
+    DESCRIPTIONS.put(CatoTable.LEARNING, "A course, book or talk they plan, are doing or finished: title, provider, "
+        + "status (planned, doing, done), progress. E.g. 'I started the Kubernetes course on Udemy'.");
+    DESCRIPTIONS.put(CatoTable.REVIEW, "An appraisal, 1:1 or feedback: kind (appraisal, one_on_one, feedback_received, "
+        + "feedback_given), date, with whom, rating as given, strengths, what to work on. E.g. 'My manager said my "
+        + "design docs are excellent'.");
   }
 
   private final ObjectProvider<CatoWriter> writer;
@@ -73,6 +84,9 @@ public class CatoStructure implements AgentStructure {
       case EDUCATION -> "education";
       case SKILL -> "skills";
       case CERTIFICATION -> "certifications";
+      case PROJECT, ACHIEVEMENT -> "projects";
+      case GOAL, GOAL_MILESTONE, GOAL_CHECKIN, LEARNING -> "goals";
+      case REVIEW -> "reviews";
     };
   }
 
@@ -92,8 +106,9 @@ public class CatoStructure implements AgentStructure {
 
   @Override
   public String routingHint() {
-    return "Work and career (jobs, promotions, skills, certifications, CV, job applications and "
-        + "interviews, work goals, appraisals, work contacts and meetings) are the professional specialist's.";
+    return "Work and career (jobs, promotions, skills, certifications, projects and wins at work, career "
+        + "goals and learning, appraisals and feedback, CV, job applications and interviews, work contacts "
+        + "and meetings) are the professional specialist's.";
   }
 
   @Override public List<Slot> slots() { return slots; }

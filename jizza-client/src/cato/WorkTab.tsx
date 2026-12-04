@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { catoApi, type CatoFormDef, type CatoPath, type CatoRow } from '@/api/cato'
+import { AppraisalView, GoalDetail, SettingsView, SkillsMapPanel } from './GrowthViews'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { confirmAction } from '@/components/ui/confirm'
@@ -48,7 +49,22 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
         <ErrorBoundary>
           {view.key === 'home' && <WorkHome onOpen={open} />}
           {view.key === 'profile' && <ProfileView />}
-          {view.path && view.key !== 'profile' && <RecordList view={view} path={view.path} />}
+          {view.key === 'skills' && <SkillsMapPanel />}
+          {view.key === 'projects' && (
+            <>
+              <RecordList view={view} path="projects" />
+              <RecordList view={{ ...view, label: 'Achievements', example: 'Today I cut our build time from 20 to 8 minutes.' }} path="achievements" />
+            </>
+          )}
+          {view.key === 'goals' && (
+            <>
+              <RecordList view={view} path="goals" detail={g => <GoalDetail goal={g} />} />
+              <RecordList view={{ ...view, label: 'Learning', example: 'I started the Kubernetes course on Udemy.' }} path="learning" />
+            </>
+          )}
+          {view.key === 'appraisal' && <AppraisalView />}
+          {view.key === 'settings' && <SettingsView />}
+          {view.path && !['profile', 'projects', 'goals'].includes(view.key) && <RecordList view={view} path={view.path} />}
         </ErrorBoundary>
         <TellCato agentName={agent.name} view={view} />
       </div>
@@ -217,6 +233,16 @@ function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: stri
       return { title: String(r.name), sub: [r.level ? choiceLabel(String(r.level)) : '', r.skillGroup && r.skillGroup !== 'other' ? choiceLabel(String(r.skillGroup)) : '', r.lastUsedMonth ? `last used ${monthLabel(r.lastUsedMonth)}` : ''].filter(Boolean).join(' · ') }
     case 'certifications':
       return { title: String(r.name), sub: [r.issuer, r.issuedOn ? `issued ${String(r.issuedOn)}` : '', r.expiresOn ? `expires ${String(r.expiresOn)}` : '', r.status && r.status !== 'active' ? choiceLabel(String(r.status)) : ''].filter(Boolean).join(' · ') }
+    case 'projects':
+      return { title: String(r.name), sub: [r.role, spanLabel(r), r.personal ? 'Personal' : '', r.outcome].filter(Boolean).join(' · ') }
+    case 'achievements':
+      return { title: String(r.title), sub: [r.onDate, r.metricText, r.fromWhom ? `praised by ${String(r.fromWhom)}` : ''].filter(Boolean).join(' · ') }
+    case 'goals':
+      return { title: String(r.title), sub: [r.kind ? choiceLabel(String(r.kind)) : '', r.targetDate ? `by ${String(r.targetDate)}` : '', r.status && r.status !== 'active' ? choiceLabel(String(r.status)) + (r.metOn ? ` ${String(r.metOn)}` : '') : ''].filter(Boolean).join(' · ') }
+    case 'learning':
+      return { title: String(r.title), sub: [r.kind ? choiceLabel(String(r.kind)) : '', r.provider, r.status ? choiceLabel(String(r.status)) : '', r.progressPct != null ? `${String(r.progressPct)}%` : ''].filter(Boolean).join(' · ') }
+    case 'reviews':
+      return { title: `${choiceLabel(String(r.kind ?? 'feedback_received'))}${r.personName ? ` · ${String(r.personName)}` : ''}`, sub: [r.onDate, r.ratingText, r.strengths].filter(Boolean).join(' · ') }
     case 'compensation': {
       const job = jobs.find(j => j.id === r.positionId)
       return { title: `${choiceLabel(String(r.kind ?? 'ctc'))} ${rupees(r.amount)}`, sub: [job ? `${String(job.title)} at ${String(job.employer)}` : '', r.effectiveFrom ? `from ${String(r.effectiveFrom)}` : '', r.note].filter(Boolean).join(' · ') }
@@ -226,12 +252,13 @@ function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { title: stri
   }
 }
 
-function RecordList({ view, path }: { view: WorkView; path: CatoPath }) {
+function RecordList({ view, path, detail }: { view: WorkView; path: CatoPath; detail?: (row: CatoRow) => ReactNode }) {
   const qc = useQueryClient()
   const forms = useForms()
   const rows = useQuery({ queryKey: catoKeys.list(path), queryFn: () => catoApi.list(path) })
   const jobs = useQuery({ queryKey: catoKeys.list('positions'), queryFn: () => catoApi.list('positions'), enabled: path === 'compensation' })
   const [editing, setEditing] = useState<CatoRow | 'new' | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const refresh = () => qc.invalidateQueries({ queryKey: catoKeys.all })
   const remove = useMutation({ mutationFn: (id: string) => catoApi.remove(path, id), onSuccess: refresh })
   const star = useMutation({ mutationFn: (r: CatoRow) => catoApi.update(path, r.id, { top: !r.top }), onSuccess: refresh })
@@ -249,7 +276,13 @@ function RecordList({ view, path }: { view: WorkView; path: CatoPath }) {
     const { title, sub } = describeRow(path, r, jobs.data ?? [])
     const badge = sourceLabel(r)
     return (
-      <li key={r.id} className={`flex items-start gap-2 py-2 ${child ? 'ml-6 border-l-2 border-gray-200 pl-3 dark:border-gray-700' : ''}`}>
+      <li key={r.id} className={`flex flex-wrap items-start gap-2 py-2 ${child ? 'ml-6 border-l-2 border-gray-200 pl-3 dark:border-gray-700' : ''}`}>
+        {detail && (
+          <button type="button" aria-expanded={opened === r.id} aria-label={`${opened === r.id ? 'Close' : 'Open'} ${title}`}
+            onClick={() => setOpened(opened === r.id ? null : r.id)} className="rounded p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+            {opened === r.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          </button>
+        )}
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 font-medium text-gray-900 dark:text-gray-100">
             {title}
@@ -277,6 +310,7 @@ function RecordList({ view, path }: { view: WorkView; path: CatoPath }) {
           onClick={async () => { if (await confirmAction(`Delete ${title}?`, { danger: true, confirmLabel: 'Delete' })) remove.mutate(r.id) }}>
           <Trash2 className="h-4 w-4" />
         </button>
+        {detail && opened === r.id && <div className="basis-full pl-7">{detail(r)}</div>}
       </li>
     )
   }

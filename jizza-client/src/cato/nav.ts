@@ -1,7 +1,7 @@
-import { Award, BriefcaseBusiness, GraduationCap, Home, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, ClipboardCheck, GraduationCap, Home, MessagesSquare, Rocket, Settings, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react'
 import type { CatoPath } from '@/api/cato'
 
-export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications'
+export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications' | 'projects' | 'goals' | 'reviews' | 'appraisal' | 'settings'
 
 export interface WorkView {
   key: WorkViewKey
@@ -23,6 +23,11 @@ export const WORK_VIEWS: WorkView[] = [
   { key: 'education', label: 'Education', icon: GraduationCap, path: 'education', ask: 'About my education: ', example: 'I did my B.E. in Computer Science at PSG Tech, 2014 to 2018.' },
   { key: 'skills', label: 'Skills', icon: Sparkles, path: 'skills', ask: 'About my skills: ', example: 'I know Kotlin and React well.' },
   { key: 'certifications', label: 'Certifications', icon: Award, path: 'certifications', ask: 'About my certifications: ', example: 'I passed the AWS Solutions Architect Associate today, valid three years.' },
+  { key: 'projects', label: 'Projects and wins', icon: Rocket, path: 'projects', ask: 'About my projects: ', example: 'Today I cut our build time from 20 to 8 minutes.' },
+  { key: 'goals', label: 'Goals and learning', icon: Target, path: 'goals', ask: 'About my career goals: ', example: 'I want to be a staff engineer by December 2027.' },
+  { key: 'reviews', label: 'Reviews and feedback', icon: MessagesSquare, path: 'reviews', ask: 'About my reviews: ', example: 'My manager said my design docs are excellent.' },
+  { key: 'appraisal', label: 'Appraisal pack', icon: ClipboardCheck, ask: 'For my appraisal: ', example: '' },
+  { key: 'settings', label: 'Settings', icon: Settings, ask: 'About Cato settings: ', example: '' },
 ]
 
 export function findWorkView(key: string | null): WorkView {
@@ -32,4 +37,5 @@ export function findWorkView(key: string | null): WorkView {
 /** The view that shows a list (pay is on the Profile view). */
 export const VIEW_OF_PATH: Record<CatoPath, WorkViewKey> = {
   profile: 'profile', compensation: 'profile', positions: 'experience', education: 'education', skills: 'skills', certifications: 'certifications',
+  projects: 'projects', achievements: 'projects', goals: 'goals', 'goal-milestones': 'goals', 'goal-checkins': 'goals', learning: 'goals', reviews: 'reviews',
 }

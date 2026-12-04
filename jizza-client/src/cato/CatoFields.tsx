@@ -6,7 +6,7 @@ import { choiceLabel, type FormValues } from './form'
 import { catoKeys } from './queryKeys'
 
 /** Fields shown wide (a whole row of the grid). */
-const WIDE = new Set(['summary', 'bullets', 'note'])
+const WIDE = new Set(['summary', 'bullets', 'note', 'title', 'description', 'outcome', 'detail', 'why', 'strengths', 'toImprove', 'notes'])
 
 /** The inputs for a Work form: one per field, by its type. A job reference lists the user's jobs. */
 export function CatoFields({ fields, values, onChange }: {
@@ -14,8 +14,13 @@ export function CatoFields({ fields, values, onChange }: {
   values: FormValues
   onChange: (name: string, value: string | boolean) => void
 }) {
-  const needsJobs = fields.some(f => f.type === 'ref')
-  const { data: jobs } = useQuery({ queryKey: catoKeys.list('positions'), queryFn: () => catoApi.list('positions'), enabled: needsJobs })
+  const refs = new Set(fields.filter(f => f.type === 'ref').map(f => f.name))
+  const { data: jobs } = useQuery({ queryKey: catoKeys.list('positions'), queryFn: () => catoApi.list('positions'), enabled: refs.has('positionId') })
+  const { data: projects } = useQuery({ queryKey: catoKeys.list('projects'), queryFn: () => catoApi.list('projects'), enabled: refs.has('projectId') })
+  const { data: goals } = useQuery({ queryKey: catoKeys.list('goals'), queryFn: () => catoApi.list('goals'), enabled: refs.has('goalId') })
+  const optionsFor = (name: string) => name === 'projectId' ? (projects ?? []).map(p => ({ value: p.id, label: String(p.name) }))
+    : name === 'goalId' ? (goals ?? []).map(g => ({ value: g.id, label: String(g.title) }))
+    : (jobs ?? []).map(j => ({ value: j.id, label: `${String(j.title)} at ${String(j.employer)}` }))
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {fields.map(f => {
@@ -31,9 +36,9 @@ export function CatoFields({ fields, values, onChange }: {
         }
         if (f.type === 'ref') {
           return <SelectField key={f.name} label={label} value={(v as string) ?? ''} onChange={x => onChange(f.name, x)}
-            options={[{ value: '', label: 'None' }, ...(jobs ?? []).map(j => ({ value: j.id, label: `${String(j.title)} at ${String(j.employer)}` }))]} />
+            options={[{ value: '', label: 'None' }, ...optionsFor(f.name)]} />
         }
-        if (f.type === 'list' || f.name === 'summary') {
+        if (f.type === 'list' || (f.type === 'text' && (f.max ?? 0) > 1000)) {
           const id = `cato-${f.name}`
           return (
             <div key={f.name} className="flex min-w-0 flex-col gap-1 sm:col-span-2">

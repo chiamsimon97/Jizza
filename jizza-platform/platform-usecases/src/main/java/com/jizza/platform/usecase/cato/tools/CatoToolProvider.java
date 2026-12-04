@@ -44,22 +44,30 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   public static final String SAVE = "cato_save";
   public static final String SHOW_FORM = "cato_show_form";
   public static final String OPEN_SCREEN = "cato_open_screen";
+  public static final String SKILL_GAP = "cato_skill_gap";
+  public static final String APPRAISAL = "cato_appraisal_pack";
+  public static final String SKILLS_MAP = "cato_skills_map";
 
-  static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications");
+  static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications",
+      "projects", "goals", "reviews", "appraisal");
 
   static final Map<String, ActionType> TYPES = Map.of(FIND, ActionType.READ, SAVE, ActionType.DRAFT,
-      SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT);
+      SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT, SKILL_GAP, ActionType.READ,
+      APPRAISAL, ActionType.READ, SKILLS_MAP, ActionType.READ);
 
   private final AgentDirectory agents;
   private final ObjectProvider<CatoRecordsUseCase> records;
   private final ObjectProvider<CatoWriter> writer;
   private final ObjectProvider<Structures> structures;
+  private final ObjectProvider<com.jizza.platform.usecase.cato.insights.CatoInsightsUseCase> insights;
   private final boolean enabled;
   private final List<ToolSpec> specs;
 
   public CatoToolProvider(AgentDirectory agents, ObjectProvider<CatoRecordsUseCase> records,
                           ObjectProvider<CatoWriter> writer, ObjectProvider<Structures> structures,
+                          ObjectProvider<com.jizza.platform.usecase.cato.insights.CatoInsightsUseCase> insights,
                           @Value("${jizza.professional.enabled:false}") boolean enabled) {
+    this.insights = insights;
     this.agents = agents;
     this.records = records;
     this.writer = writer;
@@ -100,7 +108,20 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
                 "title", JsonSchemas.string("Optional heading"),
                 "values", JsonSchemas.objectSchema("What you know, by field")), List.of("kind")), false, false),
         new ToolSpec(OPEN_SCREEN, "Give the user a link card to a view of the Work page. Changes nothing.",
-            JsonSchemas.object(props("view", enumOf("The view to open", VIEWS)), List.of("view")), false, false));
+            JsonSchemas.object(props("view", enumOf("The view to open", VIEWS)), List.of("view")), false, false),
+        new ToolSpec(SKILLS_MAP, "The user's skills with months of use counted from the jobs and projects that "
+            + "list them (overlaps counted once), last used, and where. Quote the numbers; never estimate your own.",
+            JsonSchemas.object(props(), List.of()), false, false),
+        new ToolSpec(SKILL_GAP, "For one career goal (its id from cato_find kind goal): each skill it needs as "
+            + "have, partial or missing against the user's skills and where they used them, with learning that "
+            + "covers it. Suggest learning only as ideas the user may add; never claim what employers want "
+            + "without a source.",
+            JsonSchemas.object(props("goalId", JsonSchemas.string("The goal's id")), List.of("goalId")), false, false),
+        new ToolSpec(APPRAISAL, "The appraisal pack for a period: achievements, projects, certificates, learning "
+            + "finished, feedback and goals met, from the record only, with a plain-text version. Use it for "
+            + "self-reviews and brag documents; add nothing that is not in it.",
+            JsonSchemas.object(props("from", JsonSchemas.string("Start date, YYYY-MM-DD"),
+                "to", JsonSchemas.string("End date, YYYY-MM-DD")), List.of("from", "to")), false, false));
   }
 
   @Override
@@ -135,10 +156,22 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
         case SAVE -> save(user, table(args), args.path("values"));
         case SHOW_FORM -> showForm(user, table(args), args);
         case OPEN_SCREEN -> ToolResult.ok(openScreen(args.path("view").asText("home")));
+        case SKILLS_MAP -> ToolResult.ok(insights.getObject().skillsMap(user));
+        case SKILL_GAP -> ToolResult.ok(insights.getObject().gap(user, goalId(args)));
+        case APPRAISAL -> ToolResult.ok(insights.getObject().appraisal(user, args.path("from").asText(null),
+            args.path("to").asText(null)));
         default -> ToolResult.error("Unknown tool " + call.name());
       };
     } catch (ValidationException bad) {
       return ToolResult.error(bad.getMessage());
+    }
+  }
+
+  private static UUID goalId(JsonNode args) {
+    try {
+      return UUID.fromString(args.path("goalId").asText());
+    } catch (IllegalArgumentException e) {
+      throw new ValidationException("goalId must be a goal's id from cato_find");
     }
   }
 

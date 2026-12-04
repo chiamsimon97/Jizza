@@ -34,11 +34,12 @@ public class CatoRecordsUseCase {
 
   /** Fields whose column has a default and can't hold null: a null sent for them is ignored. */
   private static final Set<String> KEEP_DEFAULT = Set.of("employmentType", "skillGroup", "kind", "currency",
-      "status", "top");
+      "status", "top", "personal", "targetLevel", "onDate");
 
   /** REF fields and the table their id must name. */
   private static final Map<String, CatoTable> REFS = Map.of(
-      "positionId", CatoTable.POSITION, "parentPositionId", CatoTable.POSITION);
+      "positionId", CatoTable.POSITION, "parentPositionId", CatoTable.POSITION,
+      "projectId", CatoTable.PROJECT, "goalId", CatoTable.GOAL);
 
   /** Rows of one kind an account may hold. */
   public static final int MAX_ROWS = 500;
@@ -126,6 +127,7 @@ public class CatoRecordsUseCase {
       }
       values.put("normalizedName", norm);
     }
+    lifecycle(t, null, values);
     values.put("source", SOURCES.contains(source) ? source : "manual");
     if (sourceRef != null) values.put("sourceRef", cut(sourceRef, 120));
     ObjectNode row = records.insert(t.table, user, storable(values));
@@ -150,6 +152,7 @@ public class CatoRecordsUseCase {
       values.put("normalizedName", norm);
     }
     checkDates(t, current, values);
+    lifecycle(t, current, values);
     ObjectNode row = values.isEmpty() ? current
         : records.update(t.table, user, id, storable(values)).orElseThrow(() -> new NotFoundException(t.noun, id));
     audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".updated",
@@ -191,7 +194,12 @@ public class CatoRecordsUseCase {
   public Optional<ObjectNode> restore(UUID user, CatoTable t, UUID id, ObjectNode before) {
     ObjectNode values = JsonNodeFactory.instance.objectNode();
     for (String f : t.fields.keySet()) if (before.has(f)) values.set(f, before.get(f));
-    if (t == CatoTable.SKILL && before.has("normalizedName")) values.set("normalizedName", before.get("normalizedName"));
+    for (String extra : List.of("normalizedName", "metOn", "startedOn", "finishedOn")) {
+      if (before.has(extra) && (extra.equals("metOn") ? t == CatoTable.GOAL
+          : extra.equals("normalizedName") ? t == CatoTable.SKILL : t == CatoTable.LEARNING)) {
+        values.set(extra, before.get(extra));
+      }
+    }
     if (values.isEmpty()) return records.get(t.table, user, id);
     return records.update(t.table, user, id, storable(values));
   }
@@ -228,8 +236,35 @@ public class CatoRecordsUseCase {
     return out;
   }
 
+  /**
+   * Dates that follow a status: a goal marked met gets today as its met date (and loses it when
+   * it is open again); a learning item started or done gets today when no date was given.
+   */
+  public static void lifecycle(CatoTable t, ObjectNode current, ObjectNode values) {
+    String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+    if (t == CatoTable.GOAL && values.has("status")) {
+      String status = values.get("status").asText();
+      if ("met".equals(status) && (current == null || !current.hasNonNull("metOn"))) values.put("metOn", today);
+      if (!"met".equals(status)) values.putNull("metOn");
+    }
+    if (t == CatoTable.LEARNING && values.has("status")) {
+      String status = values.get("status").asText();
+      boolean started = current != null && current.hasNonNull("startedOn") || values.hasNonNull("startedOn");
+      boolean finished = current != null && current.hasNonNull("finishedOn") || values.hasNonNull("finishedOn");
+      if (("doing".equals(status) || "done".equals(status)) && !started) values.put("startedOn", today);
+      if ("done".equals(status) && !finished) {
+        values.put("finishedOn", today);
+        if (!values.has("progressPct")) values.put("progressPct", 100);
+      }
+    }
+    if (current == null && (t == CatoTable.GOAL || t == CatoTable.LEARNING) && values.has("metOn") && values.get("metOn").isNull()) {
+      values.remove("metOn");
+    }
+  }
+
   private static void checkDates(CatoTable t, ObjectNode current, ObjectNode values) {
-    String[][] pairs = {{"startMonth", "endMonth"}, {"issuedOn", "expiresOn"}, {"startYear", "endYear"}};
+    String[][] pairs = {{"startMonth", "endMonth"}, {"issuedOn", "expiresOn"}, {"startYear", "endYear"},
+        {"startedOn", "finishedOn"}, {"periodFrom", "periodTo"}};
     for (String[] p : pairs) {
       if (!t.fields.containsKey(p[0])) continue;
       String a = pick(current, values, p[0]);

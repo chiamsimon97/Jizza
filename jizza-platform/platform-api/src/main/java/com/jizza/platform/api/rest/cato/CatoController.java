@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.util.AuthenticatedOnly;
 import com.jizza.engine.security.session.CurrentUser;
+import com.jizza.platform.usecase.cato.config.CatoConfigService;
 import com.jizza.platform.usecase.cato.home.CatoHomeUseCase;
+import com.jizza.platform.usecase.cato.insights.CatoInsightsUseCase;
 import com.jizza.platform.usecase.cato.records.CatoRecordsUseCase;
 import com.jizza.platform.usecase.cato.records.CatoTable;
 import java.util.List;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,10 +38,15 @@ public class CatoController {
 
   private final CatoRecordsUseCase records;
   private final CatoHomeUseCase home;
+  private final CatoInsightsUseCase insights;
+  private final CatoConfigService config;
 
-  public CatoController(CatoRecordsUseCase records, CatoHomeUseCase home) {
+  public CatoController(CatoRecordsUseCase records, CatoHomeUseCase home, CatoInsightsUseCase insights,
+                        CatoConfigService config) {
     this.records = records;
     this.home = home;
+    this.insights = insights;
+    this.config = config;
   }
 
   public record CatoStatus(boolean enabled) {}
@@ -78,6 +86,41 @@ public class CatoController {
   @PutMapping("/setup-marks")
   public ObjectNode setupMarks(@RequestBody JsonNode body) {
     return home.setupMarks(CurrentUser.userId(), body);
+  }
+
+  /** Years per skill from the jobs and projects that list it, overlaps counted once (spec 5.1). */
+  @GetMapping("/skills-map")
+  public ObjectNode skillsMap() {
+    return insights.skillsMap(CurrentUser.userId());
+  }
+
+  /** What a goal needs against what the record shows (spec 5.2). */
+  @GetMapping("/goals/{id}/gap")
+  public ObjectNode gap(@PathVariable UUID id) {
+    return insights.gap(CurrentUser.userId(), id);
+  }
+
+  /** The appraisal pack for a period, yyyy-mm-dd to yyyy-mm-dd (spec 5.4). */
+  @GetMapping("/appraisal")
+  public ObjectNode appraisal(@RequestParam String from, @RequestParam String to) {
+    return insights.appraisal(CurrentUser.userId(), from, to);
+  }
+
+  @GetMapping("/config")
+  public List<CatoConfigService.ConfigItem> config() {
+    return config.list(CurrentUser.userId());
+  }
+
+  public record ConfigBody(JsonNode value) {}
+
+  @PutMapping("/config/{key}")
+  public CatoConfigService.ConfigItem putConfig(@PathVariable String key, @RequestBody ConfigBody body) {
+    return config.put(CurrentUser.userId(), key, body.value());
+  }
+
+  @DeleteMapping("/config/{key}")
+  public CatoConfigService.ConfigItem resetConfig(@PathVariable String key) {
+    return config.reset(CurrentUser.userId(), key);
   }
 
   @GetMapping("/{kind}")

@@ -14,4 +14,10 @@ public interface CatoRecords extends com.jizza.engine.api.records.OwnedRecords {
 
   /** Accounts with any Cato row, for the daily reminders job. */
   List<UUID> ownersWithRecords();
+
+  /**
+   * Marks one reminder as sent; false when it already was (the same kind, row and due key), so a
+   * reminder goes out once.
+   */
+  boolean claimReminder(UUID userId, String kind, UUID refId, String dueKey);
 }
