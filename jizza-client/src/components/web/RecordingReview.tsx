@@ -101,7 +101,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
 
   return (
     <>
-      {imported && <ImportNotice imported={imported} />}
+      {imported && imported.from !== 'jizza-suggestion' && <ImportNotice imported={imported} />}
       {choices > 0 && (
         <div className="mb-3 flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-300">
           <ListChecks className="mt-0.5 h-4 w-4 shrink-0" />

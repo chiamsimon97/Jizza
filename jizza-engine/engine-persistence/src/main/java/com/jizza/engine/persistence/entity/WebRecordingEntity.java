@@ -56,6 +56,10 @@ public class WebRecordingEntity {
   @Column(columnDefinition = "text[]", nullable = false)
   private String[] sites = new String[0];
 
+  /** Where the draft came from beyond the recorder: {@code jizza} (Record with Jizza, with a video)
+   * or {@code jizza-suggestion} (a workflow the AI suggested from one). Null for the rest. */
+  private String source;
+
   private int stepCount;
 
   @Column(nullable = false)
@@ -96,6 +100,8 @@ public class WebRecordingEntity {
   public void setWorkflowId(UUID workflowId) { this.workflowId = workflowId; }
   public String[] getSites() { return sites; }
   public void setSites(String[] sites) { this.sites = sites == null ? new String[0] : sites; }
+  public String getSource() { return source; }
+  public void setSource(String source) { this.source = source; }
   public int getStepCount() { return stepCount; }
   public void setStepCount(int stepCount) { this.stepCount = stepCount; }
   public Instant getStartedAt() { return startedAt; }

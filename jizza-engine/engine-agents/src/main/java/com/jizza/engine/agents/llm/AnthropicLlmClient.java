@@ -501,7 +501,9 @@ public class AnthropicLlmClient implements LlmClient {
           if (i == turn && apiMessages.size() > 0) {
             beforeTurn = (ObjectNode) apiMessages.get(apiMessages.size() - 1);
           }
-          apiMessages.add(userMessage(msg.text(), attached.getOrDefault(msg, List.of())));
+          apiMessages.add(msg.images().isEmpty()
+              ? userMessage(msg.text(), attached.getOrDefault(msg, List.of()))
+              : imageMessage(msg));
           if (i == turn && !context.isEmpty()) apiMessages.add(systemNote(context));
         }
         case ASSISTANT -> apiMessages.add(assistantMessage(msg));
@@ -774,6 +776,28 @@ public class AnthropicLlmClient implements LlmClient {
       if (pdf) block.put("title", file.name());
     }
     content.addObject().put("type", "text").put("text", text == null ? "" : text);
+    return message;
+  }
+
+  /** A user turn carrying pictures (a recording's frames): each label, then its picture, then the text. */
+  private static ObjectNode imageMessage(Msg msg) {
+    ObjectNode message = Json.obj();
+    message.put("role", "user");
+    ArrayNode content = message.putArray("content");
+    for (Msg.Image image : msg.images()) {
+      String type = image.mediaType() == null ? "" : image.mediaType().toLowerCase(java.util.Locale.ROOT);
+      if (!IMAGE_TYPES.contains(type) || image.data() == null || image.data().length == 0
+          || image.data().length > MAX_IMAGE_BYTES) {
+        continue;
+      }
+      if (image.label() != null && !image.label().isBlank()) {
+        content.addObject().put("type", "text").put("text", image.label());
+      }
+      content.addObject().put("type", "image").putObject("source").put("type", "base64")
+          .put("media_type", type)
+          .put("data", Base64.getEncoder().encodeToString(image.data()));
+    }
+    content.addObject().put("type", "text").put("text", msg.text() == null ? "" : msg.text());
     return message;
   }
 

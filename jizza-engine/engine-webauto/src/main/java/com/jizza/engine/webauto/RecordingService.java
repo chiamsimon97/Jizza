@@ -107,6 +107,17 @@ public class RecordingService implements Recordings, RecordingIntake {
   private final ObjectProvider<RealtimeGateway> realtime;
   private final WebGuardrails guardrails;
   private ObjectProvider<WorkflowIntents> intents;
+  private ObjectProvider<RecordWithJizzaService> jizza;
+
+  /** Record with Jizza (video, AI suggestions); optional for isolated tests. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setJizza(ObjectProvider<RecordWithJizzaService> jizza) {
+    this.jizza = jizza;
+  }
+
+  private RecordWithJizzaService jizza() {
+    return jizza == null ? null : jizza.getIfAvailable();
+  }
 
   /** Suggests how the person would ask for a saved recording; optional for isolated tests. */
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -137,6 +148,16 @@ public class RecordingService implements Recordings, RecordingIntake {
   @Override
   @Transactional
   public Recording start(Access access, UUID deviceId, String url, String name) {
+    return start(access, deviceId, url, name, false);
+  }
+
+  @Override
+  @Transactional
+  public Recording start(Access access, UUID deviceId, String url, String name, boolean withJizza) {
+    RecordWithJizzaService rwj = withJizza ? jizza() : null;
+    if (withJizza && (rwj == null || !rwj.enabled())) {
+      throw new ValidationException("Record with Jizza is turned off on this Jizza");
+    }
     DeviceDto device = devices.list(access.workspaceId(), access.userId()).stream()
         .filter(candidate -> candidate.id().equals(deviceId))
         .findFirst()
@@ -168,16 +189,25 @@ public class RecordingService implements Recordings, RecordingIntake {
     recording.setSites(new String[] {host(cleanUrl)});
     recording.setStartedAt(Instant.now());
     recording.setUpdatedAt(Instant.now());
+    if (rwj != null) recording.setSource(RecordWithJizzaService.SOURCE);
     recordings.saveAndFlush(recording);
 
     ObjectNode input = Json.obj().put("recordingId", recording.getId().toString())
         .put("url", cleanUrl).put("maxMinutes", 30);
+    Duration timeout = RECORD_TIMEOUT;
+    if (rwj != null) {
+      // The video and pictures are sent before the command ends, so it lasts long enough for that.
+      input.put("maxMinutes", rwj.maxMinutes());
+      input.set("jizza", rwj.commandInput());
+      timeout = rwj.commandTimeout();
+    }
     guardrails.judge(access, device, spec, input, "Recording");
     DeviceCommandDto sent = commands.submit(new DeviceCommandRequest(access.userId(),
         access.workspaceId(), DeviceTarget.device(deviceId), spec.action(), spec.version(), input,
-        RECORD_TIMEOUT, null, null, "web-record:" + recording.getId(), true));
+        timeout, null, null, "web-record:" + recording.getId(), true));
     recording.setCommandId(sent.id());
     recordings.save(recording);
+    if (rwj != null) rwj.created(recording);
     publish(recording, null);
     return view(recording, device.name(), null);
   }
@@ -325,7 +355,11 @@ public class RecordingService implements Recordings, RecordingIntake {
       throw new ConflictException("Only a recording in review can be edited");
     }
     List<Held> held = load(id);
-    for (EditOp op : ops == null ? List.<EditOp>of() : ops) apply(held, op, true);
+    boolean suggested = RecordWithJizzaService.SUGGESTION.equals(recording.getSource());
+    for (EditOp op : ops == null ? List.<EditOp>of() : ops) {
+      apply(held, op, true);
+      if (suggested) markReviewed(held, op);
+    }
     persist(recording, held);
     publish(recording, null);
     return view(recording, deviceName(recording), toViews(held));
@@ -362,6 +396,8 @@ public class RecordingService implements Recordings, RecordingIntake {
     recording.setStatus(STATUS_DISCARDED);
     recording.setUpdatedAt(Instant.now());
     recordings.save(recording);
+    RecordWithJizzaService rwj = jizza();
+    if (rwj != null) rwj.discarded(recording);
     publish(recording, null);
   }
 
@@ -380,6 +416,8 @@ public class RecordingService implements Recordings, RecordingIntake {
     List<JsonNode> live = new ArrayList<>();
     for (Held h : load(id)) if (!h.entity.isDeleted()) live.add(h.node);
     if (live.isEmpty()) throw new ValidationException("There are no steps to save");
+    boolean suggested = RecordWithJizzaService.SUGGESTION.equals(recording.getSource());
+    if (suggested) unreviewed(live);
 
     boolean asNew = request != null && Boolean.TRUE.equals(request.asNew());
     if (recording.getSourceWorkflowId() != null && !asNew) {
@@ -405,9 +443,98 @@ public class RecordingService implements Recordings, RecordingIntake {
     recording.setWorkflowId(saved.id());
     recording.setUpdatedAt(Instant.now());
     recordings.save(recording);
+    RecordWithJizzaService rwj = jizza();
+    if (suggested && rwj != null) rwj.approved(access, recording, live, saved.id());
     steps.deleteAllFor(id);
     publish(recording, null);
     return new SaveResult(saved.id(), saved.version());
+  }
+
+  /**
+   * A suggested workflow is saved only once the person has gone through every step: each one
+   * accepted or changed, nothing Jizza could not map left in, every element picked. Checked here
+   * as well as on the page, so no request can skip the review.
+   */
+  static void unreviewed(List<JsonNode> live) {
+    int open = 0;
+    for (JsonNode step : live) {
+      if (step.path("meta").path("ai").path("unmapped").asBoolean(false)) {
+        throw new ValidationException("Leave out the steps Jizza could not map before saving");
+      }
+      if (needsPick(step)) {
+        throw new ValidationException("Pick the element of '" + step.path("label").asText("a step")
+            + "' on the page, or delete that step, before saving");
+      }
+      String review = step.path("meta").path("review").asText("");
+      if (!"accepted".equals(review) && !"edited".equals(review)) open++;
+    }
+    if (open > 0) {
+      throw new ValidationException(open + (open == 1 ? " step is" : " steps are")
+          + " not reviewed yet. Accept, change or delete each step before saving");
+    }
+  }
+
+  /**
+   * Record with Jizza: a suggested workflow as a draft in review, in the browser that recorded it
+   * (so steps can be tried and picked again there). Its steps were checked against the catalogue
+   * by the caller; they are stored like any recorded step, encrypted.
+   */
+  @Transactional
+  UUID suggestionDraft(WebRecordingEntity from, String name, String startUrl, List<ObjectNode> found,
+                       UUID suggestionId) {
+    WebRecordingEntity recording = new WebRecordingEntity();
+    recording.setId(UUID.randomUUID());
+    recording.setOwnerId(from.getOwnerId());
+    recording.setWorkspaceId(from.getWorkspaceId());
+    recording.setDeviceId(from.getDeviceId());
+    recording.setKind(KIND_WEB);
+    String clean = name == null || name.isBlank() ? from.getName() : name.strip();
+    recording.setName(clean.length() > 120 ? clean.substring(0, 120).strip() : clean);
+    recording.setStartUrl(startUrl == null ? from.getStartUrl() : startUrl);
+    recording.setStatus(STATUS_REVIEW);
+    recording.setSource(RecordWithJizzaService.SUGGESTION);
+    // Where it came from, so the walkthrough can be found from the draft (no step contents).
+    recording.setImported(Json.write(Json.obj().put("from", RecordWithJizzaService.SUGGESTION)
+        .put("recordingId", from.getId().toString()).put("suggestionId", suggestionId.toString())));
+    recording.setSites(new String[] {host(recording.getStartUrl())});
+    recording.setStepCount(found.size());
+    recording.setStartedAt(Instant.now());
+    recording.setStoppedAt(Instant.now());
+    recording.setUpdatedAt(Instant.now());
+    recordings.saveAndFlush(recording);
+    for (int i = 0; i < found.size(); i++) {
+      ObjectNode step = found.get(i);
+      step.put("seq", i);
+      WebRecordingStepEntity entity = new WebRecordingStepEntity();
+      entity.setRecordingId(recording.getId());
+      entity.setSeq(i);
+      entity.setPosition(i);
+      entity.setStep(encryption.encryptString(Json.write(step)));
+      steps.save(entity);
+      if (step.path("meta").path("url").isTextual()) addSite(recording, step.path("meta").get("url").asText());
+    }
+    recordings.save(recording);
+    publish(recording, null);
+    return recording.getId();
+  }
+
+  /** The recorded steps of a recording, in order, deleted ones left out (decrypted). */
+  List<ObjectNode> liveSteps(UUID recordingId) {
+    List<ObjectNode> out = new ArrayList<>();
+    for (Held h : load(recordingId)) if (!h.entity.isDeleted()) out.add(h.node);
+    return out;
+  }
+
+  /** Discards a draft (a dismissed suggestion) as the person would. */
+  @Transactional
+  void discardDraft(UUID draftId) {
+    recordings.lockById(draftId).ifPresent(draft -> {
+      if (!STATUS_REVIEW.equals(draft.getStatus())) return;
+      draft.setStatus(STATUS_DISCARDED);
+      draft.setUpdatedAt(Instant.now());
+      recordings.save(draft);
+      publish(draft, null);
+    });
   }
 
   /** Edit recording: the edited steps become a new version of the recording they came from. */
@@ -808,8 +935,33 @@ public class RecordingService implements Recordings, RecordingIntake {
       startedOnDevice(deviceId, ownerId, recordingId, data);
       return;
     }
+    if (KIND_WEB.equals(kind) && "requested".equals(event)) {
+      requestedOnDevice(deviceId, ownerId, data);
+      return;
+    }
     WebRecordingEntity recording = recordingId == null ? null
         : recordings.lockById(recordingId).orElse(null);
+    if (KIND_WEB.equals(kind) && "media".equals(event)) {
+      RecordWithJizzaService rwj = jizza();
+      if (recording == null || rwj == null || !recording.getOwnerId().equals(ownerId)
+          || !deviceId.equals(recording.getDeviceId())) {
+        log.info("Dropped media for recording {}: not from its device and owner", recordingId);
+        return;
+      }
+      if ("discarded".equals(data.path("reason").asText(""))
+          && (STATUS_RECORDING.equals(recording.getStatus())
+              || STATUS_REVIEW.equals(recording.getStatus()))) {
+        recording.setStatus(STATUS_DISCARDED);
+        recording.setStoppedAt(Instant.now());
+        recording.setUpdatedAt(Instant.now());
+        recordings.save(recording);
+        publish(recording, null);
+      } else if (STATUS_RECORDING.equals(recording.getStatus())) {
+        toReview(recording);
+      }
+      rwj.received(recording, data);
+      return;
+    }
     if (recording == null || !recording.getOwnerId().equals(ownerId)
         || !deviceId.equals(recording.getDeviceId())
         || !kind.equals(recording.getKind())
@@ -848,6 +1000,31 @@ public class RecordingService implements Recordings, RecordingIntake {
     return STATUS_REVIEW.equals(recording.getStatus()) && recording.getStoppedAt() != null
         && recording.getStoppedAt().isAfter(Instant.now().minus(EVENT_GRACE))
         && ("step".equals(event) || "stopped".equals(event));
+  }
+
+  /**
+   * Record with Jizza asked for in the browser's side panel: the same as starting it on the
+   * Recordings page, for the page the person is on, with the guardrails applied. Ignored while the
+   * feature is off; the side panel then says Jizza didn't start it.
+   */
+  private void requestedOnDevice(UUID deviceId, UUID ownerId, JsonNode data) {
+    RecordWithJizzaService rwj = jizza();
+    if (rwj == null || !rwj.enabled()) {
+      log.info("Dropped a Record with Jizza request: the feature is off");
+      return;
+    }
+    DeviceDto device = devices.find(deviceId).orElse(null);
+    if (device == null) return;
+    String url = data == null ? "" : data.path("url").asText("");
+    String host = host(url);
+    String name = (host == null ? "Recording" : host) + ", "
+        + java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
+            .withZone(java.time.ZoneId.systemDefault()).format(Instant.now());
+    try {
+      start(new Access(ownerId, device.workspaceId()), deviceId, url, name, true);
+    } catch (RuntimeException e) {
+      log.info("A Record with Jizza request was refused: {}", e.getMessage());
+    }
   }
 
   /**
@@ -1116,8 +1293,92 @@ public class RecordingService implements Recordings, RecordingIntake {
         secret(target, op.secretRef());
       }
       case "update" -> update(held, target, op.patch());
+      case "accept" -> {
+        // Record with Jizza: the person checked the suggested step and keeps it as it is.
+        if (target.node.path("meta").path("ai").path("unmapped").asBoolean(false)) {
+          throw new ValidationException("Jizza has no action for this one. Leave it out instead");
+        }
+        if (needsPick(target.node)) {
+          throw new ValidationException("Pick this step's element on the page first, or delete it");
+        }
+        target.changed = true;
+      }
+      case "merge" -> merge(held, target);
       default -> throw new ValidationException("Unknown edit '" + op.op() + "'");
     }
+  }
+
+  /**
+   * Record with Jizza review: every step the person accepts or changes is marked so, and saving
+   * waits until all of them are. A move or a delete says nothing about the step itself.
+   */
+  private static void markReviewed(List<Held> held, EditOp op) {
+    if (Set.of("delete", "move", "restore", "insertCheck").contains(op.op())) return;
+    int seq = op.seq();
+    if ("merge".equals(op.op())) {
+      Held kept = held.stream().filter(h -> h.entity.getSeq() == seq).findFirst().orElse(null);
+      if (kept == null) return;
+      for (int i = held.indexOf(kept) + 1; i < held.size(); i++) {
+        if (!held.get(i).entity.isDeleted()) {
+          review(held.get(i), "edited");
+          return;
+        }
+      }
+      return;
+    }
+    held.stream().filter(h -> h.entity.getSeq() == seq).findFirst()
+        .ifPresent(h -> review(h, "accept".equals(op.op()) ? "accepted" : "edited"));
+  }
+
+  private static void review(Held h, String state) {
+    ObjectNode meta = h.node.path("meta").isObject() ? (ObjectNode) h.node.get("meta")
+        : h.node.putObject("meta");
+    if ("accepted".equals(state) && "edited".equals(meta.path("review").asText())) return;
+    meta.put("review", state);
+    h.changed = true;
+  }
+
+  /** A suggested step about something seen only in the video: it has no element until picked. */
+  static boolean needsPick(JsonNode step) {
+    return step.path("meta").path("ai").path("needsPick").asBoolean(false)
+        && !step.path("input").path("element").isObject();
+  }
+
+  /**
+   * Two steps become one only where one existing action does both: the same action on the same
+   * element (a field typed twice, a list chosen twice) or two scrolls of the page. The later
+   * step's values win, since that is what the person ended with.
+   */
+  private static void merge(List<Held> held, Held target) {
+    Held next = null;
+    for (int i = held.indexOf(target) + 1; i < held.size(); i++) {
+      if (!held.get(i).entity.isDeleted()) {
+        next = held.get(i);
+        break;
+      }
+    }
+    if (next == null) throw new ValidationException("There is no next step to merge with");
+    String action = target.node.path("action").asText("");
+    boolean sameAction = action.equals(next.node.path("action").asText(""))
+        && target.node.path("version").asInt(1) == next.node.path("version").asInt(1);
+    JsonNode a = target.node.path("input").path("element");
+    JsonNode b = next.node.path("input").path("element");
+    boolean sameTarget = a.isObject() && b.isObject()
+        && (a.equals(b) || (a.path("label").isTextual() && a.path("label").equals(b.path("label"))));
+    boolean scrolls = "browser.scroll".equals(action) && a.isMissingNode() && b.isMissingNode();
+    if (!sameAction || action.startsWith("flow.") || !(sameTarget || scrolls)) {
+      throw new ValidationException("These two can't be merged: no single Jizza action does both. "
+          + "Merge works for the same field or list used twice in a row, or two scrolls");
+    }
+    ArrayNode events = Json.mapper().createArrayNode();
+    target.node.path("meta").path("ai").path("events").forEach(events::add);
+    next.node.path("meta").path("ai").path("events").forEach(events::add);
+    if (next.node.path("meta").path("ai").isObject() && !events.isEmpty()) {
+      ((ObjectNode) next.node.get("meta").get("ai")).set("events", events);
+    }
+    target.entity.setDeleted(true);
+    target.changed = true;
+    next.changed = true;
   }
 
   /**
@@ -1904,6 +2165,8 @@ public class RecordingService implements Recordings, RecordingIntake {
     for (WebRecordingEntity discarded : recordings.findByStatus(STATUS_DISCARDED)) {
       steps.deleteAllFor(discarded.getId());
     }
+    RecordWithJizzaService rwj = jizza();
+    if (rwj != null) rwj.sweep(now);
   }
 
   private static ObjectNode compile(WebRecordingEntity recording, List<JsonNode> live,
@@ -1959,9 +2222,11 @@ public class RecordingService implements Recordings, RecordingIntake {
 
   private Recording view(WebRecordingEntity r, String deviceName, List<RecordedStep> stepViews) {
     JsonNode imported = r.getImported() == null ? null : Json.read(r.getImported());
+    RecordWithJizzaService rwj = RecordWithJizzaService.SOURCE.equals(r.getSource()) ? jizza() : null;
     return new Recording(r.getId(), r.getName(), r.getStatus(), r.getDeviceId(), deviceName,
         r.getStartUrl(), r.getStepCount(), r.getWorkflowId(), r.getUpdatedAt(), stepViews,
-        r.getKind(), r.getApp(), r.getSourceWorkflowId(), r.getSourceVersion(), imported);
+        r.getKind(), r.getApp(), r.getSourceWorkflowId(), r.getSourceVersion(), imported,
+        r.getSource(), rwj == null ? null : rwj.statusOf(r.getId()));
   }
 
   private String deviceName(WebRecordingEntity r) {

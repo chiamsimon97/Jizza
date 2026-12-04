@@ -24,6 +24,7 @@ import { FormsPage } from '@/pages/FormsPage'
 import { FormBuilderPage } from '@/pages/FormBuilderPage'
 import { PublicFormPage } from '@/pages/PublicFormPage'
 import { RecordingsPage } from '@/pages/RecordingsPage'
+import { RecordWithJizzaPage } from '@/pages/RecordWithJizzaPage'
 import { HelpPage } from '@/pages/HelpPage'
 import { WorkflowsPage } from '@/pages/WorkflowsPage'
 import { ProceduresPage } from '@/pages/ProceduresPage'
@@ -112,6 +113,7 @@ export default function App() {
               <Route path="/tasks/:tab?" element={<TasksPage />} />
                 <Route path="/workflows" element={<WorkflowsPage />} />
                 <Route path="/recordings" element={<RecordingsPage />} />
+                <Route path="/recordings/jizza/:id" element={<RecordWithJizzaPage />} />
                 <Route path="/forms" element={<FormsPage />} />
                 <Route path="/functions/:functionId?" element={<FunctionsPage />} />
                 <Route path="/procedures" element={<ProceduresPage />} />

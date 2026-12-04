@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
 import { makeSnapshot, renderWithSnapshot } from '@/test/utils'
 import { RecordingsPage } from './RecordingsPage'
-import { webApi } from '@/api/web'
+import { recordWithJizzaApi, webApi } from '@/api/web'
 import { workflowsApi } from '@/api/workflows'
 import type { WorkflowDto } from '@/types'
 
@@ -144,5 +145,28 @@ describe('RecordingsPage', () => {
     expect(exported).toHaveBeenCalledWith('w1')
     expect(downloaded).toBe('Pay rent bills.jizza.json')
     click.mockRestore()
+  })
+
+  it('offers Record with Jizza only where it is turned on, and opens its suggestions', async () => {
+    vi.spyOn(webApi, 'listRecordings').mockResolvedValue([
+      { id: 'r5', name: 'Acme Claims', status: 'review', deviceId: 'd1', startUrl: 'https://claims.example', stepCount: 24, updatedAt: '2026-01-01T00:00:00Z', source: 'jizza', jizza: 'ready' },
+    ])
+    vi.spyOn(workflowsApi, 'list').mockResolvedValue([])
+    vi.spyOn(recordWithJizzaApi, 'status').mockResolvedValue({ enabled: true, maxMinutes: 15 })
+    renderWithSnapshot(<Routes><Route path="/recordings" element={<RecordingsPage />} />
+      <Route path="/recordings/jizza/:id" element={<p>Suggestions page</p>} /></Routes>, makeSnapshot(), '/recordings')
+    expect(await screen.findByRole('button', { name: 'Record with Jizza' })).toBeInTheDocument()
+    expect(screen.getByText('Suggestions ready')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+    expect(await screen.findByText('Suggestions page')).toBeInTheDocument()
+  })
+
+  it('hides Record with Jizza when this Jizza has it off', async () => {
+    vi.spyOn(webApi, 'listRecordings').mockResolvedValue([])
+    vi.spyOn(workflowsApi, 'list').mockResolvedValue([])
+    vi.spyOn(recordWithJizzaApi, 'status').mockResolvedValue(null)
+    renderWithSnapshot(<RecordingsPage />, makeSnapshot())
+    expect(await screen.findByText('No recordings yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Record with Jizza' })).not.toBeInTheDocument()
   })
 })

@@ -225,4 +225,21 @@ class AnthropicLlmClientTest {
     var stranger = ChatFileAccess.run(UUID.randomUUID(), () -> withFiles.buildRequest("m", messages, List.of()));
     assertThat(stranger.path("messages").get(0).path("content")).hasSize(1);
   }
+
+  @Test
+  void picturesOfARecordingGoBeforeTheTextEachWithItsLabelAndSkipTheCredentialCheck() {
+    // Bytes that happen to spell a key must not block the request: they are the person's screen.
+    byte[] jpeg = "sk-abcdefghijklmnopqrstuvwxyz0123456789".getBytes();
+    var body = client.buildRequest("m", List.of(Msg.userWithImages("Recorded steps:",
+        List.of(new Msg.Image("image/jpeg", jpeg, "Picture before step #3:"),
+            new Msg.Image("application/x-sh", jpeg, "dropped"),
+            new Msg.Image("image/png", new byte[0], "empty")))), List.of());
+    var content = body.path("messages").get(0).path("content");
+    assertThat(content).hasSize(3);
+    assertThat(content.get(0).path("text").asText()).isEqualTo("Picture before step #3:");
+    assertThat(content.get(1).path("type").asText()).isEqualTo("image");
+    assertThat(content.get(1).path("source").path("media_type").asText()).isEqualTo("image/jpeg");
+    assertThat(content.get(2).path("text").asText()).isEqualTo("Recorded steps:");
+    client.assertNoSecrets(body);
+  }
 }

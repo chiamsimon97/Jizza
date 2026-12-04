@@ -114,6 +114,19 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
     this.finance = finance;
   }
 
+  private org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.webauto.RecordWithJizza> recordWithJizza;
+
+  /** Record with Jizza's recordings (video and pictures), when web automation is present. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setRecordWithJizza(
+      org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.webauto.RecordWithJizza> rwj) {
+    this.recordWithJizza = rwj;
+  }
+
+  private com.jizza.engine.api.webauto.RecordWithJizza recordWithJizza() {
+    return recordWithJizza == null ? null : recordWithJizza.getIfAvailable();
+  }
+
   /**
    * Everything the platform holds about the user, as JSON.
    *
@@ -266,6 +279,8 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
 
     exportFinance(userId, root);
     exportVita(userId, root);
+    var rwj = recordWithJizza();
+    if (rwj != null) root.set("webRecordings", rwj.exportFor(userId));
 
     audit.record(userId, ActorType.USER, userId, "data.exported", null,
         Json.obj().put("agents", agentArray.size()).put("workflows", workflowArray.size()));
@@ -374,6 +389,10 @@ public class DefaultDataLifecycleService implements com.jizza.engine.api.lifecyc
         log.warn("Could not delete stored file {} during hard delete", file.getStorageRef(), e);
       }
     }
+    // Recording videos, pictures and other files the person's browsers and devices uploaded live
+    // in device_files, whose rows cascade but whose stored bytes would stay behind.
+    var rwj = recordWithJizza();
+    if (rwj != null) rwj.deleteAllFor(userId);
     // Every user-owned table cascades from users, so one delete clears the rest.
     users.deleteById(userId);
     log.warn("Hard-deleted all data for user {}", userId);
