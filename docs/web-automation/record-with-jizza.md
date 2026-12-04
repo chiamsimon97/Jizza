@@ -14,8 +14,10 @@ ordinary recorded workflow. Replay stays deterministic, and no model is involved
 
 1. **Start.** Start from Recordings › Record with Jizza, or from the side panel's home
    (`browser.recording.requested`). The server sends `browser.record@1` with
-   `jizza: {video, maxMinutes, maxBytes}`. The side panel then shows a consent card, and its
-   Start recording click is the gesture Chrome needs for tab capture.
+   `jizza: {video, maxMinutes, maxBytes}`. The side panel then shows a consent card. Chrome
+   doesn't count a side-panel click for direct tab capture, so the extension falls back to
+   Chrome's own sharing picker (tabs first) in an offscreen document, and the person picks the
+   tab. "A window or the screen" uses the same picker.
 2. **Record.** The browser records steps as usual, and each step carries `meta.videoMs`. Pause
    stops steps and video together. Sensitive fields are blurred, and the video holds while one
    has focus. "Hide part of the page" blurs a box.

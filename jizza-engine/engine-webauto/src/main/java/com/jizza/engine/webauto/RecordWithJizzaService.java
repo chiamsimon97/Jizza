@@ -196,7 +196,9 @@ public class RecordWithJizzaService implements RecordWithJizza {
       log.info("Dropped media for recording {}: nothing waiting for it", recording.getId());
       return;
     }
-    if (!data.path("video").asBoolean(false)) {
+    // The video was held the whole time (a password page, say): there is nothing to look at.
+    boolean noSegments = !data.path("segments").isArray() || data.path("segments").isEmpty();
+    if (!data.path("video").asBoolean(false) || noSegments) {
       String reason = data.path("reason").asText("steps-only");
       row.setStatus("discarded".equals(reason) ? DISCARDED : STEPS_ONLY);
       row.setReason("discarded".equals(reason) ? "discarded" : "steps-only");

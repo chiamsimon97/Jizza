@@ -362,6 +362,16 @@ class RecordWithJizzaServiceTest {
   }
 
   @Test
+  void aVideoHeldTheWholeTimeIsStepsOnly() {
+    Recordings.Recording r = recorded();
+    var data = Json.obj().put("recordingId", r.id().toString()).put("video", true);
+    data.putArray("segments");
+    deviceEvent("media", data);
+    assertThat(mediaRows.get(r.id()).getStatus()).isEqualTo("steps_only");
+    assertThat(modelCalls).isEmpty();
+  }
+
+  @Test
   void discardingBeforeSendingDiscardsTheRecording() {
     Recordings.Recording r = recorded();
     deviceEvent("media", Json.obj().put("recordingId", r.id().toString()).put("video", false)
@@ -471,8 +481,11 @@ class RecordWithJizzaServiceTest {
     assertThat(mediaRows.get(r.id()).getStatus()).isEqualTo("deleted");
 
     Recordings.Recording other = recorded();
-    deviceEvent("media", Json.obj().put("recordingId", other.id().toString()).put("video", true));
+    DeviceFileEntity stranger = file("image/jpeg", 10);
+    stranger.setDeviceId(UUID.randomUUID());
+    deviceEvent("media", media(other.id(), file("video/webm", 10), stranger));
     WebRecordingMediaEntity row = mediaRows.get(other.id());
+    assertThat(row.getStatus()).isEqualTo("failed");
     row.setExpiresAt(Instant.now().minusSeconds(1));
     jizza.sweep(Instant.now());
     assertThat(row.getStatus()).isEqualTo("deleted");
