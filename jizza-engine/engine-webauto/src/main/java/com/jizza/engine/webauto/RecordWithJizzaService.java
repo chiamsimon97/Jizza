@@ -690,8 +690,9 @@ public class RecordWithJizzaService implements RecordWithJizza {
         .mapToInt(WebRecordingSuggestionEntity::getIdx).max().orElse(-1) + 1;
     ArrayNode audited = Json.mapper().createArrayNode();
     for (JizzaSuggestions.Built b : built) {
+      UUID suggestionId = UUID.randomUUID();
       UUID draftId = rs.suggestionDraft(prepared.recording, b.name(), b.startUrl(),
-          b.steps().stream().map(ObjectNode::deepCopy).toList());
+          b.steps().stream().map(ObjectNode::deepCopy).toList(), suggestionId);
       ObjectNode proposal = Json.obj().put("name", b.name()).put("purpose", b.purpose())
           .put("flagged", b.flagged()).put("added", b.added()).put("unmapped", b.unmapped());
       if (b.fromMs() != null) proposal.put("fromMs", b.fromMs());
@@ -701,7 +702,7 @@ public class RecordWithJizzaService implements RecordWithJizza {
       ArrayNode steps = proposal.putArray("steps");
       b.steps().forEach(steps::add);
       WebRecordingSuggestionEntity s = new WebRecordingSuggestionEntity();
-      s.setId(UUID.randomUUID());
+      s.setId(suggestionId);
       s.setRecordingId(recordingId);
       s.setOwnerId(prepared.ownerId);
       s.setIdx(idx++);

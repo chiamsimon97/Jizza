@@ -480,7 +480,8 @@ public class RecordingService implements Recordings, RecordingIntake {
    * by the caller; they are stored like any recorded step, encrypted.
    */
   @Transactional
-  UUID suggestionDraft(WebRecordingEntity from, String name, String startUrl, List<ObjectNode> found) {
+  UUID suggestionDraft(WebRecordingEntity from, String name, String startUrl, List<ObjectNode> found,
+                       UUID suggestionId) {
     WebRecordingEntity recording = new WebRecordingEntity();
     recording.setId(UUID.randomUUID());
     recording.setOwnerId(from.getOwnerId());
@@ -492,6 +493,9 @@ public class RecordingService implements Recordings, RecordingIntake {
     recording.setStartUrl(startUrl == null ? from.getStartUrl() : startUrl);
     recording.setStatus(STATUS_REVIEW);
     recording.setSource(RecordWithJizzaService.SUGGESTION);
+    // Where it came from, so the walkthrough can be found from the draft (no step contents).
+    recording.setImported(Json.write(Json.obj().put("from", RecordWithJizzaService.SUGGESTION)
+        .put("recordingId", from.getId().toString()).put("suggestionId", suggestionId.toString())));
     recording.setSites(new String[] {host(recording.getStartUrl())});
     recording.setStepCount(found.size());
     recording.setStartedAt(Instant.now());

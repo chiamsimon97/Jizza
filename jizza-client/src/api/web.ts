@@ -67,7 +67,12 @@ export interface RecordedStepData {
     /** Imported: the name of the saved login the file's step used; one is chosen here. */
     loginName?: string
     /** Imported: the step typed that login's username (kept off until a login is chosen). */
-    loginField?: 'username' }
+    loginField?: 'username'
+    /** Record with Jizza: milliseconds into the video when the step happened. */
+    videoMs?: number | null
+    /** Record with Jizza review: the person accepted or changed this suggested step. */
+    review?: 'accepted' | 'edited'
+    ai?: SuggestedStepNotes }
 }
 
 /** What a condition on the page checks, as "Check the page shows" takes it. */
@@ -128,10 +133,13 @@ export interface RecordedStep {
 
 /** A draft made from a file: where it came from, and what the file had that was not imported. */
 export interface RecordingImport {
-  from: 'jizza' | 'devtools'
+  /** jizza-suggestion: not a file but a workflow Record with Jizza suggested (its recording and suggestion). */
+  from: 'jizza' | 'devtools' | 'jizza-suggestion'
   /** A Jizza file's description of the recording. */
   description?: string
-  skipped: string[]
+  skipped?: string[]
+  recordingId?: string
+  suggestionId?: string
 }
 
 export interface Recording {
@@ -156,6 +164,84 @@ export interface Recording {
   sourceVersion?: number | null
   /** Made from a file instead of a browser. */
   imported?: RecordingImport | null
+  /** jizza: Record with Jizza (with a video); jizza-suggestion: a workflow the AI suggested from one. */
+  source?: 'jizza' | 'jizza-suggestion' | null
+  /** Record with Jizza: where its video and suggestions are (see RecordWithJizzaMedia.status). */
+  jizza?: RecordWithJizzaStatus | null
+}
+
+export type RecordWithJizzaStatus = 'waiting' | 'received' | 'analysing' | 'ready' | 'empty' | 'failed'
+  | 'steps_only' | 'discarded' | 'deleted'
+
+/** What the AI said about a suggested step, and what the review must still do. */
+export interface SuggestedStepNotes {
+  /** recorded: as recorded; changed: values made inputs or steps joined; added: a check, wait or loop; unmapped: no action does it. */
+  origin?: 'recorded' | 'changed' | 'added' | 'unmapped'
+  does?: string
+  why?: string
+  confidence?: 'high' | 'medium' | 'low'
+  events?: number[]
+  /** Seen only in the video: pick its element on the page before saving. */
+  needsPick?: boolean
+  unmapped?: boolean
+  flag?: string
+}
+
+export interface RecordWithJizzaSuggestion {
+  id: string
+  idx: number
+  name: string
+  purpose?: string
+  draftId?: string | null
+  status: 'open' | 'approved' | 'dismissed'
+  workflowId?: string | null
+  stepCount: number
+  flagCount: number
+  addedCount: number
+  unmappedCount: number
+  inputs: string[]
+  fromMs?: number | null
+  toMs?: number | null
+}
+
+export interface RecordWithJizzaMedia {
+  recordingId: string
+  status: RecordWithJizzaStatus
+  maxMinutes: number
+  durationMs?: number | null
+  videoBytes: number
+  segments: { idx: number; startMs: number; endMs: number; bytes: number }[]
+  frames: { idx: number; seq: number; kind: 'before' | 'after'; videoMs?: number | null }[]
+  cut?: [number, number][]
+  hidden?: { page: string; x: number; y: number; w: number; h: number }[]
+  reason?: string | null
+  errorKind?: string | null
+  errorMessage?: string | null
+  costUnits?: number | null
+  model?: string | null
+  suggestions: RecordWithJizzaSuggestion[]
+  leftOut: { when: string; what: string }[]
+  receivedAt?: string | null
+  analysedAt?: string | null
+  expiresAt?: string | null
+}
+
+/** Record with Jizza. Every route is absent (404) while the feature is off on this Jizza. */
+export const recordWithJizzaApi = {
+  /** Null when Record with Jizza is turned off here. */
+  status: async (): Promise<{ enabled: boolean; maxMinutes: number } | null> => {
+    try {
+      return await api.get<{ enabled: boolean; maxMinutes: number }>('/api/web/jizza-status')
+    } catch {
+      return null
+    }
+  },
+  media: (id: string) => api.get<RecordWithJizzaMedia>(`/api/web/recordings/${id}/jizza`),
+  segment: (id: string, idx: number) => api.blob(`/api/web/recordings/${id}/jizza/video/${idx}`),
+  frame: (id: string, idx: number) => api.blob(`/api/web/recordings/${id}/jizza/frames/${idx}`),
+  analyse: (id: string) => api.post<RecordWithJizzaMedia>(`/api/web/recordings/${id}/jizza/analyse`, {}),
+  dismiss: (id: string, suggestionId: string) =>
+    api.delete<RecordWithJizzaMedia>(`/api/web/recordings/${id}/jizza/suggestions/${suggestionId}`),
 }
 
 /** A workflow with steps that run a saved recording. */
@@ -186,6 +272,8 @@ export interface RecordingEvent { recordingId: string; status: string; stepCount
 
 export interface EditOp {
   op: 'delete' | 'restore' | 'move' | 'relabel' | 'map' | 'secret' | 'insertCheck' | 'update' | 'removeField' | 'note'
+    /** Record with Jizza review: keep a suggested step as it is / join it with the next one. */
+    | 'accept' | 'merge'
   seq: number
   toIndex?: number
   label?: string
@@ -237,7 +325,7 @@ export function recordingFileName(name: string): string {
 }
 
 export const webApi = {
-  startRecording: (body: { deviceId: string; url: string; name: string }) => api.post<Recording>('/api/web/recordings', body),
+  startRecording: (body: { deviceId: string; url: string; name: string; withJizza?: boolean }) => api.post<Recording>('/api/web/recordings', body),
   listRecordings: (status?: string[]) =>
     api.get<Recording[]>(`/api/web/recordings${status?.length ? `?${status.map(s => `status=${s}`).join('&')}` : ''}`),
   getRecording: (id: string) => api.get<Recording>(`/api/web/recordings/${id}`),

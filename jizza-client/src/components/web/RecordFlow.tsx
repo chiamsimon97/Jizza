@@ -20,8 +20,10 @@ import type { BrowserAgent } from '@/api/web'
  * Record in Chrome, review, then either save as a module or (from the builder) put the steps into
  * the workflow being built. A recording that was already started can be reopened with {@code recordingId}.
  */
-export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert }: {
+export function RecordFlow({ open, mode, recordingId, withJizza, onClose, onSaved, onInsert }: {
   open: boolean
+  /** Record with Jizza: the browser also records a video, and the AI suggests workflows from it. */
+  withJizza?: boolean
   mode: 'module' | 'insert'
   recordingId?: string
   onClose: () => void
@@ -46,7 +48,7 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
 
   const set = (r: Recording) => client.setQueryData(['web-recording', r.id], r)
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong')
-  const start = useMutation({ mutationFn: () => webApi.startRecording({ deviceId: browserId, url: url.trim(), name: name.trim() }),
+  const start = useMutation({ mutationFn: () => webApi.startRecording({ deviceId: browserId, url: url.trim(), name: name.trim(), ...(withJizza ? { withJizza } : {}) }),
     onSuccess: r => { setError(null); set(r); setId(r.id) }, onError: fail })
   const stop = useMutation({ mutationFn: () => webApi.stopRecording(id!), onSuccess: set, onError: fail })
   const edit = useMutation({ mutationFn: (ops: EditOp[]) => webApi.editRecording(id!, ops), onSuccess: r => { setError(null); set(r) }, onError: fail })
@@ -97,8 +99,8 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
   }
 
   return (
-    <SlideOver open={open} title={editing ? `Editing ${r!.name}` : mode === 'insert' ? 'Record steps here' : r?.kind === 'desktop' ? 'Recorded on your PC' : 'Record a task in Chrome'} onClose={close}
-      description={editing ? 'Step through it in the browser\'s side panel and change what you need. Then review and save the changes here.' : 'Do the task once in your own Chrome. Jizza turns it into steps you can review.'}
+    <SlideOver open={open} title={editing ? `Editing ${r!.name}` : mode === 'insert' ? 'Record steps here' : r?.kind === 'desktop' ? 'Recorded on your PC' : withJizza || r?.source === 'jizza' ? 'Record with Jizza' : 'Record a task in Chrome'} onClose={close}
+      description={editing ? 'Step through it in the browser\'s side panel and change what you need. Then review and save the changes here.' : withJizza || r?.source === 'jizza' ? 'Do the task once in Chrome. Jizza watches the steps and a video of the tab, then suggests workflows for you to check step by step.' : 'Do the task once in your own Chrome. Jizza turns it into steps you can review.'}
       footer={r?.status === 'review' ? (
         <div className="flex items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={() => discard.mutate()} loading={discard.isPending}>Discard</Button>
@@ -134,7 +136,8 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
           <label className="block">Name
             <input aria-label="Recording name" value={name} onChange={e => setName(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
           </label>
-          <Button type="submit" loading={start.isPending} disabled={!browserId || !/^https?:\/\/\S+/.test(url.trim()) || !name.trim()}><Circle className="h-4 w-4 fill-current" />Record</Button>
+          {withJizza && <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-gray-700 dark:bg-brand-950/40 dark:text-gray-300">Chrome's side panel asks before the video starts. Passwords, one-time codes and card fields are blurred and never sent, and nothing leaves the browser until you choose Send to Jizza.</p>}
+          <Button type="submit" loading={start.isPending} disabled={!browserId || !/^https?:\/\/\S+/.test(url.trim()) || !name.trim()}><Circle className="h-4 w-4 fill-current" />{withJizza ? 'Record with Jizza' : 'Record'}</Button>
         </form>
       )}
 
@@ -149,6 +152,7 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
             </p>
           )}
           <p className="flex items-center gap-2 text-sm font-medium"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />{editing ? `Editing in ${r.deviceName ?? 'your browser'}` : r.kind === 'desktop' ? `Recording in Windows apps on ${r.deviceName ?? 'your PC'}. Press Ctrl+Alt+R on the PC to stop.` : `Recording in Chrome on ${r.deviceName ?? 'your browser'}`}</p>
+          {r.source === 'jizza' && <p className="text-xs text-gray-500">Press Start recording in the Jizza side panel to start the video. When you finish, the side panel shows the video so you can choose what to send.</p>}
           <ol className="space-y-1 text-sm" aria-label="Captured steps">
             {liveSteps(r.steps).map((s, i) => <li key={s.seq} className="truncate">{i + 1}. {s.step.label ?? s.step.action}</li>)}
           </ol>
@@ -176,6 +180,18 @@ export function RecordFlow({ open, mode, recordingId, onClose, onSaved, onInsert
 
       {r?.status === 'review' && (
         <div className="space-y-4">
+          {r.source === 'jizza' && (
+            <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm dark:bg-brand-950/40">
+              {r.jizza === 'waiting' ? 'Waiting for you to send the video from the side panel.' : 'Jizza suggests workflows from this recording.'}{' '}
+              <Link className="font-medium text-brand-600 hover:underline" to={`/recordings/jizza/${r.id}`} onClick={close}>Open the suggestions</Link>. Or review all the steps here as one recording.
+            </p>
+          )}
+          {r.source === 'jizza-suggestion' && r.imported?.recordingId && (
+            <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm dark:bg-brand-950/40">
+              Suggested by Jizza. Each step must be accepted, changed or deleted before saving:{' '}
+              <Link className="font-medium text-brand-600 hover:underline" to={`/recordings/jizza/${r.imported.recordingId}?s=${r.imported.suggestionId}`} onClick={close}>go through it step by step</Link>.
+            </p>
+          )}
           {mode === 'module' && (
             <div className="space-y-2 text-sm">
               {editing && !sourceDraft && (
