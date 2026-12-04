@@ -72,6 +72,26 @@ public class CatoHomeUseCase {
     out.putObject("counts").put("positions", jobs.size()).put("education", education.size())
         .put("skills", skills.size()).put("certifications", certs.size());
 
+    // Open applications by stage, and meetings today and tomorrow (spec 4.2 item 1).
+    ObjectNode pipeline = out.putObject("openApplications");
+    for (ObjectNode a : records.list(user, CatoTable.APPLICATION)) {
+      String stage = a.path("stage").asText("applied");
+      if (List.of("accepted", "rejected", "withdrawn").contains(stage)) continue;
+      pipeline.put(stage, pipeline.path(stage).asInt(0) + 1);
+    }
+    ArrayNode meetings = out.putArray("nextMeetings");
+    java.time.Instant from = java.time.Instant.now();
+    java.time.Instant to = today.plusDays(2).atStartOfDay(CatoWriter.ZONE).toInstant();
+    records.list(user, CatoTable.MEETING).stream()
+        .filter(m -> {
+          var at = java.time.OffsetDateTime.parse(m.path("startsAt").asText()).toInstant();
+          return !at.isBefore(from.minus(java.time.Duration.ofHours(1))) && at.isBefore(to);
+        })
+        .sorted(java.util.Comparator.comparing((ObjectNode m) -> java.time.OffsetDateTime.parse(m.path("startsAt").asText()).toInstant()))
+        .limit(5)
+        .forEach(m -> meetings.addObject().put("id", m.path("id").asText()).put("title", m.path("title").asText())
+            .put("startsAt", m.path("startsAt").asText()));
+
     JsonNode marks = profile.path("setupMarks");
     ObjectNode setup = out.putObject("setup");
     setup.put("hidden", marks.path("hidden").asBoolean(false));

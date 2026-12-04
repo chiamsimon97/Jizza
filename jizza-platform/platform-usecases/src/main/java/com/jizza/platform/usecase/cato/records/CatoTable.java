@@ -128,7 +128,16 @@ public enum CatoTable {
       text("title", "Title", 200).need(),
       oneOf("kind", "Kind", "cv", "offer_letter", "relieving_letter", "experience_letter", "certificate", "appraisal_letter", "other"),
       of("onDate", "Dated", Type.DATE), of("applicationId", "Application", Type.REF), of("positionId", "Job", Type.REF),
-      of("certificationId", "Certification", Type.REF), text("notes", "Notes", 2000)));
+      of("certificationId", "Certification", Type.REF), text("notes", "Notes", 2000))),
+
+  CONTACT_TOUCH("cato_contact_touch", "contact-touches", "Times in touch", "Touch", false, List.of(
+      of("contactId", "Person", Type.REF).need(), of("onDate", "On", Type.DATE),
+      oneOf("kind", "How", "meeting", "call", "message", "email", "other"), text("note", "Note", 2000))),
+
+  MEETING("cato_meeting", "meetings", "Meetings", "Meeting", false, List.of(
+      text("title", "Meeting", 300).need(), of("startsAt", "Starts", Type.DATETIME).need(),
+      of("endsAt", "Ends", Type.DATETIME), text("agenda", "Agenda", 4000), text("notes", "Notes", 20000),
+      list("decisions", "Decisions", 30), of("projectId", "Project", Type.REF)));
 
   public final String table;
   /** The path segment under /api/cato. */

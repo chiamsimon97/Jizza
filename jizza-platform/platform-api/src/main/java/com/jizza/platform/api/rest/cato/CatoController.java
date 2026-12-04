@@ -52,6 +52,12 @@ public class CatoController {
   private final CatoCvService cv;
   private final CatoPrepService prep;
   private final CatoDocumentUseCase documents;
+  private com.jizza.platform.usecase.cato.people.CatoMeetingService meetings;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setMeetings(com.jizza.platform.usecase.cato.people.CatoMeetingService meetings) {
+    this.meetings = meetings;
+  }
 
   public CatoController(CatoRecordsUseCase records, CatoHomeUseCase home, CatoInsightsUseCase insights,
                         CatoConfigService config, CatoCvService cv, CatoPrepService prep,
@@ -180,6 +186,38 @@ public class CatoController {
         .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(f.filename()).build().toString())
         .header("X-Content-Type-Options", "nosniff")
         .contentType(MediaType.parseMediaType(f.contentType())).body(f.bytes());
+  }
+
+  /** Reads today and the next week from the user's calendar connectors (times, titles, attendees). */
+  @PostMapping("/meetings/sync")
+  public com.jizza.platform.usecase.cato.people.CatoMeetingService.SyncResult syncMeetings() {
+    return meetings.sync(CurrentUser.userId(), java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+  }
+
+  @GetMapping("/meetings/{id}/prep")
+  public ObjectNode meetingPrep(@PathVariable UUID id) {
+    return meetings.prep(CurrentUser.userId(), id);
+  }
+
+  @PostMapping("/meetings/{id}/action-items")
+  public ObjectNode addActionItem(@PathVariable UUID id, @RequestBody JsonNode body) {
+    return meetings.addActionItem(CurrentUser.userId(), id, body);
+  }
+
+  @PatchMapping("/meetings/{id}/action-items/{itemId}")
+  public ObjectNode updateActionItem(@PathVariable UUID id, @PathVariable String itemId, @RequestBody JsonNode body) {
+    return meetings.updateActionItem(CurrentUser.userId(), id, itemId, body);
+  }
+
+  @DeleteMapping("/meetings/{id}/action-items/{itemId}")
+  public ObjectNode removeActionItem(@PathVariable UUID id, @PathVariable String itemId) {
+    return meetings.removeActionItem(CurrentUser.userId(), id, itemId);
+  }
+
+  /** Makes an action item a Jizza task: Cato reminds the user on its due date. */
+  @PostMapping("/meetings/{id}/action-items/{itemId}/task")
+  public ObjectNode actionItemTask(@PathVariable UUID id, @PathVariable String itemId) {
+    return meetings.makeTask(CurrentUser.userId(), id, itemId);
   }
 
   @GetMapping("/{kind}")

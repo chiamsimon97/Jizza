@@ -40,7 +40,9 @@ public record CatoField(String name, String label, Type type, boolean required, 
     /** Up to {@code max} short lines of text, kept as a JSON list (skills used, bullets, languages). */
     LIST,
     /** The id of one of the owner's own rows. */
-    REF
+    REF,
+    /** A date and time: yyyy-mm-ddThh:mm in India time, or with an offset; kept as UTC. */
+    DATETIME
   }
 
   private static final Pattern MONTH = Pattern.compile("^(\\d{4})-(\\d{2})(-\\d{2})?$");
@@ -81,6 +83,7 @@ public record CatoField(String name, String label, Type type, boolean required, 
       case URL -> "web address";
       case LIST -> "list of short texts";
       case REF -> "id";
+      case DATETIME -> "YYYY-MM-DDTHH:MM, India time";
       default -> "text";
     };
   }
@@ -173,8 +176,29 @@ public record CatoField(String name, String label, Type type, boolean required, 
           throw new ValidationException(label + " must be an id.");
         }
       }
+      case DATETIME -> {
+        return f.textNode(instant(label, v.asText().strip()));
+      }
       default -> throw new IllegalStateException(type.name());
     }
+  }
+
+  private static final java.time.format.DateTimeFormatter UTC_TEXT =
+      java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss'+00:00'");
+
+  /** A date-time as Postgres prints a timestamptz in JSON, so a stored value compares equal. */
+  public static String instant(String label, String s) {
+    java.time.Instant at;
+    try {
+      at = java.time.OffsetDateTime.parse(s).toInstant();
+    } catch (DateTimeParseException notOffset) {
+      try {
+        at = java.time.LocalDateTime.parse(s).atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant();
+      } catch (DateTimeParseException e) {
+        throw new ValidationException(label + " must be a date and time (YYYY-MM-DDTHH:MM).");
+      }
+    }
+    return UTC_TEXT.format(at.atOffset(java.time.ZoneOffset.UTC));
   }
 
   private static void addLine(Set<String> out, String raw) {

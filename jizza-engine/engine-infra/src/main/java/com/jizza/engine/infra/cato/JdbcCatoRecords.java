@@ -17,7 +17,8 @@ public class JdbcCatoRecords extends JdbcOwnedRecords implements CatoRecords {
       "cato_profile", "cato_position", "cato_compensation", "cato_education", "cato_skill",
       "cato_certification", "cato_project", "cato_achievement", "cato_goal", "cato_goal_milestone",
       "cato_goal_checkin", "cato_learning_item", "cato_review", "cato_config", "cato_contact",
-      "cato_cv_version", "cato_application", "cato_application_event", "cato_document");
+      "cato_cv_version", "cato_application", "cato_application_event", "cato_document",
+      "cato_contact_touch", "cato_meeting");
 
   public JdbcCatoRecords(JdbcTemplate jdbc) {
     super(jdbc, TABLES_IN_ORDER, "Cato");

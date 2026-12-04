@@ -22,14 +22,30 @@ public class CatoJobs {
   private static final Logger log = LoggerFactory.getLogger(CatoJobs.class);
 
   private final CatoReminderService reminders;
+  private final com.jizza.platform.usecase.cato.people.CatoMeetingService meetings;
+  private final com.jizza.engine.api.cato.CatoRecords records;
 
-  public CatoJobs(CatoReminderService reminders) {
+  public CatoJobs(CatoReminderService reminders, com.jizza.platform.usecase.cato.people.CatoMeetingService meetings,
+                  com.jizza.engine.api.cato.CatoRecords records) {
     this.reminders = reminders;
+    this.meetings = meetings;
+    this.records = records;
   }
 
   @Scheduled(cron = "0 30 8 * * *", zone = "Asia/Kolkata")
   @SchedulerLock(name = "jizza-cato-daily", lockAtMostFor = "PT1H", lockAtLeastFor = "PT1M")
   public void daily() {
+    // The week's meetings from each account's calendar connector, before the reminders.
+    java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+    int synced = 0;
+    for (java.util.UUID user : records.ownersWithRecords()) {
+      try {
+        if (meetings.sync(user, today).calendars() > 0) synced++;
+      } catch (RuntimeException e) {
+        log.warn("Cato calendar read failed for one account: {}", e.getClass().getSimpleName());
+      }
+    }
+    if (synced > 0) log.info("Cato calendars read for {} accounts", synced);
     var run = reminders.daily(Instant.now());
     if (run.items() > 0) log.info("Cato reminders: {} accounts, {} notified, {} items", run.accounts(), run.notified(), run.items());
   }

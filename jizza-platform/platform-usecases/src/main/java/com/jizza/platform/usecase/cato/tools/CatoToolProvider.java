@@ -49,13 +49,14 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   public static final String SKILLS_MAP = "cato_skills_map";
   public static final String BUILD_CV = "cato_build_cv";
   public static final String PREPARE = "cato_prepare";
+  public static final String MEETINGS = "cato_meetings";
 
   static final List<String> VIEWS = List.of("home", "profile", "experience", "education", "skills", "certifications",
-      "projects", "goals", "reviews", "appraisal", "jobs", "cv", "people", "documents");
+      "projects", "goals", "reviews", "appraisal", "jobs", "cv", "people", "documents", "meetings");
 
   static final Map<String, ActionType> TYPES = Map.of(FIND, ActionType.READ, SAVE, ActionType.DRAFT,
       SHOW_FORM, ActionType.DRAFT, OPEN_SCREEN, ActionType.DRAFT, SKILL_GAP, ActionType.READ,
-      APPRAISAL, ActionType.READ, SKILLS_MAP, ActionType.READ, BUILD_CV, ActionType.DRAFT, PREPARE, ActionType.READ);
+      APPRAISAL, ActionType.READ, SKILLS_MAP, ActionType.READ, BUILD_CV, ActionType.DRAFT, PREPARE, ActionType.READ, MEETINGS, ActionType.READ);
 
   private final AgentDirectory agents;
   private final ObjectProvider<CatoRecordsUseCase> records;
@@ -66,6 +67,12 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
   private final List<ToolSpec> specs;
   private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoCvService> cv;
   private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPrepService> prep;
+  private ObjectProvider<com.jizza.platform.usecase.cato.people.CatoMeetingService> meetings;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setMeetings(ObjectProvider<com.jizza.platform.usecase.cato.people.CatoMeetingService> meetings) {
+    this.meetings = meetings;
+  }
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   public void setJobSearch(ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoCvService> cv,
@@ -92,6 +99,10 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
           .filter(f -> f.type() != CatoField.Type.REF || t == CatoTable.COMPENSATION)
           .map(f -> f.name() + " (" + f.hint() + ")").toList()));
       if (t == CatoTable.CERTIFICATION) fields.append(", validYears (whole number of years)");
+      if (t == CatoTable.APPLICATION) fields.append(", referrerName (who referred them)");
+      if (t == CatoTable.APPLICATION_EVENT) fields.append(", company, role (to find the application)");
+      if (t == CatoTable.CONTACT_TOUCH) fields.append(", contactName, company (the person)");
+      if (t == CatoTable.MEETING) fields.append(", onDate (YYYY-MM-DD), with (list of names), actionItems (list)");
       fields.append(". ");
     }
     ObjectNode kind = enumOf("Which kind of row", kinds);
@@ -140,12 +151,17 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
             JsonSchemas.object(props("target", JsonSchemas.string("Optional: the role or company it is for"),
                 "description", JsonSchemas.string("Optional: the pasted job description"),
                 "name", JsonSchemas.string("Optional: a name for this version")), List.of()), false, false),
-        new ToolSpec(PREPARE, "Interview prep for one job application (its id from cato_find kind "
-            + "job_application): requirement lines backed or not by the record, STAR outlines from the user's own "
-            + "projects and wins (parts marked Add are missing; ask the user, never fill them in), rounds so "
-            + "far and people they know there.",
-            JsonSchemas.object(props("applicationId", JsonSchemas.string("The application's id")),
-                List.of("applicationId")), false, false));
+        new ToolSpec(PREPARE, "Prep from the record. With applicationId (from cato_find kind application): "
+            + "interview prep, requirement lines backed or not, STAR outlines from the user's own projects and wins "
+            + "(parts marked Add are missing; ask the user, never fill them in), rounds so far, people they know "
+            + "there. With meetingId (from cato_meetings): who is coming with their last note, open action items "
+            + "with them, the linked project.",
+            JsonSchemas.object(props("applicationId", JsonSchemas.string("An application's id"),
+                "meetingId", JsonSchemas.string("A meeting's id")), List.of()), false, false),
+        new ToolSpec(MEETINGS, "The user's work meetings from today for a week: reads their calendar connector "
+            + "first (times, titles and attendees only), then lists meetings with ids and whether notes exist. "
+            + "Never accept, decline or change a calendar event.",
+            JsonSchemas.object(props(), List.of()), false, false));
   }
 
   @Override
@@ -185,12 +201,33 @@ public class CatoToolProvider implements ToolProvider, ActionTypeSource {
         case APPRAISAL -> ToolResult.ok(insights.getObject().appraisal(user, args.path("from").asText(null),
             args.path("to").asText(null)));
         case BUILD_CV -> ToolResult.ok(buildCv(user, args));
-        case PREPARE -> ToolResult.ok(prep.getObject().prepare(user, id(args, "applicationId")));
+        case PREPARE -> ToolResult.ok(args.hasNonNull("meetingId")
+            ? meetings.getObject().prep(user, id(args, "meetingId"))
+            : prep.getObject().prepare(user, id(args, "applicationId")));
+        case MEETINGS -> ToolResult.ok(meetings(user));
         default -> ToolResult.error("Unknown tool " + call.name());
       };
     } catch (ValidationException | com.jizza.engine.api.error.NotFoundException bad) {
       return ToolResult.error(bad.getMessage());
     }
+  }
+
+  private JsonNode meetings(UUID user) {
+    var svc = meetings.getObject();
+    java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+    var sync = svc.sync(user, today);
+    ObjectNode out = Json.obj().put("calendarsRead", sync.calendars());
+    if (sync.calendars() == 0) out.put("note", "No calendar connector with list_events is connected; only meetings added by hand show.");
+    if (!sync.problems().isEmpty()) out.set("problems", Json.toNode(sync.problems()));
+    ArrayNode rows = out.putArray("meetings");
+    java.time.Instant from = today.atStartOfDay(java.time.ZoneId.of("Asia/Kolkata")).toInstant();
+    for (ObjectNode m : svc.upcoming(user, from, 7)) {
+      ObjectNode n = rows.addObject().put("id", m.path("id").asText()).put("title", m.path("title").asText())
+          .put("startsAt", m.path("startsAt").asText()).put("hasNotes", m.hasNonNull("notes"));
+      ArrayNode who = n.putArray("attendees");
+      m.path("attendees").forEach(a -> who.add(a.path("name").asText(a.path("email").asText(""))));
+    }
+    return out;
   }
 
   private JsonNode buildCv(UUID user, JsonNode args) {

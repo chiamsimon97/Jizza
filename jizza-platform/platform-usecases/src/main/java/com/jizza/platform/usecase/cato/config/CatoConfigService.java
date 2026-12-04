@@ -32,6 +32,7 @@ public class CatoConfigService {
     add("reminders.cert_expiry_days", "Remind me this many days before a certificate expires", 60, 1, 365);
     add("reminders.goal_checkin_days", "Ask for a goal check-in after this many days", 30, 7, 365);
     add("reminders.learning_idle_days", "Nudge me about a course untouched for this many days", 30, 7, 365);
+    add("reminders.application_follow_up_days", "Remind me to follow up on an application quiet for this many days", 7, 2, 60);
     SETTINGS.put("brag.weekly_prompt", new Setting("brag.weekly_prompt",
         "Ask me on Friday evening for wins to log this week", JsonNodeFactory.instance.booleanNode(false), 0, 0));
   }

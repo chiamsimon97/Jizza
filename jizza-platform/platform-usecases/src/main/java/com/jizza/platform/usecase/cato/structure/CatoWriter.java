@@ -52,7 +52,8 @@ public class CatoWriter {
   public static final List<CatoTable> KINDS = List.of(CatoTable.PROFILE, CatoTable.POSITION,
       CatoTable.COMPENSATION, CatoTable.EDUCATION, CatoTable.SKILL, CatoTable.CERTIFICATION,
       CatoTable.PROJECT, CatoTable.ACHIEVEMENT, CatoTable.GOAL, CatoTable.LEARNING, CatoTable.REVIEW,
-      CatoTable.CONTACT, CatoTable.APPLICATION, CatoTable.APPLICATION_EVENT);
+      CatoTable.CONTACT, CatoTable.APPLICATION, CatoTable.APPLICATION_EVENT, CatoTable.CONTACT_TOUCH,
+      CatoTable.MEETING);
 
   private static final Set<String> COMPANY_WORDS = Set.of("pvt", "private", "ltd", "limited", "inc",
       "llp", "llc", "corp", "corporation", "co", "plc", "gmbh");
@@ -70,6 +71,7 @@ public class CatoWriter {
   /** The slot name of a table: {@code certification} for cato_certification. */
   public static String slotName(CatoTable t) {
     if (t == CatoTable.LEARNING) return "learning";
+    if (t == CatoTable.MEETING) return "meeting_note";
     return t.table.substring("cato_".length());
   }
 
@@ -96,6 +98,28 @@ public class CatoWriter {
     String company = t == CatoTable.APPLICATION_EVENT || t == CatoTable.COMPENSATION ? textOf(values.remove("company")) : null;
     String role = t == CatoTable.APPLICATION_EVENT ? textOf(values.remove("role")) : null;
     String referrer = t == CatoTable.APPLICATION ? textOf(values.remove("referrerName")) : null;
+    // A touch names its person; a meeting names who was there, its day and its action items.
+    String person = t == CatoTable.CONTACT_TOUCH ? textOf(values.remove("contactName")) : null;
+    String personCompany = t == CatoTable.CONTACT_TOUCH ? textOf(values.remove("company")) : null;
+    JsonNode with = t == CatoTable.MEETING ? values.remove("with") : null;
+    JsonNode actions = t == CatoTable.MEETING ? values.remove("actionItems") : null;
+    if (t == CatoTable.MEETING) {
+      String day = textOf(values.remove("onDate"));
+      if (!values.hasNonNull("startsAt")) {
+        LocalDate d = today();
+        try {
+          if (day != null) d = LocalDate.parse(day);
+        } catch (java.time.format.DateTimeParseException bad) {
+          return SlotWriteResult.rejected("The meeting's day must be YYYY-MM-DD");
+        }
+        values.put("startsAt", d.equals(today()) ? java.time.LocalDateTime.now(ZONE).withSecond(0).withNano(0).toString()
+            : d.atTime(9, 0).toString());
+      }
+    }
+    if (t == CatoTable.CONTACT_TOUCH && !values.hasNonNull("contactId")) {
+      if (person == null) return SlotWriteResult.rejected("A touch needs the person's name");
+      values.put("contactId", contactNamed(user, person, personCompany, sourceRef).path("id").asText());
+    }
     if (company != null) {
       Optional<ObjectNode> app = application(user, company, role);
       if (app.isEmpty() && t == CatoTable.APPLICATION_EVENT) return SlotWriteResult.rejected("No application at " + company);
@@ -118,6 +142,34 @@ public class CatoWriter {
     if (t == CatoTable.APPLICATION && referrer != null) {
       clean.put("referrerContactId", contact(user, referrer, clean, sourceRef).path("id").asText());
       if (!clean.has("channel")) clean.put("channel", "referral");
+    }
+    if (t == CatoTable.MEETING) {
+      if (with != null) {
+        ArrayNode people = Json.mapper().createArrayNode();
+        List<ObjectNode> contacts = records.list(CatoTable.CONTACT.table, user, Map.of());
+        List<String> names = new ArrayList<>();
+        if (with.isArray()) with.forEach(n -> names.add(n.asText()));
+        else for (String n : with.asText("").split(",")) names.add(n);
+        for (String n : names) {
+          if (n.isBlank() || people.size() >= 50) continue;
+          ObjectNode a = people.addObject().put("name", n.strip());
+          contacts.stream().filter(c -> norm(c.path("name").asText()).equals(norm(n)))
+              .findFirst().ifPresent(c -> a.put("contactId", c.path("id").asText()));
+        }
+        if (!people.isEmpty()) clean.set("attendees", people);
+      }
+      if (actions != null) {
+        ArrayNode items = Json.mapper().createArrayNode();
+        List<String> texts = new ArrayList<>();
+        if (actions.isArray()) actions.forEach(n -> texts.add(n.isObject() ? n.path("text").asText() : n.asText()));
+        else texts.add(actions.asText());
+        for (String x : texts) {
+          if (x.isBlank() || items.size() >= 50) continue;
+          items.addObject().put("id", UUID.randomUUID().toString()).put("text", x.strip().length() > 300 ? x.strip().substring(0, 300) : x.strip())
+              .put("done", false);
+        }
+        if (!items.isEmpty()) clean.set("actionItems", items);
+      }
     }
     if (t == CatoTable.COMPENSATION && !force) {
       if (!clean.has("positionId") && !clean.has("applicationId")) currentJobs(user).stream().findFirst()
@@ -161,6 +213,16 @@ public class CatoWriter {
             r -> Objects.equals(text(r, "applicationId"), text(clean, "applicationId"))
                 && Objects.equals(text(r, "onDate"), text(clean, "onDate")) && Objects.equals(text(r, "kind"), text(clean, "kind")));
       }
+      case CONTACT_TOUCH -> {
+        if (!clean.has("onDate")) clean.put("onDate", today().toString());
+        if (!clean.has("kind")) clean.put("kind", "meeting");
+        SlotWriteResult res = saveMatched(user, t, clean, sourceRef,
+            r -> Objects.equals(text(r, "contactId"), text(clean, "contactId"))
+                && Objects.equals(text(r, "onDate"), text(clean, "onDate")) && Objects.equals(text(r, "kind"), text(clean, "kind")));
+        if (res.status() == SlotWriteResult.Status.SAVED) useCase.touched(user, clean);
+        yield res;
+      }
+      case MEETING -> saveMeeting(user, clean, sourceRef);
       default -> SlotWriteResult.rejected("Cato keeps " + t.noun.toLowerCase(Locale.ROOT) + " rows only from its page");
     };
   }
@@ -263,6 +325,41 @@ public class CatoWriter {
     ObjectNode row = insert(user, CatoTable.APPLICATION, values, sourceRef);
     useCase.stageEvent(user, null, row, "chat");
     return SlotWriteResult.saved(ref(CatoTable.APPLICATION, row), summary(CatoTable.APPLICATION, values));
+  }
+
+  /** A meeting on the same day with the same title gets the new notes; its action items add up. */
+  private SlotWriteResult saveMeeting(UUID user, ObjectNode values, String sourceRef) {
+    String day = java.time.OffsetDateTime.parse(values.path("startsAt").asText()).atZoneSameInstant(ZONE).toLocalDate().toString();
+    Optional<ObjectNode> found = records.list(CatoTable.MEETING.table, user, Map.of()).stream()
+        .filter(m -> norm(m.path("title").asText()).equals(norm(values.path("title").asText()))
+            && java.time.OffsetDateTime.parse(m.path("startsAt").asText()).atZoneSameInstant(ZONE).toLocalDate().toString().equals(day))
+        .findFirst();
+    if (found.isEmpty()) {
+      ObjectNode row = insert(user, CatoTable.MEETING, values, sourceRef);
+      return SlotWriteResult.saved(ref(CatoTable.MEETING, row), summary(CatoTable.MEETING, values));
+    }
+    ObjectNode cur = found.get();
+    values.remove("startsAt");
+    if (values.has("actionItems")) {
+      ArrayNode merged = cur.path("actionItems").isArray() ? (ArrayNode) cur.get("actionItems").deepCopy() : Json.mapper().createArrayNode();
+      List<String> have = new ArrayList<>();
+      merged.forEach(i -> have.add(norm(i.path("text").asText())));
+      for (JsonNode i : values.get("actionItems")) if (!have.contains(norm(i.path("text").asText()))) merged.add(i);
+      values.set("actionItems", merged);
+    }
+    if (values.has("attendees") && cur.path("attendees").size() > 0) values.remove("attendees");
+    return change(user, CatoTable.MEETING, cur, values, List.of("title"), false);
+  }
+
+  /** The contact by that name (and company, when given), made when new. */
+  private ObjectNode contactNamed(UUID user, String name, String company, String sourceRef) {
+    for (ObjectNode c : records.list(CatoTable.CONTACT.table, user, Map.of())) {
+      if (norm(c.path("name").asText()).equals(norm(name))
+          && (company == null || sameCompany(c.path("company").asText(""), company))) return c;
+    }
+    ObjectNode v = Json.obj().put("name", name.strip());
+    if (company != null) v.put("company", company);
+    return insert(user, CatoTable.CONTACT, v, sourceRef);
   }
 
   /** The open application at a company (and role, when given), newest first. */
@@ -478,6 +575,8 @@ public class CatoWriter {
       case CONTACT -> v.path("name").asText() + (text(v, "company") == null ? "" : " (" + text(v, "company") + ")");
       case APPLICATION -> v.path("role").asText() + " at " + v.path("company").asText()
           + (text(v, "stage") == null ? "" : ", " + text(v, "stage"));
+      case CONTACT_TOUCH -> v.path("kind").asText("meeting") + " on " + v.path("onDate").asText("");
+      case MEETING -> v.path("title").asText("Meeting");
       case APPLICATION_EVENT -> v.path("kind").asText("note").replace('_', ' ')
           + (text(v, "roundName") == null ? "" : " " + text(v, "roundName")) + " on " + v.path("onDate").asText("");
       case CV_VERSION -> v.path("name").asText();
@@ -550,7 +649,17 @@ public class CatoWriter {
     if (a == null || a.isNull()) return b == null || b.isNull();
     if (b == null || b.isNull()) return false;
     if (a.isNumber() && b.isNumber()) return a.decimalValue().compareTo(b.decimalValue()) == 0;
-    if (a.isTextual() && b.isTextual()) return a.asText().equals(b.asText());
+    if (a.isTextual() && b.isTextual()) {
+      if (a.asText().equals(b.asText())) return true;
+      if (a.asText().length() > 18 && a.asText().charAt(10) == 'T' && b.asText().length() > 18 && b.asText().charAt(10) == 'T') {
+        try {
+          return java.time.OffsetDateTime.parse(a.asText()).isEqual(java.time.OffsetDateTime.parse(b.asText()));
+        } catch (java.time.format.DateTimeParseException notTimes) {
+          return false;
+        }
+      }
+      return false;
+    }
     return a.equals(b);
   }
 

@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronRight, MessageSquare, Pencil, Plus, Star, Tr
 import { catoApi, type CatoFormDef, type CatoPath, type CatoRow } from '@/api/cato'
 import { AppraisalView, GoalDetail, SettingsView, SkillsMapPanel } from './GrowthViews'
 import { CvView, DocumentsView, JobsView } from './JobViews'
+import { MeetingsView, PeopleView } from './PeopleViews'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { confirmAction } from '@/components/ui/confirm'
@@ -17,7 +18,7 @@ import { useAssistantStore } from '@/jizza/assistantStore'
 import { errorText } from '@/vita/data'
 import type { AgentDto } from '@/types'
 import { CatoFields } from './CatoFields'
-import { bodyOf, choiceLabel, durationLabel, missing, monthLabel, rupees, sourceLabel, spanLabel, startValues, type FormValues } from './form'
+import { bodyOf, choiceLabel, durationLabel, missing, monthLabel, rupees, sourceLabel, spanLabel, startValues, whenLabel, type FormValues } from './form'
 import { WORK_VIEWS, findWorkView, type WorkView, type WorkViewKey } from './nav'
 import { catoKeys } from './queryKeys'
 
@@ -68,7 +69,9 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
           {view.key === 'jobs' && <JobsView view={view} />}
           {view.key === 'cv' && <CvView view={view} />}
           {view.key === 'documents' && <DocumentsView />}
-          {view.path && !['profile', 'projects', 'goals', 'jobs', 'cv', 'documents'].includes(view.key) && <RecordList view={view} path={view.path} />}
+          {view.key === 'people' && <PeopleView view={view} />}
+          {view.key === 'meetings' && <MeetingsView view={view} />}
+          {view.path && !['profile', 'projects', 'goals', 'jobs', 'cv', 'documents', 'people', 'meetings'].includes(view.key) && <RecordList view={view} path={view.path} />}
         </ErrorBoundary>
         <TellCato agentName={agent.name} view={view} />
       </div>
@@ -172,6 +175,20 @@ function WorkHome({ onOpen }: { onOpen: (k: WorkViewKey) => void }) {
             </p>
           ))}
       </Panel>
+      {((data.nextMeetings?.length ?? 0) > 0 || Object.keys(data.openApplications ?? {}).length > 0) && (
+        <Panel title="Coming up">
+          {(data.nextMeetings ?? []).map(m => (
+            <button key={m.id} type="button" onClick={() => onOpen('meetings')} className="block w-full rounded-lg px-2 py-1 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
+              <span className="text-gray-500 dark:text-gray-400">{whenLabel(m.startsAt)}</span> {m.title}
+            </button>
+          ))}
+          {Object.keys(data.openApplications ?? {}).length > 0 && (
+            <button type="button" onClick={() => onOpen('jobs')} className="block w-full rounded-lg px-2 py-1 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
+              Applications: {Object.entries(data.openApplications ?? {}).map(([k, n]) => `${n} ${choiceLabel(k).toLowerCase()}`).join(', ')}
+            </button>
+          )}
+        </Panel>
+      )}
       <Panel title="In your record">
         <ul className="grid grid-cols-2 gap-2 text-sm">
           {([['experience', 'Jobs', data.counts.positions], ['education', 'Education', data.counts.education],
@@ -248,9 +265,13 @@ export function describeRow(path: CatoPath, r: CatoRow, jobs: CatoRow[]): { titl
     case 'reviews':
       return { title: `${choiceLabel(String(r.kind ?? 'feedback_received'))}${r.personName ? ` · ${String(r.personName)}` : ''}`, sub: [r.onDate, r.ratingText, r.strengths].filter(Boolean).join(' · ') }
     case 'contacts':
-      return { title: String(r.name), sub: [r.role, r.company, r.relation ? choiceLabel(String(r.relation)) : '', r.howMet].filter(Boolean).join(' · ') }
+      return { title: String(r.name), sub: [r.role, r.company, r.relation ? choiceLabel(String(r.relation)) : '', r.lastContactOn ? `last in touch ${String(r.lastContactOn)}` : '', r.cadenceDays ? `every ${String(r.cadenceDays)} days` : ''].filter(Boolean).join(' · ') }
     case 'applications':
       return { title: `${String(r.role)} · ${String(r.company)}`, sub: [r.stage ? choiceLabel(String(r.stage)) : '', r.channel ? `via ${choiceLabel(String(r.channel)).toLowerCase()}` : '', r.appliedOn ? `applied ${String(r.appliedOn)}` : '', r.nextAction ? `next: ${String(r.nextAction)}${r.nextActionOn ? ` on ${String(r.nextActionOn)}` : ''}` : ''].filter(Boolean).join(' · ') }
+    case 'meetings':
+      return { title: String(r.title), sub: [whenLabel(r.startsAt), Array.isArray(r.attendees) && r.attendees.length ? `with ${(r.attendees as { name?: string; email?: string }[]).map(a => a.name ?? a.email).join(', ')}` : '', r.calendarSource ? 'From your calendar' : ''].filter(Boolean).join(' · ') }
+    case 'contact-touches':
+      return { title: `${choiceLabel(String(r.kind ?? 'meeting'))} on ${String(r.onDate)}`, sub: String(r.note ?? '') }
     case 'cv-versions':
       return { title: String(r.name), sub: [r.target ? `for ${String(r.target)}` : '', r.createdBy === 'cato' ? 'built by Cato' : '', typeof r.createdAt === 'string' ? r.createdAt.slice(0, 10) : ''].filter(Boolean).join(' · ') }
     case 'compensation': {

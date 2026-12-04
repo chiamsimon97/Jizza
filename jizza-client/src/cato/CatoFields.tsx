@@ -57,7 +57,7 @@ export function CatoFields({ fields, values, onChange }: {
             </div>
           )
         }
-        const type = f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'
+        const type = f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : f.type === 'datetime' ? 'datetime-local' : 'text'
         return <TextField key={f.name} label={label} type={type} maxLength={f.max && f.type === 'text' ? f.max : 500}
           className={wide ? 'sm:col-span-2' : ''} value={(v as string) ?? ''} onChange={x => onChange(f.name, x)}
           placeholder={f.type === 'money' ? 'In rupees, e.g. 2400000' : f.type === 'url' ? 'https://' : f.type === 'month' ? 'YYYY-MM' : undefined} />

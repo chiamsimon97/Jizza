@@ -41,7 +41,7 @@ public class CatoRecordsUseCase {
       "positionId", CatoTable.POSITION, "parentPositionId", CatoTable.POSITION,
       "projectId", CatoTable.PROJECT, "goalId", CatoTable.GOAL, "applicationId", CatoTable.APPLICATION,
       "cvVersionId", CatoTable.CV_VERSION, "referrerContactId", CatoTable.CONTACT, "contactId", CatoTable.CONTACT,
-      "certificationId", CatoTable.CERTIFICATION);
+      "certificationId", CatoTable.CERTIFICATION, "meetingId", CatoTable.MEETING);
 
   /** Rows of one kind an account may hold. */
   public static final int MAX_ROWS = 500;
@@ -73,6 +73,8 @@ public class CatoRecordsUseCase {
     requireOn();
     List<ObjectNode> rows = new ArrayList<>(records.list(t.table, user, Map.of()));
     if (t == CatoTable.POSITION) rows.sort(NEWEST_JOB_FIRST);
+    if (t == CatoTable.MEETING) rows.sort(Comparator.comparing((ObjectNode r) ->
+        java.time.OffsetDateTime.parse(r.path("startsAt").asText()).toInstant()).reversed());
     if (t == CatoTable.SKILL) {
       rows.sort(Comparator.comparing((ObjectNode r) -> !r.path("top").asBoolean())
           .thenComparing(r -> r.path("normalizedName").asText()));
@@ -138,6 +140,7 @@ public class CatoRecordsUseCase {
     }
     ObjectNode row = records.insert(t.table, user, storable(values));
     if (t == CatoTable.APPLICATION) stageEvent(user, null, row, source);
+    if (t == CatoTable.CONTACT_TOUCH) touched(user, row);
     audit.record(user, actor(source), user, "cato." + t.name().toLowerCase(Locale.ROOT) + ".added",
         row.path("id").asText(), null);
     return row;
@@ -151,6 +154,19 @@ public class CatoRecordsUseCase {
         .filter(r -> r.path("name").asText().strip().toLowerCase(Locale.ROOT).equals(n)
             && r.path("company").asText("").strip().toLowerCase(Locale.ROOT).equals(c))
         .findFirst();
+  }
+
+  /** A touch moves the contact's "last in touch" forward, never back. */
+  public void touched(UUID user, ObjectNode touch) {
+    String on = touch.path("onDate").asText(null);
+    if (on == null) return;
+    UUID contact = UUID.fromString(touch.path("contactId").asText());
+    records.get(CatoTable.CONTACT.table, user, contact).ifPresent(c -> {
+      String last = c.path("lastContactOn").asText(null);
+      if (last == null || last.compareTo(on) < 0) {
+        records.update(CatoTable.CONTACT.table, user, contact, com.jizza.engine.api.util.Json.obj().put("lastContactOn", on));
+      }
+    });
   }
 
   /** A stage change on an application leaves an update on its timeline. */
@@ -297,13 +313,15 @@ public class CatoRecordsUseCase {
 
   private static void checkDates(CatoTable t, ObjectNode current, ObjectNode values) {
     String[][] pairs = {{"startMonth", "endMonth"}, {"issuedOn", "expiresOn"}, {"startYear", "endYear"},
-        {"startedOn", "finishedOn"}, {"periodFrom", "periodTo"}};
+        {"startedOn", "finishedOn"}, {"periodFrom", "periodTo"}, {"startsAt", "endsAt"}};
     for (String[] p : pairs) {
       if (!t.fields.containsKey(p[0])) continue;
       String a = pick(current, values, p[0]);
       String b = pick(current, values, p[1]);
       if (a == null || b == null) continue;
-      boolean bad = p[0].endsWith("Year") ? Integer.parseInt(b) < Integer.parseInt(a) : b.compareTo(a) < 0;
+      boolean bad = p[0].endsWith("Year") ? Integer.parseInt(b) < Integer.parseInt(a)
+          : p[0].endsWith("At") ? java.time.OffsetDateTime.parse(b).isBefore(java.time.OffsetDateTime.parse(a))
+          : b.compareTo(a) < 0;
       if (bad) {
         throw new ValidationException(t.fields.get(p[1]).label() + " can't be before "
             + t.fields.get(p[0]).label().toLowerCase(Locale.ROOT) + ".");

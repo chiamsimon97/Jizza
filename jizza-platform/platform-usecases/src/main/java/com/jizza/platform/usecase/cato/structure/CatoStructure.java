@@ -66,6 +66,12 @@ public class CatoStructure implements AgentStructure {
     DESCRIPTIONS.put(CatoTable.APPLICATION_EVENT, "An interview round or update on an application, named by its "
         + "company (and role): date, round, interviewer, mode, outcome. E.g. 'I have the system design round at "
         + "Freshworks on Monday'.");
+    DESCRIPTIONS.put(CatoTable.CONTACT_TOUCH, "A time the user was in touch with a work contact, named by contactName "
+        + "(and company): date, how (meeting, call, message, email), a short note. E.g. 'Had coffee with Arun "
+        + "today, he is moving to Bengaluru'.");
+    DESCRIPTIONS.put(CatoTable.MEETING, "A work meeting the user had or has: title, onDate (or startsAt), who was "
+        + "there (with: names), agenda, notes, decisions, action items the user owns. E.g. 'In today's 1:1 with "
+        + "Priya we decided I move to the platform team; I need to send the RFC by Friday'.");
   }
 
   private final ObjectProvider<CatoWriter> writer;
@@ -96,8 +102,11 @@ public class CatoStructure implements AgentStructure {
       case PROJECT, ACHIEVEMENT -> "projects";
       case GOAL, GOAL_MILESTONE, GOAL_CHECKIN, LEARNING -> "goals";
       case REVIEW -> "reviews";
-      case CONTACT -> "people";
-      case APPLICATION, APPLICATION_EVENT, CV_VERSION, DOCUMENT -> "jobs";
+      case CONTACT, CONTACT_TOUCH -> "people";
+      case APPLICATION, APPLICATION_EVENT -> "jobs";
+      case CV_VERSION -> "cv";
+      case DOCUMENT -> "documents";
+      case MEETING -> "meetings";
     };
   }
 
@@ -105,7 +114,7 @@ public class CatoStructure implements AgentStructure {
     List<Slot.Field> out = new ArrayList<>();
     for (CatoField f : t.fields.values()) {
       if (f.type() == CatoField.Type.REF) continue;
-      out.add(new Slot.Field(f.name(), f.hint(), f.required()));
+      out.add(new Slot.Field(f.name(), f.hint(), f.required() && !(t == CatoTable.MEETING && f.name().equals("startsAt"))));
     }
     if (t == CatoTable.CERTIFICATION) out.add(Slot.Field.of("validYears", "whole number of years"));
     if (t == CatoTable.APPLICATION) out.add(Slot.Field.of("referrerName", "the person who referred them"));
@@ -113,6 +122,15 @@ public class CatoStructure implements AgentStructure {
       out.add(Slot.Field.of("company", t == CatoTable.COMPENSATION ? "for an offer: the company offering" : "the application's company"));
     }
     if (t == CatoTable.APPLICATION_EVENT) out.add(Slot.Field.of("role", "the application's role, when they have two at one company"));
+    if (t == CatoTable.CONTACT_TOUCH) {
+      out.add(Slot.Field.of("contactName", "the person's name"));
+      out.add(Slot.Field.of("company", "the person's company, when said"));
+    }
+    if (t == CatoTable.MEETING) {
+      out.add(Slot.Field.of("onDate", "the meeting's day, YYYY-MM-DD"));
+      out.add(Slot.Field.of("with", "list of the names of who was there"));
+      out.add(Slot.Field.of("actionItems", "list of things the user has to do after it"));
+    }
     return out;
   }
 

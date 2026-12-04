@@ -17,6 +17,21 @@ const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'st
 /** "2026-12-01" as "2026-12" for a month box. */
 const monthOf = (v: unknown) => (typeof v === 'string' ? v.slice(0, 7) : '')
 
+/** A stored instant as the India-time value of a datetime-local box ("2026-12-05T10:30"). */
+export function indiaLocal(v: string): string {
+  const t = Date.parse(v)
+  if (Number.isNaN(t)) return v.slice(0, 16)
+  return new Date(t + 330 * 60_000).toISOString().slice(0, 16)
+}
+
+/** "Fri 5 Dec, 10:30" in India time. */
+export function whenLabel(v: unknown): string {
+  if (typeof v !== 'string') return ''
+  const t = Date.parse(v)
+  if (Number.isNaN(t)) return ''
+  return new Date(t).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+}
+
 /** A stored row (or Cato's filled-in values) as the form's starting values. */
 export function startValues(fields: CatoFieldDef[], row: Record<string, unknown> | undefined): FormValues {
   const out: FormValues = {}
@@ -26,6 +41,7 @@ export function startValues(fields: CatoFieldDef[], row: Record<string, unknown>
     if (blank(v)) { out[f.name] = ''; continue }
     if (f.type === 'list') out[f.name] = Array.isArray(v) ? v.map(String).join('\n') : String(v)
     else if (f.type === 'month') out[f.name] = monthOf(v)
+    else if (f.type === 'datetime') out[f.name] = indiaLocal(String(v))
     else if (f.type === 'enum' && f.values && !f.values.includes(String(v))) out[f.name] = ''
     else out[f.name] = String(v)
   }

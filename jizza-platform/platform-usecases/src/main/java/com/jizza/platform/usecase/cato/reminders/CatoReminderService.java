@@ -111,6 +111,49 @@ public class CatoReminderService {
       due.add(new Item("learning_idle", id(l), touched.toString(),
           l.path("title").asText() + " hasn't moved since " + touched));
     }
+    // Keep in touch: a contact with a cadence, not in touch for that many days (spec 5.6, C15).
+    List<ObjectNode> touches = records.list(CatoTable.CONTACT_TOUCH.table, user, Map.of());
+    for (ObjectNode c : records.list(CatoTable.CONTACT.table, user, Map.of())) {
+      if (!c.hasNonNull("cadenceDays")) continue;
+      // Last in touch: the date on file or the latest touch; the day they were added when neither.
+      LocalDate last = c.hasNonNull("lastContactOn") ? LocalDate.parse(c.get("lastContactOn").asText()) : null;
+      for (ObjectNode tch : touches) {
+        if (tch.path("contactId").asText().equals(c.path("id").asText()) && tch.hasNonNull("onDate")) {
+          LocalDate d = LocalDate.parse(tch.get("onDate").asText());
+          last = last == null ? d : max(last, d);
+        }
+      }
+      if (last == null) last = LocalDate.parse(c.path("createdAt").asText().substring(0, 10));
+      if (ChronoUnit.DAYS.between(last, today) < c.get("cadenceDays").asInt()) continue;
+      due.add(new Item("contact_cadence", id(c), last.toString(),
+          "Time to catch up with " + c.path("name").asText() + " (last in touch " + last + ")"));
+    }
+    // Applications: a next step due today, or an open application quiet for N days.
+    int quietDays = config.number(user, "reminders.application_follow_up_days");
+    List<ObjectNode> events = records.list(CatoTable.APPLICATION_EVENT.table, user, Map.of());
+    for (ObjectNode a : records.list(CatoTable.APPLICATION.table, user, Map.of())) {
+      String stage = a.path("stage").asText();
+      if (!List.of("applied", "screening", "interviewing", "offer").contains(stage)) continue;
+      String label = a.path("role").asText() + " at " + a.path("company").asText();
+      if (a.hasNonNull("nextActionOn")) {
+        LocalDate next = LocalDate.parse(a.get("nextActionOn").asText());
+        if (!next.isAfter(today)) {
+          due.add(new Item("application_next", id(a), next.toString(),
+              label + ": " + a.path("nextAction").asText("next step") + " is due"));
+        }
+        continue;
+      }
+      LocalDate last = LocalDate.parse(a.path("updatedAt").asText().substring(0, 10));
+      for (ObjectNode e : events) {
+        if (!e.path("applicationId").asText().equals(a.path("id").asText())) continue;
+        LocalDate d = e.hasNonNull("onDate") ? LocalDate.parse(e.get("onDate").asText())
+            : LocalDate.parse(e.path("createdAt").asText().substring(0, 10));
+        last = max(last, d);
+      }
+      if (ChronoUnit.DAYS.between(last, today) < quietDays) continue;
+      due.add(new Item("application_follow_up", id(a), last.toString(),
+          label + " has been quiet since " + last + ": a follow-up may help"));
+    }
     List<Item> fresh = due.stream().filter(i -> claim(user, i)).toList();
     if (fresh.isEmpty()) return 0;
     send(user, fresh, today);
@@ -148,6 +191,10 @@ public class CatoReminderService {
         : items.size() + " things from your Work record: " + String.join("; ", items.stream().map(Item::line).toList()) + ".";
     bus.raise(NotificationKind.INFO, cato, new NotificationContext(user, body, ctx, null, null, null,
         Duration.ofDays(7), NotificationPriority.NORMAL));
+  }
+
+  private static LocalDate max(LocalDate a, LocalDate b) {
+    return a.isAfter(b) ? a : b;
   }
 
   private static UUID id(ObjectNode row) {

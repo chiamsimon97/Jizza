@@ -1,7 +1,7 @@
-import { Award, FileText, Search, Users, FolderOpen, BriefcaseBusiness, ClipboardCheck, GraduationCap, Home, MessagesSquare, Rocket, Settings, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react'
+import { Award, CalendarDays, FileText, Search, Users, FolderOpen, BriefcaseBusiness, ClipboardCheck, GraduationCap, Home, MessagesSquare, Rocket, Settings, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react'
 import type { CatoPath } from '@/api/cato'
 
-export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications' | 'projects' | 'goals' | 'reviews' | 'appraisal' | 'jobs' | 'cv' | 'people' | 'documents' | 'settings'
+export type WorkViewKey = 'home' | 'profile' | 'experience' | 'education' | 'skills' | 'certifications' | 'projects' | 'goals' | 'reviews' | 'appraisal' | 'jobs' | 'cv' | 'people' | 'meetings' | 'documents' | 'settings'
 
 export interface WorkView {
   key: WorkViewKey
@@ -30,6 +30,7 @@ export const WORK_VIEWS: WorkView[] = [
   { key: 'jobs', label: 'Job search', icon: Search, path: 'applications', ask: 'About my job search: ', example: 'I applied to Freshworks for SDE-3 through a referral from Arun.' },
   { key: 'cv', label: 'CVs', icon: FileText, path: 'cv-versions', ask: 'Build me a CV for: ', example: '' },
   { key: 'people', label: 'People', icon: Users, path: 'contacts', ask: 'About people I work with: ', example: 'Priya is my manager at Zoho.' },
+  { key: 'meetings', label: 'Meetings', icon: CalendarDays, path: 'meetings', ask: 'About my work meetings: ', example: 'In today\'s 1:1 with Priya we decided I move to the platform team.' },
   { key: 'documents', label: 'Documents', icon: FolderOpen, path: 'documents', ask: 'About my work documents: ', example: '' },
   { key: 'settings', label: 'Settings', icon: Settings, ask: 'About Cato settings: ', example: '' },
 ]
@@ -42,5 +43,5 @@ export function findWorkView(key: string | null): WorkView {
 export const VIEW_OF_PATH: Record<CatoPath, WorkViewKey> = {
   profile: 'profile', compensation: 'profile', positions: 'experience', education: 'education', skills: 'skills', certifications: 'certifications',
   projects: 'projects', achievements: 'projects', goals: 'goals', 'goal-milestones': 'goals', 'goal-checkins': 'goals', learning: 'goals', reviews: 'reviews',
-  contacts: 'people', applications: 'jobs', 'application-events': 'jobs', 'cv-versions': 'cv', documents: 'documents',
+  contacts: 'people', applications: 'jobs', 'application-events': 'jobs', 'cv-versions': 'cv', documents: 'documents', 'contact-touches': 'people', meetings: 'meetings',
 }

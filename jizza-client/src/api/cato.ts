@@ -3,7 +3,7 @@ import { api } from '@/lib/api'
 /** One stored row of Cato's Work record, camelCase as the server sends it. */
 export type CatoRow = Record<string, unknown> & { id: string; source?: string; sourceRef?: string | null; createdAt?: string }
 
-export type CatoFieldType = 'text' | 'enum' | 'date' | 'month' | 'int' | 'money' | 'bool' | 'url' | 'list' | 'ref'
+export type CatoFieldType = 'text' | 'enum' | 'date' | 'month' | 'int' | 'money' | 'bool' | 'url' | 'list' | 'ref' | 'datetime'
 
 export interface CatoFieldDef {
   name: string
@@ -24,7 +24,16 @@ export interface CatoFormDef {
 /** The lists of the Work record, by the path the API uses. */
 export type CatoPath = 'profile' | 'positions' | 'compensation' | 'education' | 'skills' | 'certifications'
   | 'projects' | 'achievements' | 'goals' | 'goal-milestones' | 'goal-checkins' | 'learning' | 'reviews'
-  | 'contacts' | 'applications' | 'application-events' | 'cv-versions' | 'documents'
+  | 'contacts' | 'applications' | 'application-events' | 'cv-versions' | 'documents' | 'contact-touches' | 'meetings'
+
+export interface ActionItem { id: string; text: string; due?: string; done: boolean; taskId?: string }
+
+export interface MeetingPrep {
+  meeting: { id: string; title: string; startsAt: string }
+  people: { name: string; known: boolean; contactId?: string; company?: string; role?: string; relation?: string; lastContactOn?: string; lastNote?: { on?: string; note: string } }[]
+  openActionItems: { text: string; from: string; due?: string }[]
+  project?: { name: string; role?: string; outcome?: string }
+}
 
 /** A CV version's content: lines copied from the record (spec 5.3), edited by the user. */
 export interface CvContent {
@@ -73,6 +82,8 @@ export interface CatoHome {
   topSkills: CatoRow[]
   expiringCertifications: (CatoRow & { daysLeft: number })[]
   counts: { positions: number; education: number; skills: number; certifications: number }
+  openApplications?: Record<string, number>
+  nextMeetings?: { id: string; title: string; startsAt: string }[]
   setup: { hidden: boolean; steps: { key: 'profile' | 'experience' | 'skills' | 'certifications'; done: boolean }[] }
 }
 
@@ -163,6 +174,13 @@ export const catoApi = {
     form.append('details', JSON.stringify(details))
     return api.upload<CatoRow>('/api/cato/documents', form)
   },
+  syncMeetings: () => api.post<{ calendars: number; added: number; updated: number; problems: string[] }>('/api/cato/meetings/sync', {}),
+  meetingPrep: (id: string) => api.get<MeetingPrep>(`/api/cato/meetings/${encodeURIComponent(id)}/prep`),
+  addActionItem: (id: string, body: { text: string; due?: string }) => api.post<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items`, body),
+  updateActionItem: (id: string, itemId: string, body: Partial<ActionItem>) =>
+    api.patch<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}`, body),
+  removeActionItem: (id: string, itemId: string) => api.delete<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}`),
+  actionItemTask: (id: string, itemId: string) => api.post<CatoRow>(`/api/cato/meetings/${encodeURIComponent(id)}/action-items/${encodeURIComponent(itemId)}/task`, {}),
   documentUrl: (id: string) => `/api/cato/documents/${encodeURIComponent(id)}/file`,
   resetConfig: (key: string) => api.delete<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`),
 }
