@@ -66,7 +66,9 @@ describe('Sidebar', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('ORGANIZATION', 'ADMIN'))
     const button = screen.getByRole('button', { name: 'Open account menu' })
     expect(within(button).getByText('Acme')).toBeInTheDocument()
-    expect(within(button).getByText('Private organization · Admin')).toBeInTheDocument()
+    // A short line that fits the menu; the full description is the tooltip.
+    expect(within(button).getByText('Organization · Admin')).toBeInTheDocument()
+    expect(button).toHaveAttribute('title', 'Acme · Private organization · Admin')
   })
 
   it('shows Platform only to the Super Admin', () => {
@@ -80,14 +82,14 @@ describe('Sidebar', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />,
       makeSnapshot('ORGANIZATION', 'OWNER', { platformRole: 'SUPER_ADMIN', publicWorkspaceIds: ['ws-acme'] }))
     expect(screen.getByText('Public')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open account menu' })).toHaveAttribute('title', 'Acme · Public organization · Owner')
     fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }))
-    expect(screen.getByText('Public organization · Owner')).toBeInTheDocument()
     expect(screen.getByText('Super Admin')).toBeInTheDocument()
   })
 
   it('calls an unlisted organization private', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('ORGANIZATION', 'ADMIN'))
-    expect(screen.getByText('Private organization · Admin')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open account menu' })).toHaveAttribute('title', 'Acme · Private organization · Admin')
     expect(screen.queryByText('Super Admin')).not.toBeInTheDocument()
   })
 })

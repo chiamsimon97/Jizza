@@ -50,6 +50,17 @@ export function accountDescription(snapshot: AuthorizationSnapshot): string {
   return `${pub ? 'Public organization' : 'Private organization'}${snapshot.role ? ` · ${ROLE_LABELS[snapshot.role]}` : ''}`
 }
 
+/**
+ * The short line under the account name in the left menu, which has room for about 22 characters:
+ * "Organization · Owner". Public or private shows as the Public badge beside the name, and the full
+ * description is the button's tooltip and in the account list.
+ */
+export function accountShortDescription(snapshot: AuthorizationSnapshot): string {
+  const active = snapshot.activeWorkspace
+  if (active.type !== 'ORGANIZATION') return accountDescription(snapshot)
+  return `Organization${snapshot.role ? ` · ${ROLE_LABELS[snapshot.role]}` : ''}`
+}
+
 /** Which kind of account a create dialog makes. */
 export type CreateKind = 'organization' | 'family'
 

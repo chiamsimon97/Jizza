@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home,
+  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -233,15 +233,32 @@ const canHaveBlueprints = (snapshot: AuthorizationSnapshot | undefined) =>
  * only while Blueprints is on for this Organization account; off, the menu is exactly what it was.
  * `orgPermissions` is what `access/me` lists; the Blueprints tabs follow it, not the snapshot.
  */
+/**
+ * While the server has Blueprints but the account hasn't turned it on, its entries still show, each
+ * opening the "turn it on" page (BlueprintsGate), so people can see the feature exists. An
+ * Organization gets Work, People and Blueprints after the Inbox; a Family gets Household jobs.
+ */
+function withBlueprintsSetup(menu: NavHub[], snapshot: AuthorizationSnapshot | undefined): NavHub[] {
+  const family = snapshot?.activeWorkspace.type === 'FAMILY'
+  const entries = family
+    ? [single('/work/panel', 'Household jobs', Workflow)]
+    : [single('/work/panel', 'Work', Briefcase), single('/people/chart', 'People', Network), single('/blueprints', 'Blueprints', Workflow)]
+  const at = menu.findIndex(h => h.id === (family ? 'family' : 'notifications'))
+  return [...menu.slice(0, at + 1), ...entries, ...menu.slice(at + 1)]
+}
+
 export function menuFor(
   snapshot: AuthorizationSnapshot | undefined,
-  opts: { myMedicines?: boolean; blueprints?: boolean; orgPermissions?: readonly string[]; health?: boolean; money?: boolean } = {},
+  opts: { myMedicines?: boolean; blueprints?: boolean; blueprintsSetup?: boolean; orgPermissions?: readonly string[]; health?: boolean; money?: boolean } = {},
 ): { main: NavHub[]; platform: NavHub | null } {
   const areas = [...(opts.health ? [HEALTH_HUB] : []), ...(opts.money ? [MONEY_HUB] : [])]
   const withAreas = [...personalMenu.slice(0, 2), ...areas, ...personalMenu.slice(2)]
   const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...withAreas] : withAreas
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
-  const base = opts.blueprints && canHaveBlueprints(snapshot) ? withBlueprints(picked) : picked
+  const base = !canHaveBlueprints(snapshot) ? picked
+    : opts.blueprints ? withBlueprints(picked)
+    : opts.blueprintsSetup ? withBlueprintsSetup(picked, snapshot)
+    : picked
   return {
     main: base.map(h => visibleHub(h, snapshot, opts.orgPermissions)).filter((h): h is NavHub => h !== null),
     platform: visibleHub(HUBS.platform, snapshot),

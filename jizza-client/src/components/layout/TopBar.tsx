@@ -13,14 +13,16 @@ const GUARDRAILS_KEY = ['guardrails'] as const
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /**
- * The bar above every page: "Ask Jizza" (the same as Ctrl/Cmd+K) and, in an Individual account, whether
- * agents are running with Pause all one click away. Pausing asks first; resuming does not.
+ * The bar above every page: "Ask Jizza" (the same as Ctrl/Cmd+K) and whether
+ * your agents are running with Pause all one click away. Pausing asks first; resuming does not.
  */
 export function TopBar() {
   const { pathname } = useLocation()
   const setDockOpen = useAssistantStore(s => s.setDockOpen)
   const { data: snapshot } = useAuthorization()
-  const personal = snapshot?.activeWorkspace.type === 'PERSONAL'
+  // Pausing stops the person's own agents (the server keys it to the user, not the account), so it shows
+  // in every account type.
+  const signedIn = !!snapshot
   const onChatPage = pathname.startsWith('/chat')
 
   const ask = () => {
@@ -42,9 +44,9 @@ export function TopBar() {
           </kbd>
         </button>
         <div className="flex-1" />
-        {personal && <PauseControl />}
+        {signedIn && <PauseControl />}
       </header>
-      {personal && <PausedBanner />}
+      {signedIn && <PausedBanner />}
     </>
   )
 }

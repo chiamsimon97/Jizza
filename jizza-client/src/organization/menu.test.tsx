@@ -249,3 +249,19 @@ describe('BlueprintsGate', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
+
+describe('menuFor before Blueprints is turned on', () => {
+  it('shows Work, People and Blueprints to an Organization so people know they exist', () => {
+    const { main } = menuFor(makeSnapshot('ORGANIZATION', 'OWNER'), { blueprintsSetup: true })
+    expect(main.map(h => h.label)).toEqual(['Inbox', 'Work', 'People', 'Blueprints', 'Organization'])
+    expect(main.find(h => h.label === 'Work')?.tabs[0].to).toBe('/work/panel')
+  })
+
+  it('shows Household jobs to a Family', () => {
+    expect(menuFor(makeSnapshot('FAMILY', 'OWNER'), { blueprintsSetup: true }).main.map(h => h.label)).toEqual(['Family', 'Household jobs', 'Members', 'Inbox'])
+  })
+
+  it('never adds them to an Individual account', () => {
+    expect(menuFor(makeSnapshot('PERSONAL'), { blueprintsSetup: true }).main.map(h => h.label)).not.toContain('Work')
+  })
+})

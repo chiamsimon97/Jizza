@@ -33,12 +33,12 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
   // Until the account is known, show nothing rather than the wrong account's menu. If it can't be
   // loaded at all, fall back to the personal menu; the server still checks every request.
   const myMedicines = useLinkedToOwnRecord(!!snapshot && !hasMembers(snapshot))
-  const { on: blueprints } = useBlueprintsEnabled()
+  const { on: blueprints, state: blueprintsState } = useBlueprintsEnabled()
   const orgAccess = useOrgAccess(blueprints)
   const myWork = useMyWork()
   // Health and Money join the Individual menu while the server's health and finance switches are on.
   const areas = useAreaSwitches(!!snapshot && !hasMembers(snapshot))
-  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, orgPermissions: orgAccess.data?.permissions, ...areas }) : { main: [], platform: null }
+  const menu = snapshot || isError ? menuFor(snapshot, { myMedicines, blueprints, blueprintsSetup: blueprintsState === 'notOn', orgPermissions: orgAccess.data?.permissions, ...areas }) : { main: [], platform: null }
   // What is waiting on the user shows on the Notifications item, red when any of it is urgent.
   const { data: inbox } = useQuery({
     queryKey: ['notifications', 'summary'],
