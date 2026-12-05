@@ -334,12 +334,12 @@ export function descendantsOf(graph: CanvasGraph, id: string): string[] {
 export function applyStepEdit(graph: CanvasGraph, edited: CanvasGraph, id: string): CanvasGraph {
   const node = edited.nodes.find(n => n.id === id)
   if (!node || !graph.nodes.some(n => n.id === id)) return graph
-  // The step's paths can add steps (a path's first step) and take a side path's steps away.
+  // The step's paths can add steps (a path's first step) and take a side path's or async sub wire's steps away.
   const had = new Set(graph.nodes.map(n => n.id))
   const kept = new Set(edited.nodes.map(n => n.id))
   const added = edited.nodes.filter(n => !had.has(n.id))
   const addedIds = new Set(added.map(n => n.id))
-  const gone = new Set(graph.nodes.filter(n => !kept.has(n.id) && sidePathOf(graph, n.id)?.parent === id).map(n => n.id))
+  const gone = new Set(graph.nodes.filter(n => !kept.has(n.id) && subWireOf(graph, n.id)?.parent === id).map(n => n.id))
   const ids = new Set([...had, ...addedIds].filter(x => !gone.has(x)))
   const groups = gone.size ? graph.groups?.map(g => ({ ...g, nodes: g.nodes.filter(n => !gone.has(n)) })).filter(g => g.nodes.length > 0) : graph.groups
   return {
@@ -442,16 +442,18 @@ export function toGraph(graph: CanvasGraph) {
  */
 export function exitsOf(node: Pick<CanvasNode, 'type' | 'config'>): ExitKey[] {
   if (node.type === 'END') return []
+  // Any step but Start and End can start async sub wires; their ports come after the step's own.
+  const async = asyncPathsOf(node).map(p => asyncExit(p.id))
   if (isBrowserStep(node)) {
     // A browser step's own exits come first; then a port per side path and per choice path.
     const own: ExitKey[] = isCheckStep(node) ? [null, 'false'] : isLayerStep(node) ? layerButtonsOf(node).map(b => b.id) : [null]
-    return [...own, ...pathsOf(node).map(p => pathExit(p.id)), ...choicePathsOf(node).map(choiceExit)]
+    return [...own, ...pathsOf(node).map(p => pathExit(p.id)), ...choicePathsOf(node).map(choiceExit), ...async]
   }
-  if (node.type === 'BRANCH') return ['true', 'false']
-  if (node.type === 'PARALLEL') return [...LANES]
-  if (node.type === 'APPROVAL') return ['approved', 'rejected']
-  if (node.type === 'SWITCH') return [...casesOf(node.config).map(c => c.id), 'else']
-  return [null]
+  if (node.type === 'BRANCH') return ['true', 'false', ...async]
+  if (node.type === 'PARALLEL') return [...LANES, ...async]
+  if (node.type === 'APPROVAL') return ['approved', 'rejected', ...async]
+  if (node.type === 'SWITCH') return [...casesOf(node.config).map(c => c.id), 'else', ...async]
+  return [null, ...async]
 }
 
 /**
@@ -547,15 +549,29 @@ export const CHOICE_ACTIONS: readonly string[] = ['browser.clickOneOf', 'browser
 
 export const pathExit = (id: string): string => `path:${id}`
 export const choiceExit = (name: string): string => `choice:${name}`
-/** Whether an exit is a side path's or a choice path's port rather than one of the step's own exits. */
-export const isPathExit = (b: ExitKey): b is string => typeof b === 'string' && (b.startsWith('path:') || b.startsWith('choice:'))
+export const asyncExit = (id: string): string => `async:${id}`
+/** Whether an exit is a side path's, an async sub wire's or a choice path's port rather than one of the step's own exits. */
+export const isPathExit = (b: ExitKey): b is string => typeof b === 'string' && (b.startsWith('path:') || b.startsWith('choice:') || b.startsWith('async:'))
 
-/** What a path exit is: a side path by id, or a choice path by the choice's name. */
-export function parsePathExit(b: ExitKey): { kind: 'path'; id: string } | { kind: 'choice'; name: string } | null {
+/** What a path exit is: a side path (sync sub wire) or an async sub wire by id, or a choice path by the choice's name. */
+export function parsePathExit(b: ExitKey): { kind: 'path'; id: string } | { kind: 'async'; id: string } | { kind: 'choice'; name: string } | null {
   if (typeof b !== 'string') return null
   if (b.startsWith('path:')) return { kind: 'path', id: b.slice(5) }
+  if (b.startsWith('async:')) return { kind: 'async', id: b.slice(6) }
   if (b.startsWith('choice:')) return { kind: 'choice', name: b.slice(7) }
   return null
+}
+
+/**
+ * The four kinds of wire: the main line (each step waits for the one before), a sync sub wire (a
+ * side path: the step waits for it), an async sub wire (nothing waits for it) and a choice wire
+ * (a branch of the main line).
+ */
+export type WireKind = 'main' | 'sync' | 'async' | 'choice'
+
+export function wireKindOf(b: ExitKey): WireKind {
+  const p = parsePathExit(b)
+  return !p ? 'main' : p.kind === 'path' ? 'sync' : p.kind
 }
 
 export function isBrowserStep(node: Pick<CanvasNode, 'type' | 'config'> | undefined): boolean {
@@ -682,8 +698,17 @@ export function nextPathId(node: Pick<CanvasNode, 'type' | 'config'>): string {
 
 /** The steps of a side path, in order: its first step, then each plain wire on, while nothing else leads in. */
 export function sidePathChain(graph: CanvasGraph, stepId: string, pathId: string): string[] {
+  return subWireChain(graph, stepId, pathExit(pathId))
+}
+
+/** The steps of an async sub wire, in order, the same way as a side path's. */
+export function asyncPathChain(graph: CanvasGraph, stepId: string, pathId: string): string[] {
+  return subWireChain(graph, stepId, asyncExit(pathId))
+}
+
+function subWireChain(graph: CanvasGraph, stepId: string, exit: string): string[] {
   const out: string[] = []
-  let next = graph.edges.find(e => e.from === stepId && e.branch === pathExit(pathId))?.to
+  let next = graph.edges.find(e => e.from === stepId && e.branch === exit)?.to
   while (next && !out.includes(next) && next !== stepId) {
     const id: string = next
     if (graph.edges.filter(e => e.to === id).length !== 1) break
@@ -693,23 +718,32 @@ export function sidePathChain(graph: CanvasGraph, stepId: string, pathId: string
   return out
 }
 
-/** The step and side path a step is on, if it is on one. */
-export function sidePathOf(graph: CanvasGraph, id: string): { parent: string; pathId: string; index: number } | null {
+/** The step and sub wire (side path or async sub wire) a step is on, if it is on one. */
+export function subWireOf(graph: CanvasGraph, id: string): { parent: string; pathId: string; index: number; kind: 'path' | 'async' } | null {
   let at = id
   for (let i = 0; i <= graph.nodes.length; i++) {
     const ins = graph.edges.filter(e => e.to === at)
     if (ins.length !== 1) return null
     const e = ins[0]
     const p = parsePathExit(e.branch)
-    if (p?.kind === 'path') return { parent: e.from, pathId: p.id, index: i }
+    if (p?.kind === 'path' || p?.kind === 'async') return { parent: e.from, pathId: p.id, index: i, kind: p.kind }
     if (e.branch !== null) return null
     at = e.from
   }
   return null
 }
 
-/** A step on a side path: its missing exit means "back to the step", so it needs no next step. */
-export const isSidePathStep = (graph: CanvasGraph, id: string) => sidePathOf(graph, id) !== null
+/** The step and side path a step is on, if it is on one. */
+export function sidePathOf(graph: CanvasGraph, id: string): { parent: string; pathId: string; index: number } | null {
+  const on = subWireOf(graph, id)
+  return on?.kind === 'path' ? { parent: on.parent, pathId: on.pathId, index: on.index } : null
+}
+
+/**
+ * A step on a side path or an async sub wire: its missing exit means "back to the step" (sync) or
+ * "the sub thread ends here" (async), so it needs no next step.
+ */
+export const isSidePathStep = (graph: CanvasGraph, id: string) => subWireOf(graph, id) !== null
 
 /** A starting first step for a new side path: a click in the popup. */
 export const POPUP_CLICK: PaletteEntry = {
@@ -801,6 +835,185 @@ export function removeChoicePath(graph: CanvasGraph, stepId: string, choice: str
   }
 }
 
+// ---- Async sub wires ---------------------------------------------------------------------------
+//
+// Any step but Start and End can start async sub wires (config.asyncPaths): when the step
+// finishes, the sub wire's steps start on their own thread and nothing waits for them. On a choice
+// step one can fire only when a given choice was made. Its first step hangs off "async:<id>", the
+// rest follow by plain wires and the last has no exit (the sub thread ends there). It holds no
+// browser steps: the main line goes on using the browser, and two threads can't share a tab.
+
+/** An async sub wire of a step, as config.asyncPaths keeps it. */
+export interface AsyncPath {
+  id: string
+  /** Only on choice steps: fires only when the step chose this (trimmed, ignoring case). */
+  choice?: string
+  label?: string
+}
+
+/** Whether a step can start async sub wires: any step but Start and End. */
+export const canHaveAsyncPaths = (node: Pick<CanvasNode, 'type'> | undefined) => !!node && node.type !== 'TRIGGER' && node.type !== 'END'
+
+/** A step's async sub wires, skipping anything that isn't one (and a second one with the same id). */
+export function asyncPathsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): AsyncPath[] {
+  if (!canHaveAsyncPaths(node)) return []
+  const raw = Array.isArray(node!.config.asyncPaths) ? node!.config.asyncPaths as Array<Record<string, unknown>> : []
+  const seen = new Set<string>()
+  const out: AsyncPath[] = []
+  for (const p of raw) {
+    const id = typeof p?.id === 'string' ? p.id : ''
+    if (!PATH_ID.test(id) || seen.has(id)) continue
+    seen.add(id)
+    const path: AsyncPath = { id }
+    if (typeof p.choice === 'string' && p.choice.trim()) path.choice = p.choice.trim()
+    if (typeof p.label === 'string' && p.label.trim()) path.label = p.label
+    out.push(path)
+  }
+  return out
+}
+
+/** An async sub wire's name on its port: its label, or when it starts. */
+export function asyncPathLabel(path: AsyncPath): string {
+  if (path.label?.trim()) return path.label.trim()
+  return path.choice ? `When “${path.choice}” is chosen` : 'When the step finishes'
+}
+
+/** An id for a new async sub wire: never one used before on the step (it keeps the count in config.asyncCounter). */
+export function nextAsyncId(node: Pick<CanvasNode, 'type' | 'config'>): string {
+  const counter = typeof node.config.asyncCounter === 'number' ? node.config.asyncCounter : 0
+  const top = Math.max(counter, ...asyncPathsOf(node).map(p => Number(/^a(\d+)$/.exec(p.id)?.[1] ?? 0)))
+  return `a${top + 1}`
+}
+
+/**
+ * Adds an async sub wire to a step, with {@code first} as its first step when given; with none its
+ * port is there to wire. On a choice step, {@code choice} makes it fire only for that choice.
+ */
+export function addAsyncPath(graph: CanvasGraph, stepId: string, spec: Omit<AsyncPath, 'id'> = {}, first?: NodeType | PaletteEntry | null): { graph: CanvasGraph; pathId: string; nodeId?: string } {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step || !canHaveAsyncPaths(step)) return { graph, pathId: '' }
+  const pathId = nextAsyncId(step)
+  const path: AsyncPath = { id: pathId }
+  if (spec.choice?.trim() && isChoiceStep(step)) path.choice = spec.choice.trim()
+  if (spec.label?.trim()) path.label = spec.label.trim()
+  const raw = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths : []
+  let next = updateNode(graph, stepId, { config: { ...step.config, asyncPaths: [...raw, path], asyncCounter: Number(pathId.slice(1)) } })
+  if (!first) return { graph: next, pathId }
+  const at = freeSpot(next, step.x + COL_W, step.y + ROW_H)
+  const node = newNode(first, at.x, at.y)
+  next = { ...next, nodes: [...next.nodes, node], edges: [...next.edges, { from: stepId, to: node.id, branch: asyncExit(pathId) }] }
+  return { graph: next, pathId, nodeId: node.id }
+}
+
+/** Takes an async sub wire off a step, with its steps (they run only as part of it). */
+export function removeAsyncPath(graph: CanvasGraph, stepId: string, pathId: string): CanvasGraph {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return graph
+  const chain = new Set(asyncPathChain(graph, stepId, pathId))
+  const raw = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths as Array<Record<string, unknown>> : []
+  const left = raw.filter(p => p?.id !== pathId)
+  const { asyncPaths: _drop, ...rest } = step.config
+  const config = left.length ? { ...rest, asyncPaths: left } : rest
+  const groups = graph.groups?.map(g => ({ ...g, nodes: g.nodes.filter(n => !chain.has(n)) })).filter(g => g.nodes.length > 0)
+  return {
+    ...graph,
+    nodes: graph.nodes.filter(n => !chain.has(n.id)).map(n => (n.id === stepId ? { ...n, config } : n)),
+    edges: graph.edges.filter(e => !chain.has(e.from) && !chain.has(e.to) && !(e.from === stepId && e.branch === asyncExit(pathId))),
+    ...(graph.groups ? { groups } : {}),
+  }
+}
+
+/** Why a sub wire's steps can't run on their own thread: the browser is the main line's. */
+export const ASYNC_BROWSER_REASON = 'Its steps use the browser, and the main line goes on using it; two threads can’t share a tab.'
+/** Why a side path on a field can't be async. */
+export const ASYNC_FIELD_REASON = 'Its steps answer the popup on the page this step is filling; the step can’t go on while it is open.'
+
+/**
+ * Why a sub wire can't be switched to {@code mode}, in the person's words, or null when it can.
+ * Sync is a side path (browser steps only, the whole step, browser steps on it); async is an async
+ * sub wire (no browser steps on it).
+ */
+export function subWireModeBlock(graph: CanvasGraph, stepId: string, exit: string, mode: 'sync' | 'async'): string | null {
+  const step = graph.nodes.find(n => n.id === stepId)
+  const p = parsePathExit(exit)
+  if (!step || !p || p.kind === 'choice') return 'Only sub wires can wait or not.'
+  if ((p.kind === 'path' ? 'sync' : 'async') === mode) return null
+  const chain = subWireChain(graph, stepId, exit).map(id => graph.nodes.find(n => n.id === id)).filter((n): n is CanvasNode => !!n)
+  if (mode === 'async') {
+    const side = pathsOf(step).find(x => x.id === p.id)
+    if (side?.field !== undefined) return ASYNC_FIELD_REASON
+    if (chain.some(n => isBrowserStep(n))) return ASYNC_BROWSER_REASON
+    return null
+  }
+  if (!isBrowserStep(step)) return 'A sync sub wire runs inside a browser step, as part of it; this step isn’t one.'
+  const a = asyncPathsOf(step).find(x => x.id === p.id)
+  if (a?.choice) return `It fires only when “${a.choice}” is chosen; a sync sub wire runs for the whole step.`
+  if (chain.some(n => !isBrowserStep(n))) return 'A sync sub wire runs inside the browser step, so it can only hold browser steps.'
+  return null
+}
+
+/**
+ * Switches a whole-step sub wire between sync (a side path: the step waits for it) and async (the
+ * step goes on): the entry moves between config.paths and config.asyncPaths, and its wire's exit is
+ * renamed, keeping its steps. Refused, with the reason, when {@link subWireModeBlock} says so.
+ */
+export function setSubWireMode(graph: CanvasGraph, stepId: string, exit: string, mode: 'sync' | 'async'): { graph: CanvasGraph; exit: string; error?: string } {
+  const block = subWireModeBlock(graph, stepId, exit, mode)
+  if (block) return { graph, exit, error: block }
+  const step = graph.nodes.find(n => n.id === stepId)!
+  const p = parsePathExit(exit) as { kind: 'path' | 'async'; id: string }
+  if ((p.kind === 'path' ? 'sync' : 'async') === mode) return { graph, exit }
+  const paths = Array.isArray(step.config.paths) ? step.config.paths as Array<Record<string, unknown>> : []
+  const asyncs = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths as Array<Record<string, unknown>> : []
+  const { paths: _p, asyncPaths: _a, ...rest } = step.config
+  let config: Record<string, unknown>
+  let to: string
+  if (mode === 'async') {
+    const old = pathsOf(step).find(x => x.id === p.id)
+    const id = nextAsyncId(step)
+    const entry: AsyncPath = { id, ...(old?.label ? { label: old.label } : {}) }
+    const leftPaths = paths.filter(x => x?.id !== p.id)
+    config = { ...rest, ...(leftPaths.length ? { paths: leftPaths } : {}), asyncPaths: [...asyncs, entry], asyncCounter: Number(id.slice(1)) }
+    to = asyncExit(id)
+  } else {
+    const old = asyncPathsOf(step).find(x => x.id === p.id)
+    const id = nextPathId(step)
+    const entry: SidePath = { id, on: 'popup', waitMs: DEFAULT_PATH_WAIT, ...(old?.label ? { label: old.label } : {}) }
+    const leftAsync = asyncs.filter(x => x?.id !== p.id)
+    config = { ...rest, paths: [...paths, entry], pathCounter: Number(id.slice(1)), ...(leftAsync.length ? { asyncPaths: leftAsync } : {}) }
+    to = pathExit(id)
+  }
+  const next = updateNode(graph, stepId, { config })
+  return { graph: { ...next, edges: next.edges.map(e => (e.from === stepId && e.branch === exit ? { ...e, branch: to } : e)) }, exit: to }
+}
+
+/** What is wrong with a step's async sub wires, in the person's words. */
+function asyncIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
+  const out: string[] = []
+  const raw = Array.isArray(n.config.asyncPaths) ? n.config.asyncPaths : []
+  if (!canHaveAsyncPaths(n)) {
+    if (raw.length) out.push(`${name} can't start async sub wires.`)
+    return out
+  }
+  for (const p of asyncPathsOf(n)) {
+    const what = asyncPathLabel(p)
+    if (p.choice && !isChoiceStep(n)) out.push(`${name}: the async sub wire "${what}" is for a choice, but the step doesn't choose one.`)
+    const first = graph.edges.find(e => e.from === n.id && e.branch === asyncExit(p.id))?.to
+    if (first && graph.edges.filter(e => e.to === first).length > 1) {
+      out.push(`${name}: the async sub wire "${what}" leads to a step that is also reached another way; its steps must be its own.`)
+    }
+    for (const id of asyncPathChain(graph, n.id, p.id)) {
+      const s = graph.nodes.find(x => x.id === id)
+      if (!s) continue
+      if (isBrowserStep(s)) out.push(`${name}: the async sub wire "${what}" can't hold browser steps ("${s.label}"). ${ASYNC_BROWSER_REASON}`)
+      if (s.type === 'END' || s.type === 'TRIGGER') out.push(`${name}: the async sub wire "${what}" can't hold "${s.label}"; it ends by itself after its last step.`)
+      if (pathsOf(s).length || choicePathsOf(s).length || asyncPathsOf(s).length) out.push(`${name}: "${s.label}" is on an async sub wire, so it can't have paths of its own.`)
+      if (graph.edges.some(e => e.from === id && e.branch !== null)) out.push(`${name}: "${s.label}" is on an async sub wire, so it can only lead to the next step of that sub wire.`)
+    }
+  }
+  return out
+}
+
 /** What is wrong with a step's branch paths, in the person's words. */
 function pathIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
   const out: string[] = []
@@ -815,7 +1028,7 @@ function pathIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
       const s = graph.nodes.find(x => x.id === id)
       if (!s) continue
       if (!isBrowserStep(s)) out.push(`${name}: the side path "${what}" can only hold browser steps; "${s.label}" isn't one.`)
-      if (pathsOf(s).length || choicePathsOf(s).length) out.push(`${name}: "${s.label}" is on a side path, so it can't have paths of its own.`)
+      if (pathsOf(s).length || choicePathsOf(s).length || asyncPathsOf(s).length) out.push(`${name}: "${s.label}" is on a side path, so it can't have paths of its own.`)
       if (graph.edges.some(e => e.from === id && e.branch !== null)) out.push(`${name}: "${s.label}" is on a side path, so it can only lead to the next step of that path.`)
     }
   }
@@ -1140,11 +1353,12 @@ export function issues(graph: CanvasGraph, label: (n: CanvasNode) => string = n 
     }
     if (n.type === 'PARALLEL' && graph.edges.filter(e => e.from === n.id).length < 2) add(`${name} needs at least two paths.`)
     if (n.type === 'APPROVAL' && !graph.edges.some(e => e.from === n.id && e.branch === 'approved')) add(`${name} needs a step for "approved".`)
-    if (n.type === 'SWITCH' || isLayerStep(n) || (isBrowserStep(n) && graph.edges.some(e => e.from === n.id && isPathExit(e.branch)))) {
+    if (n.type === 'SWITCH' || isLayerStep(n) || graph.edges.some(e => e.from === n.id && isPathExit(e.branch))) {
       const exits = new Set(exitsOf(n))
       if (graph.edges.some(e => e.from === n.id && !exits.has(e.branch))) add(`${name} has a connection from a path that no longer exists.`)
     }
     if (isBrowserStep(n)) pathIssues(graph, n, name).forEach(add)
+    asyncIssues(graph, n, name).forEach(add)
   }
   return out
 }

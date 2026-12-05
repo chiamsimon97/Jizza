@@ -39,7 +39,7 @@ public class WorkflowValidator {
         }
         case BRANCH -> {
           requireConfig(node, "condition");
-          List<WorkflowEdge> outgoing = graph.outgoing(node.id());
+          List<WorkflowEdge> outgoing = mainOut(graph, node);
           boolean hasTrue = outgoing.stream().anyMatch(e -> "true".equals(e.branch()));
           boolean hasFalse = outgoing.stream().anyMatch(e -> "false".equals(e.branch()));
           if (!hasTrue || !hasFalse) {
@@ -68,7 +68,7 @@ public class WorkflowValidator {
           }
         }
         case PARALLEL -> {
-          if (graph.outgoing(node.id()).size() < 2) {
+          if (mainOut(graph, node).size() < 2) {
             throw new ValidationException("Parallel step '" + node.id()
                 + "' needs at least two paths leaving it");
           }
@@ -178,9 +178,33 @@ public class WorkflowValidator {
       }
     }
     List<String> choices = PathSteps.choicePaths(node);
+    java.util.Map<String, PathSteps.AsyncPath> asyncs = new java.util.HashMap<>();
+    for (PathSteps.AsyncPath a : PathSteps.asyncPaths(node)) {
+      if (asyncs.put(a.id(), a) != null) {
+        throw new ValidationException("Step '" + node.id() + "' has two async sub wires called '"
+            + a.id() + "'");
+      }
+      if (a.choice() != null && !PathSteps.isChoiceStep(node)) {
+        throw new ValidationException("Async sub wire '" + a.name() + "' of step '" + node.id()
+            + "' names a choice, but the step makes no choice");
+      }
+    }
     for (WorkflowEdge edge : graph.outgoing(node.id())) {
       String side = PathSteps.sideId(edge);
       String choice = PathSteps.choiceName(edge);
+      String async = PathSteps.asyncId(edge);
+      if (async != null) {
+        if (!seen.add(edge.branch())) {
+          throw new ValidationException("Step '" + node.id() + "' has two wires for async sub "
+              + "wire '" + async + "'");
+        }
+        if (!asyncs.containsKey(async)) {
+          throw new ValidationException("Step '" + node.id() + "' has a wire '" + async
+              + "' that is not one of its async sub wires");
+        }
+        checkAsyncChain(graph, node, async);
+        continue;
+      }
       if (side == null && choice == null) {
         rest.add(edge);
         continue;
@@ -233,6 +257,48 @@ public class WorkflowValidator {
       }
     }
     return rest;
+  }
+
+  /** A step's ways out other than its async sub wires, which every kind of step may have. */
+  private static List<WorkflowEdge> mainOut(WorkflowGraph graph, WorkflowNode node) {
+    return graph.outgoing(node.id()).stream().filter(e -> !PathSteps.isAsyncEdge(e)).toList();
+  }
+
+  /**
+   * An async sub wire: a straight line that nothing else leads into, ending with no way out, with
+   * no paths of its own and no browser steps (the main line goes on using the run's browser).
+   */
+  private static void checkAsyncChain(WorkflowGraph graph, WorkflowNode node, String id) {
+    List<WorkflowNode> chain = PathSteps.asyncChain(graph, node.id(), id);
+    if (chain.size() > PathSteps.MAX_PATH_STEPS) {
+      throw new ValidationException("Async sub wire '" + id + "' of step '" + node.id()
+          + "' has more than " + PathSteps.MAX_PATH_STEPS + " steps");
+    }
+    for (int i = 0; i < chain.size(); i++) {
+      WorkflowNode step = chain.get(i);
+      String where = "Step '" + step.id() + "' on async sub wire '" + id + "' of '" + node.id() + "'";
+      if (step.type() == NodeType.END || step.type() == NodeType.TRIGGER) {
+        throw new ValidationException("Async sub wire '" + id + "' of '" + node.id() + "' leads "
+            + "to the end; a sub thread ends on its own, with no way out of its last step");
+      }
+      if (graph.incoming(step.id()).size() != 1) {
+        throw new ValidationException(where + " is also reached from elsewhere; nothing else may "
+            + "lead into a sub thread");
+      }
+      if (PathSteps.isBrowserStep(step)) {
+        throw new ValidationException(where + " is a browser step; the main line goes on using "
+            + "the run's browser, and two threads can't share a tab");
+      }
+      if (graph.outgoing(step.id()).stream().anyMatch(e -> e.branch() != null)
+          || !PathSteps.asyncPaths(step).isEmpty() || !PathSteps.sidePaths(step).isEmpty()) {
+        throw new ValidationException(where + " has paths of its own; paths inside a sub thread "
+            + "are not supported");
+      }
+      if (i == chain.size() - 1 && !graph.outgoing(step.id()).isEmpty()) {
+        throw new ValidationException(where + " leads on to another step; a sub thread ends on "
+            + "its own, so its last step has no way out");
+      }
+    }
   }
 
   private static final java.util.Set<NodeType> FORKS = java.util.Set.of(NodeType.END,
@@ -412,7 +478,7 @@ public class WorkflowValidator {
       throw new ValidationException("Approval step '" + node.id()
           + "' must take the approved or rejected path on timeout");
     }
-    List<WorkflowEdge> outgoing = graph.outgoing(node.id());
+    List<WorkflowEdge> outgoing = mainOut(graph, node);
     for (WorkflowEdge edge : outgoing) {
       if (!"approved".equals(edge.branch()) && !"rejected".equals(edge.branch())) {
         throw new ValidationException("Approval step '" + node.id()
@@ -491,7 +557,7 @@ public class WorkflowValidator {
             + "' needs a condition");
       }
     }
-    for (WorkflowEdge edge : graph.outgoing(node.id())) {
+    for (WorkflowEdge edge : mainOut(graph, node)) {
       if (!"else".equals(edge.branch()) && !ids.contains(edge.branch())) {
         throw new ValidationException("Paths step '" + node.id() + "' has a connection for '"
             + edge.branch() + "', which is not one of its paths");

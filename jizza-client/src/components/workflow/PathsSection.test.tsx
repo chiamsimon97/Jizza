@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { CanvasInspector } from './CanvasInspector'
 import { PathsSection } from './PathsSection'
-import { addSidePath, pathsOf, type CanvasGraph } from './canvasModel'
+import { ASYNC_FIELD_REASON, addAsyncPath, addSidePath, asyncPathsOf, pathsOf, type CanvasGraph } from './canvasModel'
 import { api } from '@/lib/api'
 import { devicesApi } from '@/api/devices'
 import { queryClient } from '@/lib/queryClient'
@@ -131,5 +131,68 @@ describe('PathsSection', () => {
     const next = onGraph.mock.calls[0][0] as CanvasGraph
     expect(next.nodes[2].config.choicePaths).toBeUndefined()
     expect(next.edges.some(e => e.branch === 'choice:Insurance')).toBe(false)
+  })
+
+  it('offers just the async sub wire on a step that is not a browser step, and adds one', async () => {
+    const g = graph()
+    g.nodes.push({ id: 'note', type: 'NOTIFY', label: 'Tell me', x: 0, y: 390, config: { message: 'Booked' } })
+    g.edges.push({ from: 'pick', to: 'note', branch: null })
+    const { onSave } = open(g, 'note')
+    const paths = screen.getByRole('region', { name: 'Paths' })
+    expect(within(paths).queryByRole('list', { name: 'Side paths' })).not.toBeInTheDocument()
+    expect(within(paths).queryByRole('button', { name: /Record path/ })).not.toBeInTheDocument()
+    fireEvent.click(within(paths).getByRole('button', { name: 'Add async sub wire' }))
+    const row = within(paths).getByTestId('async-path')
+    expect(row).toHaveTextContent('Async sub wire')
+    expect(row).toHaveTextContent('When the step finishes')
+    // Sync runs inside a browser step, so it is shown off, with the reason.
+    expect(within(row).getByRole('button', { name: '↯ Async · doesn’t wait' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(row).getByRole('button', { name: '⏸ Sync · waits' })).toBeDisabled()
+    expect(within(row).getByTestId('mode-reason')).toHaveTextContent(/Can’t be sync: .*runs inside a browser step/)
+    const save = screen.getByRole('button', { name: 'Save' })
+    await waitFor(() => expect(save).toBeEnabled())
+    fireEvent.click(save)
+    const saved = onSave.mock.calls[0][0] as CanvasGraph
+    expect(asyncPathsOf(saved.nodes.find(n => n.id === 'note'))).toEqual([{ id: 'a1' }])
+  })
+
+  it('adds an async sub wire for a choice on a choice step', () => {
+    const onGraph = vi.fn()
+    const g = graph()
+    render(<PathsSection node={g.nodes[2]} graph={g} onGraph={onGraph} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add async sub wire when Insurance is chosen' }))
+    expect(asyncPathsOf((onGraph.mock.calls[0][0] as CanvasGraph).nodes[2])).toEqual([{ id: 'a1', choice: 'Insurance' }])
+  })
+
+  it('switches a sub wire between sync and async, or says why it can\'t', () => {
+    const onGraph = vi.fn()
+    const onPick = vi.fn()
+    const field = addSidePath(graph(), 'fill', { field: 'food' }, 'NOTIFY').graph
+    const whole = addSidePath(field, 'fill', {}, 'NOTIFY').graph
+    render(<PathsSection node={whole.nodes[1]} graph={whole} onGraph={onGraph} onPick={onPick} picked="path:p2" />)
+    const [onField, onStep] = screen.getAllByTestId('side-path')
+    // A popup path on a field can't be async: the step is waiting on that popup.
+    expect(within(onField).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
+    expect(within(onField).getByTestId('mode-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+    expect(within(onField).getByRole('button', { name: '⏸ Sync · waits' })).toHaveAttribute('aria-pressed', 'true')
+    // The whole step's can: its entry moves to asyncPaths, its steps stay, and its wire stays picked.
+    expect(within(onStep).getByRole('button', { name: /Pick the wire of/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(onStep).getByRole('button', { name: '↯ Async · doesn’t wait' }))
+    const next = onGraph.mock.calls[0][0] as CanvasGraph
+    expect(pathsOf(next.nodes[1]).map(p => p.id)).toEqual(['p1'])
+    expect(asyncPathsOf(next.nodes[1])).toEqual([{ id: 'a1' }])
+    expect(next.edges.filter(e => e.from === 'fill').map(e => e.branch)).toContain('async:a1')
+    expect(onPick).toHaveBeenLastCalledWith('async:a1')
+  })
+
+  it('refuses async while the sub wire holds a browser step', () => {
+    const g = addAsyncPath(graph(), 'fill', {}).graph
+    const side = addSidePath(g, 'fill', {}, 'DEVICE_ACTION')
+    side.graph.nodes = side.graph.nodes.map(n => (n.id === side.nodeId ? { ...n, config: { preset: 'web', action: 'browser.click' } } : n))
+    render(<PathsSection node={side.graph.nodes[1]} graph={side.graph} onGraph={vi.fn()} />)
+    const row = screen.getByTestId('side-path')
+    expect(within(row).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
+    expect(within(row).getByTestId('mode-reason')).toHaveTextContent('two threads can’t share a tab')
+    expect(screen.getAllByTestId('async-path')).toHaveLength(1)
   })
 })

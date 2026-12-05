@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { WiresBoard } from './WiresBoard'
-import { POPUP_CLICK, addChoicePath, addSidePath, fromGraph, type CanvasGraph } from './canvasModel'
+import { ASYNC_FIELD_REASON, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, fromGraph, pathsOf, type CanvasGraph } from './canvasModel'
+import { CARD_H, CARD_W, PORT_ROW, wiresLayout } from './wiresModel'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/queryClient'
 
@@ -46,21 +47,111 @@ describe('WiresBoard branch paths', () => {
     vi.spyOn(api, 'get').mockResolvedValue([])
   })
 
-  it('draws a labelled port per side and choice path, and the side path\'s way back', () => {
+  it('draws a port per side and choice path, named in its row in the card, and the side path\'s way back', () => {
     const { graph } = passengers()
     const { view } = show(graph)
     const side = screen.getAllByTestId('side-port')
     expect(side).toHaveLength(1)
-    expect(side[0]).toHaveTextContent('Food preference · if a popup shows')
-    const choice = screen.getAllByTestId('choice-port')
-    expect(choice).toHaveLength(1)
-    expect(choice[0]).toHaveTextContent('Insurance')
+    expect(side[0]).toHaveTextContent('⏸ waits')
+    expect(screen.getAllByTestId('choice-port')).toHaveLength(1)
+    const rows = screen.getAllByTestId('port-row')
+    expect(rows.map(r => [r.getAttribute('data-kind'), r.textContent])).toEqual([
+      ['sync', 'SyncFood preference · if a popup shows'], ['choice', 'ChoiceInsurance'],
+    ])
     expect(screen.getAllByTestId('side-path-return')).toHaveLength(1)
-    // The side path's wire is amber and dashed; the choice path's is teal.
-    const strokes = [...view.container.querySelectorAll('svg path')].map(p => [p.getAttribute('stroke'), p.getAttribute('stroke-dasharray')])
-    expect(strokes).toContainEqual(['#e0a640', '6 4'])
-    expect(strokes).toContainEqual(['#5cbcb0', null])
+    // The side path's wire is amber and dashed; the choice path's is teal and solid.
+    const strokes = [...view.container.querySelectorAll('[data-testid="wire"] > path:first-child')].map(p => [p.getAttribute('stroke'), p.getAttribute('stroke-dasharray')])
+    expect(strokes).toContainEqual(['rgb(var(--wire-sync))', '6 4'])
+    expect(strokes).toContainEqual(['rgb(var(--wire-choice))', null])
     expect(screen.getByRole('button', { name: /"Food preference · if a popup shows" exit of Fill a row for each passenger/ })).toBeInTheDocument()
+  })
+
+  it('lists only the fields that have a path on the card, each port level with its row', () => {
+    const { graph } = passengers()
+    const fill = graph.nodes.find(n => n.id === 'fill')!
+    fill.config = { ...fill.config, inputs: {
+      columns: [{ key: 'name', label: 'Name' }, { key: 'age', label: 'Age' }, { key: 'food', label: 'Food preference' }, { key: 'berth', label: 'Berth' }],
+      rows: [{ name: 'A', age: '30', food: 'Non Veg', berth: 'Lower' }],
+    } }
+    const two = addSidePath(graph, 'fill', { field: 'age', value: '30', on: 'always' }).graph
+    show(two)
+    const card = screen.getByRole('button', { name: 'Device action: Fill a row for each passenger' })
+    const rows = within(card).getAllByTestId('port-row')
+    // Name and Berth have no path, so they don't show; Food (p1) and Age (p2) do, in path order.
+    expect(rows.map(r => r.textContent)).toEqual(['SyncFood preference · if a popup shows', 'SyncAge = 30'])
+    expect(within(card).queryByText(/Name|Berth/)).not.toBeInTheDocument()
+    const box = wiresLayout(two).at.get('fill')!
+    expect(card.style.height).toBe(`${CARD_H + 2 * PORT_ROW + 8}px`)
+    const ports = screen.getAllByTestId('side-port')
+    ports.forEach((port, j) => {
+      expect(port.style.left).toBe(`${box.x + CARD_W}px`)
+      // Level with row j: below the card's head, in the middle of the row.
+      expect(port.style.top).toBe(`${box.y + CARD_H + j * PORT_ROW + PORT_ROW / 2}px`)
+    })
+  })
+
+  it('draws each wire kind its own way: main, sync, async and choice', () => {
+    const { graph } = passengers()
+    const g = addAsyncPath(graph, 'pick', {}, { type: 'NOTIFY', label: 'Note the add-on', group: '', config: { message: 'x' } }).graph
+    const { view } = show(g)
+    const kinds = [...view.container.querySelectorAll('[data-testid="wire"]')].map(w => w.getAttribute('data-wire-kind'))
+    expect(new Set(kinds)).toEqual(new Set(['main', 'sync', 'async', 'choice']))
+    const look = (kind: string) => {
+      const p = view.container.querySelector(`[data-testid="wire"][data-wire-kind="${kind}"] > path:first-child`)!
+      return [p.getAttribute('stroke'), p.getAttribute('stroke-dasharray')]
+    }
+    expect(look('main')).toEqual(['rgb(var(--wire-main))', null])
+    expect(look('sync')).toEqual(['rgb(var(--wire-sync))', '6 4'])
+    expect(look('async')).toEqual(['rgb(var(--wire-async))', '1 6'])
+    expect(look('choice')).toEqual(['rgb(var(--wire-choice))', null])
+    // A mark at each sub wire's port says whether the step waits; sync comes back, async just ends.
+    expect(screen.getAllByTestId('wire-mark').map(m => [m.getAttribute('data-kind'), m.textContent])).toEqual([['sync', '⏸ waits'], ['async', '↯ no wait']])
+    expect(screen.getAllByTestId('async-port')).toHaveLength(1)
+    expect(screen.getAllByTestId('side-path-return')).toHaveLength(1)
+    expect(screen.getAllByTestId('async-open-end')).toHaveLength(1)
+    expect(within(screen.getByRole('button', { name: 'Device action: Choose passenger add-on' })).getAllByTestId('port-row').map(r => r.getAttribute('data-kind'))).toEqual(['choice', 'async'])
+  })
+
+  it('moves marks only along what is picked: a step\'s wires, or one wire', () => {
+    const { graph } = passengers()
+    const g = addAsyncPath(graph, 'pick', {}, { type: 'NOTIFY', label: 'Note the add-on', group: '', config: { message: 'x' } }).graph
+    const { view } = show(g)
+    const flowing = () => [...view.container.querySelectorAll('[data-testid="wire"][data-flowing]')]
+    expect(flowing()).toHaveLength(0)
+    expect(view.container.querySelectorAll('[data-testid="wire-marks"]')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Device action: Choose passenger add-on' }))
+    // fill → pick, pick → nominee (choice), pick → note (async)
+    expect(flowing().map(w => w.getAttribute('data-wire-kind')).sort()).toEqual(['async', 'choice', 'main'])
+    expect(view.container.querySelectorAll('.jw-marks')).toHaveLength(3)
+
+    fireEvent.click(view.container.querySelector('[data-testid="wire"][data-wire-kind="sync"] [data-testid="wire-hit"]')!)
+    expect(flowing().map(w => w.getAttribute('data-wire-kind'))).toEqual(['sync'])
+    const info = screen.getByRole('dialog', { name: 'Wire details' })
+    expect(info).toHaveTextContent('Sync sub wire')
+    expect(info).toHaveTextContent('The step waits for it')
+    // It is on a field: its steps answer the popup the step is waiting on, so it can't be async.
+    expect(within(info).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
+    expect(within(info).getByTestId('mode-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(flowing()).toHaveLength(0)
+    expect(screen.queryByRole('dialog', { name: 'Wire details' })).not.toBeInTheDocument()
+  })
+
+  it('switches a whole-step sub wire to async from the wire\'s details, keeping its steps', () => {
+    const { graph } = passengers()
+    const r = addSidePath(graph, 'pick', {}, { type: 'NOTIFY', label: 'Tell me', group: '', config: { message: 'x' } })
+    const { onChange, view } = show(r.graph)
+    const wire = [...view.container.querySelectorAll('[data-testid="wire"][data-wire-kind="sync"]')]
+      .find(w => w.querySelector('[data-testid="wire-hit"]')!.getAttribute('aria-label') === 'Sync sub wire from Choose passenger add-on')!
+    fireEvent.click(wire.querySelector('[data-testid="wire-hit"]')!)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Wire details' })).getByRole('button', { name: '↯ Async · doesn’t wait' }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    const pick = next.nodes.find(n => n.id === 'pick')!
+    expect(pathsOf(pick)).toEqual([])
+    expect(asyncPathsOf(pick)).toEqual([{ id: 'a1' }])
+    expect(next.edges).toContainEqual({ from: 'pick', to: r.nodeId, branch: 'async:a1' })
   })
 
   it('wires a path port by hand, from its port or the step menu', () => {

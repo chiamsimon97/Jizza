@@ -156,12 +156,16 @@ describe('branch paths', () => {
     const layout = wiresLayout(g)
     const fill = layout.at.get('fill')!
     const click = layout.at.get(r.nodeId!)!
-    expect(click.y).toBe(fill.y)
     expect(click.x).toBeGreaterThan(fill.x)
-    expect(sideChains(g).get(r.nodeId!)).toEqual({ parent: 'fill', pathId: 'p1', index: 0 })
+    expect(sideChains(g).get(r.nodeId!)).toEqual({ parent: 'fill', pathId: 'p1', index: 0, kind: 'path', exit: 'path:p1' })
     const fillNode = g.nodes.find(n => n.id === 'fill')!
-    expect(exitPoint(exitsOf(fillNode), fill, 'path:p1')[0]).toBe(fill.x + CARD_W)
-    expect(exitPoint(exitsOf(fillNode), fill, null)).toEqual([fill.x + CARD_W / 2, fill.y + 76])
+    // The port sits on the right edge, level with the path's row under the card's head; the path's
+    // first step starts just below it, so the wire leaves the port level.
+    const port = exitPoint(exitsOf(fillNode), fill, 'path:p1')
+    expect(port).toEqual([fill.x + CARD_W, fill.y + 76 + 13])
+    expect(click.y).toBe(port[1] + 22)
+    // The card grows a row for the path, and the usual exit stays at its bottom.
+    expect(exitPoint(exitsOf(fillNode), fill, null)).toEqual([fill.x + CARD_W / 2, fill.y + 76 + 26 + 8])
     // "pick" still sits below "fill" in the main flow.
     expect(layout.at.get('pick')!.y).toBeGreaterThan(fill.y)
   })

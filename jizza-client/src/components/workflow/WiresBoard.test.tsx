@@ -314,7 +314,7 @@ describe('WiresBoard', () => {
       expect(screen.getByText('Pick seats')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Exit of Open the site/ })).toBeDisabled()
       // The wire from Open the site into OK these seats? takes no hover; the one into the group still does.
-      expect(document.querySelectorAll('path[stroke="transparent"]')).toHaveLength(3)
+      expect(document.querySelectorAll('[data-testid="wire-hit"]:not([data-fixed])')).toHaveLength(3)
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Approval: OK these seats?' }))
       expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Ungroup/ })).not.toBeInTheDocument()

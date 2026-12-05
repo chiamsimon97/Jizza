@@ -12,10 +12,12 @@ import { api } from '@/lib/api'
 import type { AgentDto, McpServer, RunDto, WorkflowDto } from '@/types'
 import {
   NODE_META, PALETTE_GROUPS, addAfter, addNode, applyStepEdit, branchByButton, buttonPathsAfter, cloneNodes, descendantsOf, exitsOf, groupButtonsOf, insertChain, mainExitsOf, freeSpot,
-  insertOnEdge, isPathExit, isSidePathStep, issues as findIssues, newNode, parsePathExit, reaches, setNext, unreachable, updateNode, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry,
+  insertOnEdge, isPathExit, isSidePathStep, issues as findIssues, newNode, parsePathExit, reaches, setNext, setSubWireMode, unreachable, updateNode,
+  wireKindOf, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry, type WireKind,
 } from './canvasModel'
 import { ContextMenu, NODE_ICON, StepPicker, exitLabel, summarise, type MenuAt, type MenuItem, type StepRun } from './canvasParts'
 import { CanvasInspector, type WorkflowOption } from './CanvasInspector'
+import { SubWireSwitch } from './PathsSection'
 import { RUN_LABEL, groupRun, loadTools, runState } from './runState'
 import { useHistory } from './history'
 import { RecordFlow } from '@/components/web/RecordFlow'
@@ -23,8 +25,8 @@ import { canConfigureWithJizza } from '@/jizza/commands'
 import { createGroup, foldedGraph, groupOfNode, groupsOf, isLockedEdge, lockedChange, lockedGroupOf, removeFromGroup, ungroup, updateGroup, type StepGroup } from './groupModel'
 import { confirmAction } from '@/components/ui/confirm'
 import {
-  CARD_H, CARD_W, autoAlign, deleteStep, distanceTo, dropOnStep, exitPoint, inPoint, isArranged, keepPlaces, keepWiresSettings, placeStep, portRoute, previewPath, returnRoute, rewire, rewireTargets, route,
-  setWireLabel, sideChains, stepNumbers, wireKey, wireLabel, wiresLayout, type Box, type Point, type Route,
+  CARD_H, CARD_W, PORT_ROW, autoAlign, cardHeight, deleteStep, distanceTo, dropOnStep, exitPoint, inPoint, isArranged, keepPlaces, keepWiresSettings, placeStep, portRoute, previewPath, returnRoute, rewire, rewireTargets, route,
+  portRows, setWireLabel, sideChains, stepNumbers, wireKey, wireLabel, wiresLayout, type Box, type Point, type Route,
 } from './wiresModel'
 
 interface Props {
@@ -55,16 +57,48 @@ interface WireDrag { kind: 'exit' | 'end'; from: string; branch: ExitKey; old: C
 interface RunView { nodes: Map<string, StepRun>; travelled: Set<string>; live: boolean }
 
 const HOVER_BLUE = '#2f6fde'
-/** Side paths are amber and come back to their step; choice paths are teal and go on. */
-const SIDE_TONE = { line: '#e0a640', head: '#c27a12', text: 'text-amber-700 dark:text-amber-300' }
-const CHOICE_TONE = { line: '#5cbcb0', head: '#0f8a7e', text: 'text-teal-700 dark:text-teal-300' }
-const WIRE_TONE = (b: ExitKey) => (typeof b === 'string' && b.startsWith('path:') ? SIDE_TONE
-  : typeof b === 'string' && b.startsWith('choice:') ? CHOICE_TONE
-  : b === 'true' || b === 'approved'
-  ? { line: '#9db9ec', head: '#7fa3e6', text: 'text-blue-700 dark:text-blue-300' }
-  : b === 'false' || b === 'rejected'
-    ? { line: '#ebbd92', head: '#e2a268', text: 'text-orange-700 dark:text-orange-300' }
-    : { line: '#c8bdb3', head: '#ab9d91', text: 'text-gray-600 dark:text-gray-300' })
+
+/**
+ * The four wire kinds, each with its own look (theme tokens, so they read in light and dark): the
+ * main line solid and heavy in ink; a sync sub wire amber and dashed, with a way back; an async sub
+ * wire violet and dotted, with an open end; a choice wire teal and solid.
+ */
+interface Tone { line: string; head: string; text: string; width: number; dash?: string }
+const SYNC_TONE: Tone = { line: 'rgb(var(--wire-sync))', head: 'rgb(var(--wire-sync))', text: 'text-[rgb(var(--wire-sync))]', width: 2, dash: '6 4' }
+const ASYNC_TONE: Tone = { line: 'rgb(var(--wire-async))', head: 'rgb(var(--wire-async))', text: 'text-[rgb(var(--wire-async))]', width: 2.5, dash: '1 6' }
+const CHOICE_TONE: Tone = { line: 'rgb(var(--wire-choice))', head: 'rgb(var(--wire-choice))', text: 'text-[rgb(var(--wire-choice))]', width: 2.25 }
+const MAIN_TONE: Tone = { line: 'rgb(var(--wire-main))', head: 'rgb(var(--wire-main))', text: 'text-gray-600 dark:text-gray-300', width: 2.25 }
+const WIRE_TONE = (b: ExitKey): Tone => {
+  const kind = wireKindOf(b)
+  if (kind === 'sync') return SYNC_TONE
+  if (kind === 'async') return ASYNC_TONE
+  if (kind === 'choice') return CHOICE_TONE
+  // A main wire keeps a hint of which way a yes/no step went, so the two can be told apart.
+  if (b === 'true' || b === 'approved') return { ...MAIN_TONE, line: '#7fa3e6', head: '#5f8ad8', text: 'text-blue-700 dark:text-blue-300' }
+  if (b === 'false' || b === 'rejected') return { ...MAIN_TONE, line: '#e2a268', head: '#d08544', text: 'text-orange-700 dark:text-orange-300' }
+  return MAIN_TONE
+}
+
+/** What each kind of wire is and who waits for it, for the wire's details. */
+export const WIRE_INFO: Record<WireKind, { title: string; waits: string; looks: string }> = {
+  main: { title: 'Main wire', waits: 'Each step waits for the one before it.', looks: 'Solid and heavy.' },
+  sync: { title: 'Sync sub wire', waits: 'The step waits for it: its steps run inside the step, then the step carries on.', looks: 'Amber and dashed, with a way back to its port.' },
+  async: { title: 'Async sub wire', waits: 'Nothing waits for it: when the step finishes its steps start on their own thread, and the run goes on. If one fails you are told, and the run carries on.', looks: 'Violet and dotted, with an open end.' },
+  choice: { title: 'Choice wire', waits: 'A branch of the main line, taken only when this choice is made; any other choice takes the usual exit.', looks: 'Teal and solid.' },
+}
+
+/** The mark at a sub wire's port: whether the step waits for it. */
+const PORT_MARK: Partial<Record<WireKind, { text: string; tone: string }>> = {
+  sync: { text: '⏸ waits', tone: 'border-[rgb(var(--wire-sync))] bg-[rgb(var(--wire-sync-soft))] text-[rgb(var(--wire-sync))]' },
+  async: { text: '↯ no wait', tone: 'border-[rgb(var(--wire-async))] bg-[rgb(var(--wire-async-soft))] text-[rgb(var(--wire-async))]' },
+}
+
+/** A port's row inside its step's card, tinted by its kind. */
+const ROW_TONE: Record<Exclude<WireKind, 'main'>, { idle: string; picked: string; tag: string }> = {
+  sync: { idle: 'text-[rgb(var(--wire-sync))]', picked: 'bg-[rgb(var(--wire-sync-soft))] ring-1 ring-[rgb(var(--wire-sync))]', tag: 'Sync' },
+  async: { idle: 'text-[rgb(var(--wire-async))]', picked: 'bg-[rgb(var(--wire-async-soft))] ring-1 ring-[rgb(var(--wire-async))]', tag: 'Async' },
+  choice: { idle: 'text-[rgb(var(--wire-choice))]', picked: 'bg-[rgb(var(--wire-choice-soft))] ring-1 ring-[rgb(var(--wire-choice))]', tag: 'Choice' },
+}
 
 const ARROW_HEAD = (b: [number, number], big = false) => {
   const w = big ? 6 : 4.5
@@ -127,6 +161,8 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
 
   const content = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  /** A wire picked on the board or in the step's Paths: its marks move, and its details show. */
+  const [pickedWire, setPickedWire] = useState<{ from: string; branch: ExitKey } | null>(null)
   const [editing, setEditing] = useState<string | null>(focusNode ?? null)
   const unsaved = useRef(false)
   const onDirty = useCallback((d: boolean) => { unsaved.current = d }, [])
@@ -257,9 +293,13 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
     return map
   }, [graph, byId, layout, into])
 
-  /** Each side path's way back to its step: from its last step, dashed amber. */
-  const returns = useMemo(() => {
-    const out: Array<{ key: string; route: Route; end: Point }> = []
+  /**
+   * Where each sub wire ends: a sync sub wire (side path) comes back to its port, dashed; an async
+   * one just ends after its last step, with an open end, as nothing waits for it.
+   */
+  const { returns, openEnds } = useMemo(() => {
+    const returns: Array<{ key: string; from: string; branch: string; route: Route; end: Point }> = []
+    const openEnds: Array<{ key: string; from: string; branch: string; at: Point }> = []
     const side = sideChains(graph)
     for (const [id, s] of side) {
       if (graph.edges.some(e => e.from === id && e.branch === null && side.get(e.to)?.parent === s.parent)) continue
@@ -267,11 +307,35 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
       const box = layout.at.get(into.get(id) ?? id)
       const pBox = layout.at.get(into.get(s.parent) ?? s.parent)
       if (!parent || !box || !pBox || into.has(id) || into.has(s.parent)) continue
-      const r = returnRoute(box, pBox, exitPoint(exitsOf(parent), pBox, `path:${s.pathId}`))
-      out.push({ key: `${s.parent}:${s.pathId}`, route: r, end: r.pts[r.pts.length - 1] })
+      if (s.kind === 'async') {
+        openEnds.push({ key: `${s.parent}:${s.exit}`, from: s.parent, branch: s.exit, at: [box.x + CARD_W / 2, box.y + CARD_H + 16] })
+        continue
+      }
+      const exits = exitsOf(parent)
+      const r = returnRoute(box, pBox, exitPoint(exits, pBox, s.exit), cardHeight(exits))
+      returns.push({ key: `${s.parent}:${s.exit}`, from: s.parent, branch: s.exit, route: r, end: r.pts[r.pts.length - 1] })
+    }
+    return { returns, openEnds }
+  }, [graph, byId, layout, into])
+
+  /** How tall a step's card is drawn: taller with a row per path. */
+  const heightOf = useCallback((id: string) => {
+    const n = byId.get(id)
+    return n && !into.has(id) ? cardHeight(exitsOf(n)) : CARD_H
+  }, [byId, into])
+
+  /**
+   * The wires whose marks move: the picked wire (on the board or in the step's Paths), or else the
+   * picked step's. Everything else stays still.
+   */
+  const flowing = useMemo(() => {
+    const out = new Set<string>()
+    // A picked wire (or path) is shown on its own; otherwise the picked step's wires move.
+    for (const [k, r] of routes) {
+      if (pickedWire ? r.edge.from === pickedWire.from && r.edge.branch === pickedWire.branch : !!selected && (r.edge.from === selected || r.edge.to === selected)) out.add(k)
     }
     return out
-  }, [graph, byId, layout, into])
+  }, [routes, pickedWire, selected])
 
   const numbers = useMemo(() => stepNumbers(graph), [graph])
   const issueList = useMemo(() => findIssues(graph), [graph])
@@ -356,7 +420,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
     for (const n of graph.nodes) {
       const b = layout.at.get(n.id)
       if (!b || exitsOf(n).length === 0) continue
-      if (x >= b.x - 16 && x <= b.x + CARD_W + 16 && y >= b.y - 16 && y <= b.y + CARD_H + 16) return { kind: 'step', id: n.id }
+      if (x >= b.x - 16 && x <= b.x + CARD_W + 16 && y >= b.y - 16 && y <= b.y + heightOf(n.id) + 16) return { kind: 'step', id: n.id }
     }
     let best: { edge: CanvasEdge; d: number } | null = null
     for (const r of routes.values()) {
@@ -454,7 +518,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   const stepAt = (x: number, y: number): string | null => {
     for (const n of graph.nodes) {
       const b = layout.at.get(n.id)
-      if (b && x >= b.x - 12 && x <= b.x + CARD_W + 12 && y >= b.y - 12 && y <= b.y + CARD_H + 12) return n.id
+      if (b && x >= b.x - 12 && x <= b.x + CARD_W + 12 && y >= b.y - 12 && y <= b.y + heightOf(n.id) + 12) return n.id
     }
     return null
   }
@@ -637,6 +701,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
       if (e.key === 'Escape') {
         if (menu || help || picker) { setMenu(null); setHelp(false); setPicker(null) }
         else if (pending || labelFor) return
+        else if (pickedWire) setPickedWire(null)
         else if (picked.size) setPicked(new Set())
         else if (fullscreen) setFullscreen(false)
         else return
@@ -843,6 +908,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   const hoveredStep = quiet && hoverStep ? byId.get(hoverStep) : undefined
   const hoveredBox = hoveredStep ? layout.at.get(hoveredStep.id) : undefined
   const labelRoute = labelFor ? routes.get(wireKey(labelFor)) : undefined
+  const pickedRoute = pickedWire ? routes.get(wireKey(pickedWire)) : undefined
   // The wire being dragged: it snaps onto a step it can go to, and follows the pointer otherwise.
   const dragLine = useMemo(() => {
     if (!wireDrag) return null
@@ -1000,7 +1066,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
             marqueeDone.current = true
             const hit = graph.nodes.filter(n => {
               const box = layout.at.get(n.id)
-              return box && n.type !== 'TRIGGER' && box.x < r && box.x + CARD_W > l && box.y < b && box.y + CARD_H > t
+              return box && n.type !== 'TRIGGER' && box.x < r && box.x + CARD_W > l && box.y < b && box.y + heightOf(n.id) > t
             }).map(n => n.id)
             setPicked(prev => new Set([...(m.add ? prev : []), ...hit]))
             setSelected(null)
@@ -1009,7 +1075,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
           onPointerCancel={() => setMarquee(null)}
           onClick={e => {
             if (marqueeDone.current) { marqueeDone.current = false; return }
-            if (e.target === e.currentTarget || e.target === content.current) { setSelected(null); setPending(null); setPicked(new Set()) }
+            if (e.target === e.currentTarget || e.target === content.current) { setSelected(null); setPending(null); setPicked(new Set()); setPickedWire(null) }
           }}>
           <div ref={content} className="relative mx-auto select-none" style={{ width: layout.width, height: layout.height }}>
             {marquee && (
@@ -1026,21 +1092,31 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 const skipped = !!view && !view.travelled.has(k) && view.nodes.get(r.edge.from) === 'done'
                 const dim = (focusIds && !sugHot) || (view && !view.travelled.has(k))
                 const lifted = !!wireDrag?.old && wireKey(wireDrag.old) === k
+                const kind = into.has(r.edge.from) ? 'main' : wireKindOf(r.edge.branch)
+                const isPicked = !!pickedWire && pickedWire.from === r.edge.from && pickedWire.branch === r.edge.branch
+                const flows = flowing.has(k)
+                const width = tone.width + (isPicked ? 1 : 0)
                 return (
-                  <g key={k} style={{ opacity: lifted ? 0.15 : dim ? 0.4 : 1 }}>
-                    <path d={r.d} fill="none" stroke={tone.line} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={skipped ? '4 5' : tone === SIDE_TONE ? '6 4' : undefined} />
+                  <g key={k} data-testid="wire" data-wire-kind={kind} data-flowing={flows || undefined} className={`jw-wire jw-wire-${kind}`}
+                    style={{ opacity: lifted ? 0.15 : dim ? 0.4 : 1 }}>
+                    {isPicked && <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width + 6} strokeOpacity={0.16} strokeLinecap="round" strokeLinejoin="round" />}
+                    <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={skipped ? '4 5' : tone.dash} />
                     <polygon points={ARROW_HEAD(r.end)} fill={tone.head} />
+                    {/* Marks move along the wire, the way the run goes, only on what is picked. */}
+                    {flows && (kind === 'async'
+                      ? <path data-testid="wire-marks" d={r.d} fill="none" stroke={tone.line} strokeWidth={5} strokeDasharray="1 23" strokeLinecap="round" className="jw-marks" />
+                      : <path data-testid="wire-marks" d={r.d} fill="none" stroke="rgb(var(--app-bg))" strokeOpacity={0.85} strokeWidth={Math.max(1, width - 1)} strokeDasharray="2 10" strokeLinecap="round"
+                          className={`jw-marks${kind === 'sync' ? ' jw-marks-slow' : ''}`} />)}
                     {hot && <>
                       <path d={r.d} fill="none" stroke={hotColor} strokeWidth={7} strokeOpacity={0.14} strokeLinecap="round" strokeLinejoin="round" />
                       <path d={r.d} fill="none" stroke={hotColor} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
-                      <path d={r.d} fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" className="jw-current" />
                       <polygon points={ARROW_HEAD(r.end)} fill={hotColor} />
                     </>}
-                    {!readOnly && !r.fixed && (
-                      <path d={r.d} fill="none" stroke="transparent" strokeWidth={18} strokeLinecap="round" className="cursor-pointer"
-                        style={{ pointerEvents: quiet ? 'stroke' : 'none' }}
-                        onMouseEnter={() => wireOn(k)} onMouseLeave={wireOff} />
-                    )}
+                    <path d={r.d} fill="none" stroke="transparent" strokeWidth={18} strokeLinecap="round" className="cursor-pointer"
+                      data-testid="wire-hit" data-fixed={r.fixed || undefined} aria-label={`${WIRE_INFO[kind].title} from ${byId.get(r.edge.from)?.label ?? r.edge.from}`}
+                      style={{ pointerEvents: quiet || (readOnly && preview === null) ? 'stroke' : 'none' }}
+                      onClick={() => { setPickedWire(isPicked ? null : { from: r.edge.from, branch: r.edge.branch }); setSelected(null) }}
+                      onMouseEnter={readOnly || r.fixed ? undefined : () => wireOn(k)} onMouseLeave={readOnly || r.fixed ? undefined : wireOff} />
                   </g>
                 )
               })}
@@ -1052,10 +1128,17 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 </g>
               ))}
               {returns.map(r => (
-                <g key={`back:${r.key}`} data-testid="side-path-return" style={{ opacity: view ? 0.5 : 1 }}>
+                <g key={`back:${r.key}`} data-testid="side-path-return" data-wire-kind="sync" style={{ opacity: view ? 0.5 : 1 }}>
                   <title>Back to the step: its next field, then its next row</title>
-                  <path d={r.route.d} fill="none" stroke={SIDE_TONE.line} strokeWidth={1.5} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" />
-                  <polygon points={ARROW_LEFT(r.end)} fill={SIDE_TONE.head} />
+                  <path d={r.route.d} fill="none" stroke={SYNC_TONE.line} strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" />
+                  <polygon points={ARROW_LEFT(r.end)} fill={SYNC_TONE.head} />
+                </g>
+              ))}
+              {openEnds.map(o => (
+                <g key={`end:${o.key}`} data-testid="async-open-end" data-wire-kind="async" style={{ opacity: view ? 0.5 : 1 }}>
+                  <title>The sub thread ends here; nothing waits for it</title>
+                  <path d={`M${o.at[0]} ${o.at[1] - 16} L${o.at[0]} ${o.at[1] - 7}`} fill="none" stroke={ASYNC_TONE.line} strokeWidth={2} strokeDasharray="1 4" strokeLinecap="round" />
+                  <circle cx={o.at[0]} cy={o.at[1]} r={6} fill="none" stroke={ASYNC_TONE.line} strokeWidth={2} />
                 </g>
               ))}
               {dragLine && (
@@ -1075,7 +1158,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 const issues = g.nodes.filter(id => issuesByNode.has(id)).length
                 return (
                   <FoldedGroup key={g.id} group={g} box={box} issues={issues} readOnly={readOnly}
-                    run={view ? groupRun(g.nodes.map(id => view.nodes.get(id))) : undefined}
+                    run={view ? groupRun(g.nodes.map(id => (realRun?.subFailed.has(id) ? 'done' : view.nodes.get(id)))) : undefined}
                     onMenu={e => groupMenu(e, g)}
                     onFold={() => toggleFold(g.id)} onLock={() => commit(updateGroup(graph, g.id, { locked: !g.locked }))} />
                 )
@@ -1085,7 +1168,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
               const x = Math.min(...boxes.map(b => b.x)) - GROUP_PAD
               const y = Math.min(...boxes.map(b => b.y)) - GROUP_PAD - GROUP_HEAD
               const w = Math.max(...boxes.map(b => b.x)) + CARD_W + GROUP_PAD - x
-              const h = Math.max(...boxes.map(b => b.y)) + CARD_H + GROUP_PAD + 14 - y
+              const h = Math.max(...g.nodes.map(id => (layout.at.get(id)?.y ?? 0) + heightOf(id))) + GROUP_PAD + 14 - y
               return (
                 <GroupFrame key={g.id} group={g} box={{ x, y, w, h }} readOnly={readOnly}
                   onMenu={e => groupMenu(e, g)}
@@ -1115,6 +1198,9 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
               const canTarget = !!validTargets?.has(n.id)
               const num = numbers.get(n.id)
               const note = typeof n.config.note === 'string' && n.config.note.trim()
+              // Only the fields, choices and sub wires that have a path are listed, one row each.
+              const rows = portRows(exitsOf(n))
+              const subFailed = !!realRun?.subFailed.has(n.id) && state === 'failed'
               return (
                 <button key={n.id} type="button" aria-label={`${meta.label}: ${n.label}`}
                   onClick={e => {
@@ -1131,6 +1217,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                       return
                     }
                     setPicked(new Set())
+                    setPickedWire(null)
                     setSelected(s => (s === n.id ? null : n.id))
                   }}
                   onPointerDown={e => {
@@ -1146,7 +1233,7 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                   onContextMenu={e => stepMenu(e, n.id)}
                   onMouseEnter={() => stepOn(n.id)} onMouseLeave={stepOff}
                   title={problems?.join('\n')}
-                  className={`absolute flex items-center gap-3 rounded-2xl border bg-white px-3.5 text-left transition-[box-shadow,opacity,transform,border-color] duration-150 dark:bg-gray-900 ${
+                  className={`absolute flex flex-col rounded-2xl border bg-white text-left transition-[box-shadow,opacity,transform,border-color] duration-150 dark:bg-gray-900 ${
                     state ? STEP_RING[state]
                     : target ? 'z-10 scale-[1.045] border-brand-500 shadow-2xl ring-[6px] ring-brand-500/20'
                     : isSel ? 'border-brand-500 ring-4 ring-brand-500/15 shadow-md'
@@ -1154,24 +1241,44 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                     : orphans.has(n.id) ? 'border-dashed border-gray-300 shadow-sm dark:border-gray-600'
                     : 'border-gray-200 shadow-sm hover:shadow-md dark:border-gray-700'}`}
                   style={{
-                    left: box.x, top: box.y, width: CARD_W, height: CARD_H,
+                    left: box.x, top: box.y, width: CARD_W, height: cardHeight(exitsOf(n)),
                     opacity: (focusIds && !focusIds.has(n.id)) ? 0.35 : waiting ? 0.45 : (pending || wireDrag) && !canTarget && (pending ?? wireDrag)!.from !== n.id ? 0.45 : 1,
                     cursor: pending ? (canTarget ? 'pointer' : 'not-allowed') : moving?.has(n.id) ? 'grabbing' : readOnly ? 'pointer' : 'grab',
                     zIndex: moving?.has(n.id) ? 20 : undefined,
                     boxShadow: moving?.has(n.id) ? '0 18px 40px rgb(0 0 0 / 0.18)' : undefined,
                     touchAction: 'none',
                   }}>
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${meta.tone}`}><Icon className="h-[18px] w-[18px]" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{meta.label}</span>
-                    <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{n.label}</span>
-                    <span className="block truncate font-mono text-[11px] text-gray-500 dark:text-gray-400">{summarise(n, agent) || meta.desc}</span>
+                  <span className="flex w-full shrink-0 items-center gap-3 px-3.5" style={{ height: CARD_H }}>
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${meta.tone}`}><Icon className="h-[18px] w-[18px]" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{meta.label}</span>
+                      <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{n.label}</span>
+                      <span className="block truncate font-mono text-[11px] text-gray-500 dark:text-gray-400">{summarise(n, agent) || meta.desc}</span>
+                    </span>
                   </span>
+                  {rows.length > 0 && (
+                    <span className="block w-full border-t border-gray-100 pb-2 dark:border-gray-800" data-testid="port-rows">
+                      {rows.map(b => {
+                        const kind = wireKindOf(b) as Exclude<WireKind, 'main'>
+                        const on = pickedWire?.from === n.id && pickedWire.branch === b
+                        const name = exitLabel(b, n)
+                        return (
+                          <span key={b} data-testid="port-row" data-kind={kind} title={name}
+                            className={`mx-2 flex items-center gap-1.5 rounded-md px-2 text-[11.5px] font-semibold ${ROW_TONE[kind].idle} ${on ? ROW_TONE[kind].picked : ''}`}
+                            style={{ height: PORT_ROW }}>
+                            <span className="shrink-0 text-[9.5px] font-bold uppercase tracking-wide opacity-75">{ROW_TONE[kind].tag}</span>
+                            <span className="min-w-0 flex-1 truncate">{name}</span>
+                          </span>
+                        )
+                      })}
+                    </span>
+                  )}
                   {state
-                    ? <span className={`absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${STEP_BADGE[state].tone}`}>
+                    ? <span title={subFailed ? 'This step of an async sub wire failed; the run carried on without it.' : undefined}
+                        className={`absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${STEP_BADGE[state].tone}`}>
                         {state === 'done' && <Check className="h-3 w-3" strokeWidth={3} />}
                         {state === 'running' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />}
-                        {STEP_BADGE[state].text}
+                        {subFailed ? 'Failed · run went on' : STEP_BADGE[state].text}
                       </span>
                     : <span className="absolute right-3 top-2 flex items-center gap-1.5 font-mono text-[11px] text-gray-400">
                         {problems && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Needs fixing" />}
@@ -1196,19 +1303,24 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 const picking = pending?.from === n.id && pending.branch === b
                 const name = exitLabel(b, n)
                 const port = parsePathExit(b)
+                const kind = wireKindOf(b)
+                const mark = PORT_MARK[kind]
                 return (
                   <div key={`${n.id}:${b ?? 'out'}`} className="absolute z-[5]" style={{ left: x, top: y }}
-                    data-testid={port ? `${port.kind === 'path' ? 'side' : 'choice'}-port` : undefined}>
+                    data-testid={port ? `${port.kind === 'path' ? 'side' : port.kind}-port` : undefined} data-wire-kind={port ? kind : undefined}>
                     <button type="button" disabled={readOnly || fixedExit}
                       title={fixedExit ? 'Locked: this wire is inside a locked group' : readOnly ? undefined : 'Drag to a step to wire it, or click, then click the step'}
                       aria-label={`${name ? `"${name}" exit` : 'Exit'} of ${n.label}. Drag to the step that comes next, or click, then click it.`}
                       onPointerDown={e => { if (!fixedExit) startWire({ kind: 'exit', from: n.id, branch: b, old: wired ?? null, start: [x, y] }, e) }}
                       onClick={() => { if (justWired.current) return; setPending(picking ? null : { from: n.id, branch: b }); setSelected(null) }}
-                      className={`absolute -left-1.5 -top-1.5 h-3 w-3 cursor-crosshair rounded-full border-[1.5px] bg-white transition-transform hover:scale-150 disabled:cursor-default disabled:hover:scale-100 dark:bg-gray-900 ${picking ? 'jw-pulse border-brand-500 bg-brand-500' : ''}`}
-                      style={{ ...(picking ? {} : { borderColor: tone.head }), touchAction: 'none' }} />
-                    {name && (port
-                      ? <span title={name} className={`pointer-events-none absolute left-2.5 -top-2 max-w-[150px] truncate rounded-full border bg-white px-1.5 text-[10px] font-semibold leading-4 dark:bg-gray-900 ${port.kind === 'path' ? 'border-amber-300 border-dashed dark:border-amber-500/50' : 'border-teal-300 dark:border-teal-500/50'} ${tone.text}`}>{name}</span>
-                      : <span className={`pointer-events-none absolute left-2 top-1.5 max-w-[72px] truncate text-[10px] font-bold uppercase tracking-wide ${tone.text}`}>{name}</span>)}
+                      className={`absolute -left-1.5 -top-1.5 h-3 w-3 cursor-crosshair rounded-full border-[1.5px] transition-transform hover:scale-150 disabled:cursor-default disabled:hover:scale-100 ${picking ? 'jw-pulse border-brand-500 bg-brand-500' : port ? '' : 'bg-white dark:bg-gray-900'}`}
+                      style={{ ...(picking ? {} : port ? { borderColor: 'rgb(var(--app-bg))', background: tone.line } : { borderColor: tone.head }), touchAction: 'none' }} />
+                    {/* A sub wire's port says whether the step waits for it; the row in the card names it. */}
+                    {mark && (
+                      <span data-testid="wire-mark" data-kind={kind}
+                        className={`pointer-events-none absolute left-2.5 -top-[22px] whitespace-nowrap rounded-full border px-1.5 text-[10px] font-bold leading-4 ${mark.tone}`}>{mark.text}</span>
+                    )}
+                    {name && !port && <span className={`pointer-events-none absolute left-2 top-1.5 max-w-[72px] truncate text-[10px] font-bold uppercase tracking-wide ${tone.text}`}>{name}</span>}
                   </div>
                 )
               })
@@ -1248,6 +1360,17 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                   </span>
                 )}
               </div>
+            )}
+
+            {pickedRoute && pickedWire && (
+              <WireInfo route={pickedRoute} width={layout.width} graph={graph} from={pickedWire.from} branch={pickedWire.branch}
+                readOnly={readOnly || pickedRoute.fixed}
+                onMode={mode => {
+                  const r = setSubWireMode(graph, pickedWire.from, pickedWire.branch as string, mode)
+                  if (r.error) { flash(r.error); return }
+                  if (commit(r.graph)) { setPickedWire({ from: pickedWire.from, branch: r.exit }); flash(mode === 'async' ? 'Now async: the step goes on without waiting for it.' : 'Now sync: the step waits for it.') }
+                }}
+                onClose={() => setPickedWire(null)} />
             )}
 
             {labelFor && labelRoute && (
@@ -1328,6 +1451,8 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
               setEditing(null)
               setRecordAt({ from: editNode.id, branch })
             }}
+            pickedPath={pickedWire?.from === editNode.id ? pickedWire.branch : undefined}
+            onPickPath={branch => setPickedWire(branch === null ? null : { from: editNode.id, branch })}
             onClose={() => { unsaved.current = false; setEditing(null) }} />
         )}
       </div>
@@ -1361,6 +1486,32 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   // Full screen has to leave the slide-over: its open animation leaves a transform that would pin
   // a "fixed" element to the panel instead of the window.
   return fullscreen ? createPortal(<div className="fixed inset-0 z-50 bg-white dark:bg-gray-950">{board}</div>, document.body) : board
+}
+
+/** A picked wire's details: what kind it is, who waits for it, and for a sub wire a sync/async switch. */
+function WireInfo({ route, width, graph, from, branch, readOnly, onMode, onClose }: {
+  route: Route; width: number; graph: CanvasGraph; from: string; branch: ExitKey; readOnly: boolean
+  onMode: (mode: 'sync' | 'async') => void; onClose: () => void
+}) {
+  const kind = wireKindOf(branch)
+  const info = WIRE_INFO[kind]
+  const tone = WIRE_TONE(branch)
+  const node = graph.nodes.find(n => n.id === from)
+  const name = branch !== null ? exitLabel(branch, node) : ''
+  const sub = kind === 'sync' || kind === 'async'
+  return (
+    <div role="dialog" aria-label="Wire details" data-testid="wire-info" data-wire-kind={kind}
+      className="absolute z-40 flex w-72 flex-col gap-1.5 rounded-xl border border-gray-200 bg-white p-3 text-xs shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900"
+      style={{ left: Math.max(4, Math.min(route.mid[0] + 18, width - 300)), top: route.mid[1] + 18 }}>
+      <div className="flex items-center gap-2">
+        <span className={`text-sm font-semibold ${tone.text}`}>{info.title}</span>
+        {name && <span className="min-w-0 flex-1 truncate text-gray-500 dark:text-gray-400">{name}</span>}
+        <button type="button" aria-label="Close wire details" onClick={onClose} className="ml-auto grid h-6 w-6 place-items-center rounded text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"><X className="h-3.5 w-3.5" /></button>
+      </div>
+      <p className="text-gray-700 dark:text-gray-300">{info.waits}</p>
+      {sub && <SubWireSwitch graph={graph} from={from} branch={branch as string} readOnly={readOnly} onMode={onMode} />}
+    </div>
+  )
 }
 
 function BarButton({ label, onClick, tone, active, children }: {
@@ -1512,6 +1663,9 @@ function FoldedGroup({ group, box, issues, readOnly, run, onFold, onLock, onMenu
 
 const WIRES_CSS = `
 .jizza-wires .jw-current{stroke-dasharray:1 9;animation:jw-flow 0.42s linear infinite}
+.jizza-wires .jw-marks{animation:jw-marks 1.1s linear infinite}
+.jizza-wires .jw-marks-slow{animation-duration:2.2s}
+@keyframes jw-marks{to{stroke-dashoffset:-24}}
 .jizza-wires .jw-flow{stroke-dasharray:2 12;animation:jw-flow2 0.8s linear infinite}
 @keyframes jw-flow{to{stroke-dashoffset:-10}}
 @keyframes jw-flow2{to{stroke-dashoffset:-14}}
@@ -1525,6 +1679,6 @@ const WIRES_CSS = `
 @keyframes jw-pulse{0%,100%{box-shadow:0 0 0 0 rgb(var(--brand-500) / .55)}50%{box-shadow:0 0 0 6px rgb(var(--brand-500) / 0)}}
 .jizza-wires .jw-tip:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
   background:rgb(var(--gray-900));color:#fff;font-size:12px;font-weight:600;padding:5px 9px;border-radius:7px;white-space:nowrap;pointer-events:none;z-index:50}
-@media (prefers-reduced-motion: reduce){.jizza-wires .jw-current,.jizza-wires .jw-flow,.jizza-wires .jw-running,.jizza-wires .jw-pulse{animation:none}
+@media (prefers-reduced-motion: reduce){.jizza-wires .jw-current,.jizza-wires .jw-marks,.jizza-wires .jw-flow,.jizza-wires .jw-running,.jizza-wires .jw-pulse{animation:none}
   .jizza-wires .jw-draw{animation:none;stroke-dashoffset:0}.jizza-wires .jw-head{animation:none;opacity:1}}
 `

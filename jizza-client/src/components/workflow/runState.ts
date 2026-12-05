@@ -1,7 +1,7 @@
 import { api } from '@/lib/api'
 import type { ConnectionDto, GeneratedToolDto, RunDto, RunStepDto } from '@/types'
 import type { StepRun } from './canvasParts'
-import { sidePathOf, type CanvasGraph } from './canvasModel'
+import { subWireOf, type CanvasGraph } from './canvasModel'
 import type { ToolOption } from './CanvasInspector'
 
 export const RUN_LABEL: Record<string, string> = {
@@ -15,19 +15,27 @@ export function runState(run: RunDto, startId?: string, graph?: CanvasGraph) {
   const nodes = new Map<string, StepRun>()
   for (const [id, s] of steps) nodes.set(id, s.status === 'DONE' ? 'done' : s.status === 'FAILED' ? 'failed' : 'skipped')
   // A side path runs inside its step: once the step has finished, a path step with no record of
-  // its own did not run (no popup showed), so it shows as skipped.
+  // its own did not run (no popup showed), so it shows as skipped. An async sub wire runs on its
+  // own thread: with its step skipped or failed, or the run over, a step of it with no record did
+  // not run either; while the run goes on it may still be to come.
+  const over = run.status !== 'RUNNING' && run.status !== 'PAUSED_WAITING_INSTRUCTION' && run.status !== 'WAITING'
+  /** Failed steps of async sub wires: the run carried on past them, so they don't stop it there. */
+  const subFailed = new Set<string>()
   for (const n of graph?.nodes ?? []) {
+    const on = subWireOf(graph!, n.id)
+    if (!on) continue
+    if (on.kind === 'async' && steps.get(n.id)?.status === 'FAILED') subFailed.add(n.id)
     if (nodes.has(n.id)) continue
-    const on = sidePathOf(graph!, n.id)
-    const parent = on ? steps.get(on.parent) : undefined
-    if (parent && (parent.status === 'DONE' || parent.status === 'FAILED')) nodes.set(n.id, 'skipped')
+    const parent = steps.get(on.parent)
+    if (!parent) continue
+    if (on.kind === 'path' ? parent.status === 'DONE' || parent.status === 'FAILED' : parent.status !== 'DONE' || over) nodes.set(n.id, 'skipped')
   }
   if (run.currentNode && run.status === 'RUNNING') nodes.set(run.currentNode, 'running')
   if (run.currentNode && (run.status === 'PAUSED_WAITING_INSTRUCTION' || run.status === 'WAITING')) nodes.set(run.currentNode, 'waiting')
   const ran = new Set([...steps].filter(([, s]) => s.status === 'DONE').map(([id]) => id))
   // Start may have no step of its own; it ran if the run started.
   if (startId) { ran.add(startId); if (!nodes.has(startId)) nodes.set(startId, 'done') }
-  return { steps, nodes, ran, live: run.status === 'RUNNING' }
+  return { steps, nodes, ran, subFailed, live: run.status === 'RUNNING' }
 }
 
 /** One state for a folded group from its steps' states: a failure or a wait shows first. */

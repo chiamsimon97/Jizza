@@ -59,6 +59,15 @@
   --bad: 192 40 43;
   --bad-soft: 252 235 235;
 
+  /* The builder's four wire kinds: main line, sync sub wire (waits), async sub wire (doesn't), choice. */
+  --wire-main: 58 63 72;
+  --wire-sync: 184 115 15;
+  --wire-sync-soft: 251 240 220;
+  --wire-async: 91 69 214;
+  --wire-async-soft: 235 231 253;
+  --wire-choice: 13 133 121;
+  --wire-choice-soft: 220 242 238;
+
   --app-bg: 243 242 249;
   --sidebar-bg: 233 231 245;
   --nav-active: 255 255 255;
@@ -120,6 +129,14 @@
   --warn-soft: 48 37 15;
   --bad: 255 115 115;
   --bad-soft: 58 26 27;
+
+  --wire-main: 201 204 211;
+  --wire-sync: 240 169 60;
+  --wire-sync-soft: 58 43 18;
+  --wire-async: 179 164 255;
+  --wire-async-soft: 41 34 77;
+  --wire-choice: 60 205 189;
+  --wire-choice-soft: 17 51 47;
 
   --app-bg: var(--gray-950);
   --sidebar-bg: 21 20 28;
