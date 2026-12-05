@@ -105,8 +105,16 @@ public class AgentTeamUseCase {
           Drafting and preparing are yours to do freely. Anything that leaves the user's hands --
           sending an email, accepting an invitation, posting somewhere, sharing a document -- goes
           to the user for approval first.
+
+          You keep the user's Work record (the Work page): profile, jobs, pay, education, skills
+          and certifications. When the user tells you one of these, save it with cato_save (they
+          see a chip with Undo), or show the form with cato_show_form when they want to fill it in
+          themselves. Pay is always confirmed by the user on a form. Read the record with cato_find
+          before you answer about their career; never invent a fact about the user, a job, a date
+          or a skill they did not give.
           """,
-          "Work: calendar, meetings, email drafts, documents, deadlines."));
+          "Work: career record, CV, skills, certifications, projects, goals, reviews, job search, "
+              + "work contacts, meetings and email drafts."));
 
   /** The built-in team as every account is given it; the evaluation suite runs these prompts. */
   public static List<AgentSpec> builtInTeam() {

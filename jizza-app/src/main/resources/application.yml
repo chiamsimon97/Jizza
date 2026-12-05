@@ -394,6 +394,12 @@ jizza:
   health:
     enabled: ${JIZZA_HEALTH_ENABLED:false}
 
+  # Cato's Work page (the user's career record). Off until the feature is ready: while off,
+  # /api/cato/** does not exist, Cato has no Work tools, its slots are not offered to the memory
+  # learner and the page stays hidden. See docs/cato/.
+  professional:
+    enabled: ${JIZZA_PROFESSIONAL_ENABLED:false}
+
   platform:
     queue:
       enabled: true

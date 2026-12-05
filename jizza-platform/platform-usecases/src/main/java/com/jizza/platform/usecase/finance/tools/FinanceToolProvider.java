@@ -104,6 +104,13 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
   /** While on, health cover is Vita's: Kai's chat form no longer offers or saves it. */
   private final boolean healthOn;
   private final List<ToolSpec> specs;
+  /** Cato's current pay, when the professional switch is on (read-only, spec 3.3). */
+  private ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPay> catoPay;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setCatoPay(ObjectProvider<com.jizza.platform.usecase.cato.jobs.CatoPay> catoPay) {
+    this.catoPay = catoPay;
+  }
 
   public FinanceToolProvider(AgentDirectory agents, ObjectProvider<FinHealthUseCase> health,
                              ObjectProvider<FinCashFlowUseCase> cashFlow,
@@ -323,6 +330,11 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
           .put("reason", a.path("reason").asText()).put("layer", a.path("layer").asText())
           .set("impactPoints", a.get("impactPoints"));
     }
+    var pay = catoPay == null ? null : catoPay.getIfAvailable();
+    var ctc = pay == null ? java.util.Optional.<com.jizza.platform.usecase.cato.jobs.CatoPay.CurrentCtc>empty()
+        : pay.currentCtc(user);
+    ctc.ifPresent(c -> out.putObject("currentCtcFromWork").put("amount", c.amount()).put("currency", c.currency())
+        .put("employer", c.employer()).put("note", "Yearly CTC from the job in Cato's Work record (read-only here)."));
     out.put("note", "Figures are Kai's engine results. Unknown checks had no data and are not counted.");
     return out;
   }
@@ -486,15 +498,50 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
     if (com.jizza.engine.api.chat.ChatScope.current().isEmpty()) {
       return ToolResult.error("There is no chat to show a form in. Point the user to the Portfolio screen instead.");
     }
+    ArrayNode dropped = Json.mapper().createArrayNode();
+    com.jizza.engine.api.orchestrator.UiAction card;
+    try {
+      card = formCard(user, args, dropped);
+    } catch (ValidationException bad) {
+      return ToolResult.error(bad.getMessage());
+    }
+    com.jizza.engine.api.chat.ChatScope.record(card);
+    ObjectNode out = Json.obj().put("shown", true).put("note", "The form is in the chat with what you "
+        + "filled in. Say in a sentence what the user should check or add, then end your turn. It is "
+        + "saved only when they press Save.");
+    if (!dropped.isEmpty()) out.set("leftOut", dropped);
+    return ToolResult.ok(out);
+  }
+
+  /** The forms Kai can put in the chat, by name. */
+  public static java.util.Set<String> formNames() {
+    return java.util.Collections.unmodifiableSet(FORMS.keySet());
+  }
+
+  /** The table a form saves to, or null. */
+  public static com.jizza.platform.usecase.finance.records.FinTable formTable(String form) {
+    return FORMS.get(form);
+  }
+
+  /** Whether Kai's tools are on (the finance switch). */
+  public boolean enabled() {
+    return enabled;
+  }
+
+  /**
+   * The form card for what was said, each value checked with the Portfolio's own rules; a value
+   * that would not pass is left out and named in {@code dropped}. Nothing is written. Also used when
+   * a fact from chat fits Kai's record (Agent Structures).
+   */
+  public com.jizza.engine.api.orchestrator.UiAction formCard(UUID user, JsonNode args, ArrayNode dropped) {
     String form = args.path("form").asText();
     var table = FORMS.get(form);
-    if (table == null) return ToolResult.error("form must be one of " + String.join(", ", FORMS.keySet()));
+    if (table == null) throw new ValidationException("form must be one of " + String.join(", ", FORMS.keySet()));
     if (healthOn && "policy".equals(form)
         && com.jizza.platform.usecase.vita.insurance.PolicyYear.healthKind(args.path("values").path("kind").asText(null))) {
-      return ToolResult.error(FinProtectionUseCase.KEPT_IN_VITA + " Tell the user that, and that Vita can help there.");
+      throw new ValidationException(FinProtectionUseCase.KEPT_IN_VITA + " Tell the user that, and that Vita can help there.");
     }
     ObjectNode values = Json.obj();
-    ArrayNode dropped = Json.mapper().createArrayNode();
     var it = args.path("values").fields();
     while (it.hasNext()) {
       var e = it.next();
@@ -515,12 +562,7 @@ public class FinanceToolProvider implements ToolProvider, ActionTypeSource {
     if (!title.isBlank()) payload.put("title", title);
     if (!intro.isBlank()) payload.put("intro", intro);
     payload.set("values", values);
-    com.jizza.engine.api.chat.ChatScope.record(new com.jizza.engine.api.orchestrator.UiAction(FORM_CARD, payload));
-    ObjectNode out = Json.obj().put("shown", true).put("note", "The form is in the chat with what you "
-        + "filled in. Say in a sentence what the user should check or add, then end your turn. It is "
-        + "saved only when they press Save.");
-    if (!dropped.isEmpty()) out.set("leftOut", dropped);
-    return ToolResult.ok(out);
+    return new com.jizza.engine.api.orchestrator.UiAction(FORM_CARD, payload);
   }
 
   private static String clip(String s, int max) {

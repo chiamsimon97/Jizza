@@ -51,7 +51,7 @@ import { HubLayout } from '@/components/layout/HubLayout'
 import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { GetReadyPage } from '@/components/onboarding/GetReady'
-import { HealthPage, MoneyPage } from '@/pages/AreaPages'
+import { HealthPage, MoneyPage, WorkPage } from '@/pages/AreaPages'
 import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
@@ -98,6 +98,8 @@ export default function App() {
             {/* Vita's Health and Kai's Money, in the menu; /agents/<id>?tab=health|portfolio redirect here. */}
             <Route path="/health" element={<HealthPage />} />
             <Route path="/money" element={<MoneyPage />} />
+            {/* Cato's Work record (career), while the professional switch is on. /work is the Blueprints work panel. */}
+            <Route path="/career" element={<WorkPage />} />
               {/* Conversations live in the chat workspace's left column now. */}
               <Route path="/conversations" element={<Navigate to="/chat" replace />} />
               <Route element={<HubLayout hub="agents" />}>

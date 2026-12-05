@@ -13,6 +13,20 @@ public interface MemoryLearner {
 
   void afterTurn(Turn turn);
 
+  /**
+   * @param handledAgents agents (by key) that already showed or saved a record row in this turn,
+   *                      so the learner does not offer the same row twice
+   */
   record Turn(UUID userId, UUID conversationId, UUID userMessageId, String userText,
-              String assistantText) {}
+              String assistantText, java.util.Set<String> handledAgents) {
+
+    public Turn {
+      handledAgents = handledAgents == null ? java.util.Set.of() : java.util.Set.copyOf(handledAgents);
+    }
+
+    public Turn(UUID userId, UUID conversationId, UUID userMessageId, String userText,
+                String assistantText) {
+      this(userId, conversationId, userMessageId, userText, assistantText, java.util.Set.of());
+    }
+  }
 }

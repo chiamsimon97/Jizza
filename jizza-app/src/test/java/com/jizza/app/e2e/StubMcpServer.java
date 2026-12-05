@@ -45,6 +45,8 @@ public final class StubMcpServer implements AutoCloseable {
   public volatile String mailRaw;
   /** When set with {@link #mailRaw}, every mail tool call answers as an error with this text. */
   public volatile String mailError;
+  /** When set, the server answers as a calendar (Google Calendar's list_events) with this JSON body. */
+  public volatile String calendarEvents;
 
   public StubMcpServer() {
     try {
@@ -131,6 +133,11 @@ public final class StubMcpServer implements AutoCloseable {
       }
       case "tools/list" -> {
         var tools = result.putArray("tools");
+        if (calendarEvents != null) {
+          tools.add(tool("list_events", "Lists calendar events.", Json.obj()));
+          tools.add(tool("delete_event", "Deletes an event.", Json.obj()));
+          break;
+        }
         if (mailRaw != null) {
           ObjectNode q = Json.obj();
           q.putObject("query").put("type", "string");
@@ -159,6 +166,10 @@ public final class StubMcpServer implements AutoCloseable {
         JsonNode params = request.path("params");
         calls.add(params.path("name").asText() + " " + params.path("arguments"));
         String name = params.path("name").asText();
+        if (calendarEvents != null) {
+          result.putArray("content").addObject().put("type", "text").put("text", calendarEvents);
+          break;
+        }
         if (mailRaw != null && mailError != null) {
           result.putArray("content").addObject().put("type", "text").put("text", mailError);
           result.put("isError", true);

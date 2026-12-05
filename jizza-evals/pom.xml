@@ -13,6 +13,8 @@
     <dependency><groupId>com.jizza</groupId><artifactId>engine-agents</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-autonomy</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>platform-usecases</artifactId></dependency>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-memory</artifactId></dependency>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-chat</artifactId></dependency>
   </dependencies>
   <build>
     <plugins>

@@ -390,8 +390,12 @@ export type UiAction =
   | { type: 'finance_form'; payload: KaiForm }
   /** A short Health form Vita filled in, to check and save right in the chat. */
   | { type: 'vita_form'; payload: VitaForm }
+  /** A Work form Cato filled in (pay, or a row the user wanted to fill in), to check and save in the chat. */
+  | { type: 'cato_form'; payload: import('@/api/cato').CatoFormCardData }
   /** A filled-in "post a job" card for an organization's blueprint: nothing exists until the person presses Post. */
   | { type: 'org_job_draft'; payload: OrgPostDraft }
+  /** A fact from chat saved straight into an agent's record (Kai, Vita, Cato), with Undo. */
+  | { type: 'structure_saved'; payload: import('@/api/structures').StructureChip }
 
 /** A job card Jizza filled in for the person to check and post themselves. */
 export interface OrgPostDraft {
@@ -730,6 +734,7 @@ export type JobEventType =
   | 'tool.call' | 'tool.api'
   | 'memory.used' | 'memory.saved' | 'output' | 'web.sources'
   | 'approval.required' | 'ui.action' | 'conversation.titled' | 'sign_in.link'
+  | 'message.actions'
 
 export interface JobEvent {
   seq: number

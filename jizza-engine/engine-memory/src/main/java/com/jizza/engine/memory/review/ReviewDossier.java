@@ -62,6 +62,24 @@ final class ReviewDossier {
   final Map<UUID, List<KnowledgeEntry>> lessons = new LinkedHashMap<>();
   /** Older facts shown beside a changed one that reads like them; they alone are nothing new. */
   final java.util.Set<String> contextOnly = new java.util.HashSet<>();
+  /** The record slots a fact may be moved into (Kai, Vita, Cato), by slot id. */
+  final Map<String, com.jizza.engine.api.structure.Slot> slots = new LinkedHashMap<>();
+  /** Each slot's agent as the user knows it ("Cato"), by agent key. */
+  final Map<String, String> slotAgents = new LinkedHashMap<>();
+
+  /** Offers the switched-on agents' record slots, so a loose fact can be moved into one. */
+  ReviewDossier withSlots(List<com.jizza.engine.api.structure.AgentStructure> structures) {
+    for (var s : structures) {
+      slotAgents.put(s.agentKey(), s.agentName());
+      for (var slot : s.slots()) slots.put(slot.id(), slot);
+    }
+    return this;
+  }
+
+  /** Whether a fact already points at a row of an agent's record. */
+  static boolean inRecord(MemoryEntryEntity fact) {
+    return fact.getData() != null && fact.getData().hasNonNull("structure");
+  }
 
   /**
    * @param changed     facts added or changed in the window (and any still waiting for the user)
@@ -164,6 +182,17 @@ final class ReviewDossier {
       if (e.getFactKey() != null) node.put("key", e.getFactKey());
       if (!f.about().isEmpty()) node.set("about", Json.toNode(f.about()));
       if (contextOnly.contains(f.ref())) node.put("older", true);
+      if (!slots.isEmpty() && inRecord(e)) node.put("in_record", true);
+    }
+    if (!slots.isEmpty()) {
+      ArrayNode slotList = root.putArray("record_slots");
+      for (var slot : slots.values()) {
+        ObjectNode n = slotList.addObject().put("id", slot.id())
+            .put("agent", slotAgents.getOrDefault(slot.agentKey(), slot.agentKey()))
+            .put("label", slot.label()).put("fits", slot.description());
+        ObjectNode fields = n.putObject("fields");
+        for (var f : slot.fields()) fields.put(f.name(), (f.required() ? "required; " : "") + f.hint());
+      }
     }
     ArrayNode toolList = root.putArray("failed_tool_calls");
     for (ToolFailures t : tools.values()) {

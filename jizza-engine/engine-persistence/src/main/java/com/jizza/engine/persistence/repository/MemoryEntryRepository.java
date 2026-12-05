@@ -33,6 +33,10 @@ public interface MemoryEntryRepository extends JpaRepository<MemoryEntryEntity, 
   List<MemoryEntryEntity> findByUserIdAndStatusInOrderByUpdatedAtDesc(
       UUID userId, Collection<MemoryStatus> statuses, Pageable pageable);
 
+  List<MemoryEntryEntity> findByUserIdAndCategoryAndStatusInOrderByUpdatedAtDesc(
+      UUID userId, com.jizza.engine.api.enums.MemoryCategory category,
+      Collection<MemoryStatus> statuses, Pageable pageable);
+
   /** Rows whose vector came from another embedding provider (or none), to re-embed. */
   @Query("""
       select m from MemoryEntryEntity m

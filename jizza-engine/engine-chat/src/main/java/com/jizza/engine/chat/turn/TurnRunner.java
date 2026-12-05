@@ -365,8 +365,9 @@ public class TurnRunner implements ChatService {
               .anyMatch(a -> UiAction.THREAD_OPENED.equals(a.type())
                   || UiAction.THREAD_HANDBACK.equals(a.type()));
           if ((continuation == null || moved) && !movedAway && direct.isEmpty()) {
+            java.util.Set<String> handled = handledAgents(answer.actions(), answeredBy);
             learner.ifAvailable(l -> l.afterTurn(new MemoryLearner.Turn(userId, ref.conversationId(),
-                ref.userMessageId(), s.text(), done.text())));
+                ref.userMessageId(), s.text(), done.text(), handled)));
           }
           List<OutputLearner.Finding> found = findings(recorder.all());
           if (!found.isEmpty()) {
@@ -802,4 +803,32 @@ public class TurnRunner implements ChatService {
   void shutdown() {
     runner.shutdown();
   }
+
+  /** Each agent's own form card, by the action type it puts on a reply. */
+  static final java.util.Map<String, String> FORM_AGENTS = java.util.Map.of(
+      "finance_form", "finance", "vita_form", "health", "cato_form", "professional");
+
+  /**
+   * Agents that already dealt with this message's record rows: the specialist who answered it, and
+   * any agent whose form or "saved" chip is on the reply. The memory learner leaves their rows alone.
+   */
+  static java.util.Set<String> handledAgents(List<com.jizza.engine.api.orchestrator.UiAction> actions,
+                                             com.jizza.engine.persistence.entity.AgentEntity answeredBy) {
+    java.util.Set<String> out = new java.util.HashSet<>();
+    if (answeredBy != null && answeredBy.getKey() != null && !answeredBy.isOrchestrator()) {
+      out.add(answeredBy.getKey().toLowerCase(java.util.Locale.ROOT));
+    }
+    if (actions != null) {
+      for (var a : actions) {
+        String agent = FORM_AGENTS.get(a.type());
+        if (agent != null) out.add(agent);
+        if (com.jizza.engine.api.structure.Structures.SAVED_ACTION.equals(a.type()) && a.payload() != null) {
+          String key = a.payload().path("agentKey").asText("");
+          if (!key.isBlank()) out.add(key);
+        }
+      }
+    }
+    return out;
+  }
+
 }

@@ -6,6 +6,8 @@ import { ApiError } from '@/lib/api'
 import { useThemeStore, THEMES, type Theme } from '@/store/themeStore'
 import type { AnsweredBy, TeamMember, AgentProposal, ChatSocketEvent, Contribution, JizzaForm, JobDto, JobEvent, JobStatus, MessageDto, ReplyFeedback, ReplyVersion, StartRunCard, WebSource, ThreadCard, UiAction, UserSteps, WorkflowPlan, KaiForm, OrgPostDraft } from '@/types'
 import type { VitaForm } from '@/types/vita'
+import type { CatoFormCardData } from '@/api/cato'
+import type { StructureChip } from '@/api/structures'
 import { FORM_PAGE, PAGES, canOpenPage } from './pages'
 import { getCachedSnapshot } from '@/auth/useAuthorization'
 import { useFormStore } from './formStore'
@@ -51,6 +53,10 @@ export interface AssistantMessage {
   /** Portfolio forms Kai filled in, to check and save in the chat. */
   kaiForms?: KaiForm[]
   vitaForms?: VitaForm[]
+  /** Work forms Cato filled in (pay, or a row to fill in), to check and save in the chat. */
+  catoForms?: CatoFormCardData[]
+  /** Facts from the user's message saved straight into an agent's record, each with Undo. */
+  structureChips?: StructureChip[]
   /** Job cards for an organization's blueprint, to check and post in the chat. */
   orgPosts?: OrgPostDraft[]
   /** Runs this reply started or is about, followed live under it with their cards. */
@@ -230,7 +236,9 @@ function describe(action: UiAction): string {
     case 'show_steps': return action.payload.title
     case 'finance_form': return 'Kai put a form in the chat'
     case 'vita_form': return 'Vita put a form in the chat'
+    case 'cato_form': return 'Cato put a form in the chat'
     case 'org_job_draft': return `Drafted a job for ${action.payload.organization}`
+    case 'structure_saved': return `Saved to ${action.payload.agentName}`
   }
 }
 
@@ -246,6 +254,8 @@ interface Executed {
   startRun?: StartRunCard
   kaiForms?: KaiForm[]
   vitaForms?: VitaForm[]
+  catoForms?: CatoFormCardData[]
+  structureChips?: StructureChip[]
   /** Job cards for an organization's blueprint, to check and post in the chat. */
   orgPosts?: OrgPostDraft[]
   runs?: { runId: string; name: string }[]
@@ -261,6 +271,8 @@ export function execute(actions: UiAction[], run = true): Executed {
   const userSteps: UserSteps[] = []
   const kaiForms: KaiForm[] = []
   const vitaForms: VitaForm[] = []
+  const catoForms: CatoFormCardData[] = []
+  const structureChips: StructureChip[] = []
   const orgPosts: OrgPostDraft[] = []
   let startRun: StartRunCard | undefined
   const runs: { runId: string; name: string }[] = []
@@ -333,6 +345,14 @@ export function execute(actions: UiAction[], run = true): Executed {
         if (!action.payload?.id || !action.payload.form || !action.payload.personId) continue
         vitaForms.push(action.payload)
         continue
+      case 'cato_form':
+        if (!action.payload?.id || !action.payload.path || !Array.isArray(action.payload.fields)) continue
+        catoForms.push(action.payload)
+        continue
+      case 'structure_saved':
+        if (!action.payload?.token || !action.payload.agentName) continue
+        structureChips.push(action.payload)
+        continue
       case 'org_job_draft':
         if (!action.payload?.id || !action.payload.blueprintId || !action.payload.organizationId) continue
         orgPosts.push(action.payload)
@@ -354,7 +374,8 @@ export function execute(actions: UiAction[], run = true): Executed {
   }
   return {
     steps, question, plan, proposal, thread, handback, ...(userSteps.length ? { userSteps } : {}),
-    ...(startRun ? { startRun } : {}), ...(runs.length ? { runs } : {}), ...(kaiForms.length ? { kaiForms } : {}), ...(vitaForms.length ? { vitaForms } : {}),
+    ...(startRun ? { startRun } : {}), ...(runs.length ? { runs } : {}), ...(kaiForms.length ? { kaiForms } : {}), ...(vitaForms.length ? { vitaForms } : {}), ...(catoForms.length ? { catoForms } : {}),
+    ...(structureChips.length ? { structureChips } : {}),
     ...(orgPosts.length ? { orgPosts } : {}),
   }
 }
@@ -498,15 +519,28 @@ export const useAssistantStore = create<AssistantState>()(
             break
           case 'job.completed': {
             const actions = (e.payload.actions ?? []) as UiAction[]
-            const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts } = execute(actions)
+            const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, catoForms, structureChips, orgPosts } = execute(actions)
             const id = nextId++
             set(s => ({
               messages: s.messages.map(m => (m.role === 'assistant' && m.jobId === e.jobId
-                ? { ...m, id, text: e.payload.text, streaming: false, steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts, lead: e.payload.lead ?? m.lead, helpers: helpersOf(e.payload.contributors), ...(e.payload.sources?.length ? { sources: e.payload.sources as WebSource[] } : {}), ...(e.payload.model?.ref ? { model: e.payload.model as AnsweredBy } : {}), ...(e.payload.team?.length ? { team: e.payload.team as TeamMember[] } : {}) }
+                ? { ...m, id, text: e.payload.text, streaming: false, steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, catoForms, structureChips, orgPosts, lead: e.payload.lead ?? m.lead, helpers: helpersOf(e.payload.contributors), ...(e.payload.sources?.length ? { sources: e.payload.sources as WebSource[] } : {}), ...(e.payload.model?.ref ? { model: e.payload.model as AnsweredBy } : {}), ...(e.payload.team?.length ? { team: e.payload.team as TeamMember[] } : {}) }
                 : m)),
               lastReplyId: id,
               // A new thread belongs in the list straight away.
               ...(thread ? { conversationsVersion: s.conversationsVersion + 1 } : {}),
+            }))
+            break
+          }
+          case 'message.actions': {
+            // Cards added after the reply: facts from the user's message saved to an agent's
+            // record (with Undo), or that agent's form to check and save.
+            const added = execute((e.payload.actions ?? []) as UiAction[], false)
+            updateMessage(e.jobId, m => ({
+              ...m,
+              ...(added.kaiForms ? { kaiForms: [...(m.kaiForms ?? []), ...added.kaiForms] } : {}),
+              ...(added.vitaForms ? { vitaForms: [...(m.vitaForms ?? []), ...added.vitaForms] } : {}),
+              ...(added.catoForms ? { catoForms: [...(m.catoForms ?? []), ...added.catoForms] } : {}),
+              ...(added.structureChips ? { structureChips: [...(m.structureChips ?? []), ...added.structureChips] } : {}),
             }))
             break
           }
@@ -819,7 +853,7 @@ function messageFromDto(m: MessageDto): AssistantMessage {
     return { id: nextId++, role: 'event', text: m.content, jobId: m.jobId, notificationId: m.metadata?.notificationId, createdAt: m.createdAt }
   }
   const actions = m.metadata?.actions ?? []
-  const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, orgPosts } = execute(actions, false)
+  const { steps, question, plan, proposal, thread, handback, userSteps, startRun, runs, kaiForms, vitaForms, catoForms, structureChips, orgPosts } = execute(actions, false)
   return {
     id: nextId++,
     role: m.role === 'user' ? 'user' : 'assistant',
@@ -841,6 +875,8 @@ function messageFromDto(m: MessageDto): AssistantMessage {
     runs,
     kaiForms,
     vitaForms,
+    catoForms,
+    structureChips,
     orgPosts,
     lead: m.metadata?.lead,
     helpers: m.metadata?.contributors?.length ? helpersOf(m.metadata.contributors) : undefined,
