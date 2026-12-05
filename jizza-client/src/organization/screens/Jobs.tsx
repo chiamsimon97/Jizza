@@ -96,7 +96,7 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
 
   return (
     <div className="page">
-      <PageHeader icon={Briefcase} title={panel ? 'Work' : 'All jobs'}
+      <PageHeader icon={Briefcase} title={panel ? 'Work' : 'Jobs'}
         description={panel ? `The work moving through ${orgName}.` : `Every job you can see at ${orgName}.`}
         actions={canPost && <Button size="sm" onClick={() => navigate('/work/post')}><Plus className="h-4 w-4" />Post a job</Button>} />
       <ViewingAs access={access.data} />

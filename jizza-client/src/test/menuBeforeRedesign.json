@@ -1,0 +1,326 @@
+{
+ "scenarios": {
+  "FAMILY/ADMIN/blueprints-not-on": [
+   "/members"
+  ],
+  "FAMILY/ADMIN/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/members",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "FAMILY/ADMIN/health+money+medicines": [
+   "/members"
+  ],
+  "FAMILY/ADMIN/settings": [
+   "/settings/general",
+   "/settings/security"
+  ],
+  "FAMILY/ADMIN/switches-off": [
+   "/members"
+  ],
+  "FAMILY/DEVELOPER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "FAMILY/DEVELOPER/settings": [
+   "/settings/general",
+   "/settings/security"
+  ],
+  "FAMILY/OWNER/blueprints-not-on": [
+   "/members"
+  ],
+  "FAMILY/OWNER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/members",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "FAMILY/OWNER/health+money+medicines": [
+   "/members"
+  ],
+  "FAMILY/OWNER/settings": [
+   "/settings/general",
+   "/settings/security"
+  ],
+  "FAMILY/OWNER/switches-off": [
+   "/members"
+  ],
+  "FAMILY/USER/blueprints-not-on": [
+   "/members"
+  ],
+  "FAMILY/USER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/members",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "FAMILY/USER/health+money+medicines": [
+   "/members"
+  ],
+  "FAMILY/USER/settings": [
+   "/settings/general",
+   "/settings/security"
+  ],
+  "FAMILY/USER/switches-off": [
+   "/members"
+  ],
+  "ORGANIZATION/ADMIN/blueprints-not-on": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/ADMIN/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "ORGANIZATION/ADMIN/health+money+medicines": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/ADMIN/settings": [
+   "/connectors",
+   "/organization/guardrails",
+   "/settings/ai-models",
+   "/settings/general",
+   "/settings/security"
+  ],
+  "ORGANIZATION/ADMIN/switches-off": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/DEVELOPER/blueprints-not-on": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "ORGANIZATION/DEVELOPER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/discover",
+   "/members",
+   "/notifications",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "ORGANIZATION/DEVELOPER/health+money+medicines": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "ORGANIZATION/DEVELOPER/settings": [
+   "/connectors",
+   "/organization/guardrails",
+   "/settings/ai-models",
+   "/settings/general",
+   "/settings/security"
+  ],
+  "ORGANIZATION/DEVELOPER/switches-off": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "ORGANIZATION/OWNER/blueprints-not-on": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/OWNER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "ORGANIZATION/OWNER/health+money+medicines": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/OWNER/settings": [
+   "/connectors",
+   "/organization/guardrails",
+   "/settings/ai-models",
+   "/settings/general",
+   "/settings/security"
+  ],
+  "ORGANIZATION/OWNER/switches-off": [
+   "/discover",
+   "/members",
+   "/notifications",
+   "/organization/listing"
+  ],
+  "ORGANIZATION/USER/blueprints-not-on": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "ORGANIZATION/USER/blueprints-on": [
+   "/blueprints",
+   "/blueprints/templates",
+   "/discover",
+   "/members",
+   "/notifications",
+   "/people/access",
+   "/people/chart",
+   "/work/jobs",
+   "/work/panel"
+  ],
+  "ORGANIZATION/USER/health+money+medicines": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "ORGANIZATION/USER/settings": [
+   "/organization/guardrails",
+   "/settings/ai-models",
+   "/settings/general",
+   "/settings/security"
+  ],
+  "ORGANIZATION/USER/switches-off": [
+   "/discover",
+   "/members",
+   "/notifications"
+  ],
+  "PERSONAL/OWNER/blueprints-not-on": [
+   "/activity",
+   "/agents",
+   "/chat",
+   "/discover",
+   "/forms",
+   "/functions",
+   "/memory",
+   "/notifications",
+   "/procedures",
+   "/recordings",
+   "/runs",
+   "/tasks",
+   "/usage",
+   "/workflows"
+  ],
+  "PERSONAL/OWNER/blueprints-on": [
+   "/activity",
+   "/agents",
+   "/chat",
+   "/discover",
+   "/forms",
+   "/functions",
+   "/memory",
+   "/notifications",
+   "/procedures",
+   "/recordings",
+   "/runs",
+   "/tasks",
+   "/usage",
+   "/workflows"
+  ],
+  "PERSONAL/OWNER/health+money+medicines": [
+   "/activity",
+   "/agents",
+   "/chat",
+   "/discover",
+   "/forms",
+   "/functions",
+   "/memory",
+   "/my-medicines",
+   "/notifications",
+   "/procedures",
+   "/recordings",
+   "/runs",
+   "/tasks",
+   "/usage",
+   "/workflows"
+  ],
+  "PERSONAL/OWNER/settings": [
+   "/connectors",
+   "/guardrails",
+   "/settings/ai-models",
+   "/settings/devices",
+   "/settings/general",
+   "/settings/security"
+  ],
+  "PERSONAL/OWNER/switches-off": [
+   "/activity",
+   "/agents",
+   "/chat",
+   "/discover",
+   "/forms",
+   "/functions",
+   "/memory",
+   "/notifications",
+   "/procedures",
+   "/recordings",
+   "/runs",
+   "/tasks",
+   "/usage",
+   "/workflows"
+  ]
+ },
+ "labels": {
+  "/chat": "Chat \u203a Chat",
+  "/notifications": "Notifications \u203a Notifications",
+  "/discover": "Discover \u203a Discover",
+  "/agents": "Agents \u203a Agents",
+  "/memory": "Agents \u203a Memory",
+  "/tasks": "Tasks \u203a Tasks",
+  "/workflows": "Build \u203a Workflows",
+  "/recordings": "Build \u203a Recordings",
+  "/forms": "Build \u203a Forms",
+  "/functions": "Build \u203a Functions",
+  "/procedures": "Build \u203a Procedures",
+  "/activity": "Activity \u203a Activity",
+  "/runs": "Activity \u203a Run history",
+  "/usage": "Activity \u203a Usage",
+  "/my-medicines": "My medicines \u203a My medicines",
+  "/settings/general": "Account \u203a General",
+  "/settings/security": "Account \u203a Security",
+  "/settings/ai-models": "Account \u203a AI models",
+  "/settings/devices": "Account \u203a Devices",
+  "/connectors": "Automation \u203a Connectors",
+  "/guardrails": "Automation \u203a Guardrails",
+  "/members": "Members \u203a Members",
+  "/work/panel": "Work \u203a Blueprint panel",
+  "/work/jobs": "Work \u203a Jobs",
+  "/people/chart": "People \u203a Org chart",
+  "/people/access": "People \u203a Positions and access",
+  "/blueprints": "Blueprints \u203a Blueprints",
+  "/blueprints/templates": "Blueprints \u203a Templates",
+  "/organization/listing": "Organization \u203a Public listing",
+  "/organization/guardrails": "Organization \u203a Guardrails"
+ }
+}

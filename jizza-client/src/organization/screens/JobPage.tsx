@@ -52,7 +52,7 @@ export function JobPage() {
 function BackLink() {
   return (
     <Link to="/work/jobs" className="mb-3 inline-flex items-center gap-1 text-sm text-brand-600 hover:underline dark:text-brand-400">
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" />All jobs
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />Jobs
     </Link>
   )
 }

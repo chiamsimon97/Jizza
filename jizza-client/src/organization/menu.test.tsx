@@ -20,7 +20,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('orgHubs', () => {
   it('lists Work, People and Blueprints', () => {
     expect(orgHubs().map(h => h.label)).toEqual(['Work', 'People', 'Blueprints'])
-    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Overview', '/work/panel'], ['All jobs', '/work/jobs']])
+    expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Overview', '/work/panel'], ['Jobs', '/work/jobs']])
     expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
       ['Org chart', '/people/chart'], ['Job titles and access', '/people/access'], ['Members', '/members'],
     ])
@@ -43,7 +43,7 @@ describe('menuFor', () => {
     const work = (orgPermissions?: string[]) =>
       menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'work')?.tabs.map(t => t.label)
     expect(work(undefined)).toBeUndefined()
-    expect(work([])).toEqual(['Overview', 'All jobs'])
+    expect(work([])).toEqual(['Overview', 'Jobs'])
   })
 
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
