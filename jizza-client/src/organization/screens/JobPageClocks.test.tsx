@@ -114,7 +114,7 @@ describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
       assigneeUserId: 'user-1', actions: ['open_child'], child: { id: 'job-2', number: 'ENG-7', title: 'Build UPI autopay', status: 'done' }, childRework: 0,
     })] }))
     const mine = await screen.findByRole('region', { name: 'Your step: BA' })
-    expect(mine).toHaveTextContent('done by a child job')
+    expect(mine).toHaveTextContent('done as a sub-job')
     expect(within(mine).queryByRole('button')).toBeNull()
     expect(mine).toHaveTextContent('Done')
   })

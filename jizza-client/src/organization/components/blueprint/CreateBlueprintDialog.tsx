@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { organizationApi } from '@/api/organization'
-import { useAuthorization } from '@/auth/useAuthorization'
+import { isFamily, useAuthorization } from '@/auth/useAuthorization'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, fieldClass } from '@/components/ui/SlideOver'
 import type { BlueprintKind, StartRule } from '@/organization/blueprintTypes'
@@ -35,6 +35,9 @@ export function CreateBlueprintDialog({ org, canCompany, canTeam, unitId, onClos
   const [description, setDescription] = useState('')
   const [rule, setRule] = useState<StartRule>(emptyStartRule())
   const units = activeUnits(org.units)
+  const family = isFamily(snapshot)
+  const defaultPrefix = settings.data?.jobPrefix ?? (family ? 'FAM' : 'JOB')
+  const shownPrefix = prefix || defaultPrefix
   const prefixBad = prefix !== '' && !PREFIX_OK.test(prefix)
   const ready = name.trim() !== '' && !prefixBad && (kind === 'company' || unit !== '')
 
@@ -49,41 +52,72 @@ export function CreateBlueprintDialog({ org, canCompany, canTeam, unitId, onClos
 
   return (
     <Dialog open title="New blueprint" size="lg" onClose={onClose}
-      description="Draw the route on the board after it is made. It starts as Start leading to Hand back.">
-      <form onSubmit={submit} className="space-y-3">
-        <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">Kind</legend>
-          <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-            <input type="radio" name="kind" className="mt-1" checked={kind === 'company'} disabled={!canCompany} onChange={() => setKind('company')} />
-            <span>Company blueprint <span className="block text-xs text-gray-500">Owned by the whole company. {canCompany ? '' : 'You can’t design these.'}</span></span>
-          </label>
-          <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-            <input type="radio" name="kind" className="mt-1" checked={kind === 'team'} disabled={!canTeam} onChange={() => setKind('team')} />
-            <span>Team blueprint <span className="block text-xs text-gray-500">Owned by one unit. A company stage can open it as a child job. {canTeam ? '' : 'You can’t design these.'}</span></span>
-          </label>
+      description="Name it and say who can start it. You'll draw its steps on the next screen; it starts with Start and Result.">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name">
+          <input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80}
+            placeholder={family ? 'For example: Monthly bills' : 'For example: Leave request'} />
+        </Field>
+        <Field label="What it is for">
+          <textarea className={fieldClass} rows={2} value={description} onChange={e => setDescription(e.target.value)} maxLength={500}
+            placeholder={family ? 'One line people will see when they pick it, such as “Paying a bill on time”.' : 'One line people will see when they pick it, such as “Time off, approved by your manager”.'} />
+        </Field>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Who it belongs to</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <KindCard checked={kind === 'company'} disabled={!canCompany} onChange={() => setKind('company')}
+              title={family ? 'The whole household' : 'The whole company'}
+              text={family ? 'Anyone allowed can start it.' : 'Anyone allowed can post a job on it.'}
+              locked={canCompany ? undefined : 'You can’t make these.'} />
+            <KindCard checked={kind === 'team'} disabled={!canTeam} onChange={() => setKind('team')}
+              title="One team"
+              text="A team runs it. Other blueprints can hand a step to it."
+              locked={canTeam ? undefined : 'You can’t make these.'} />
+          </div>
         </fieldset>
         {kind === 'team' && (
-          <Field label="Owner team">
+          <Field label="Which team">
             <select className={fieldClass} value={unit} onChange={e => setUnit(e.target.value)} required>
               <option value="">Choose a team</option>
               {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </Field>
         )}
-        <Field label="Job number prefix" hint={prefixBad ? undefined : `Leave empty to use ${settings.data?.jobPrefix ?? 'the organization’s prefix'}.`}>
-          <input className={`${fieldClass} font-mono ${prefixBad ? 'border-red-400' : ''}`} value={prefix} maxLength={8}
-            onChange={e => setPrefix(e.target.value.toUpperCase())} placeholder={settings.data?.jobPrefix ?? 'JOB'} />
-        </Field>
-        {prefixBad && <p role="alert" className="-mt-2 text-xs text-red-500">Two to eight capital letters or digits, starting with a letter.</p>}
-        <Field label="What it is for"><textarea className={fieldClass} rows={2} value={description} onChange={e => setDescription(e.target.value)} maxLength={500} /></Field>
         <div>
-          <h3 className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">Who can start it</h3>
+          <h3 className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Who can start it</h3>
           <StartRuleEditor value={rule} onChange={setRule} org={org} />
         </div>
+        <details className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800" open={prefixBad}>
+          <summary className="cursor-pointer text-sm text-gray-600 dark:text-gray-300">
+            Job numbers: <span className="font-mono">{PREFIX_OK.test(shownPrefix) ? `${shownPrefix}-1, ${shownPrefix}-2…` : '…'}</span>
+          </summary>
+          <div className="mt-2">
+            <Field label="Job number prefix" hint={prefixBad ? undefined : `Leave empty to use ${defaultPrefix}.`}>
+              <input className={`${fieldClass} font-mono ${prefixBad ? 'border-red-400' : ''}`} value={prefix} maxLength={8}
+                onChange={e => setPrefix(e.target.value.toUpperCase())} placeholder={defaultPrefix} />
+            </Field>
+            {prefixBad && <p role="alert" className="mt-1 text-xs text-red-500">Two to eight capital letters or digits, starting with a letter.</p>}
+          </div>
+        </details>
         <Problem error={create.error} />
         <Actions onClose={onClose} label="Create blueprint" pending={create.isPending} disabled={!ready} />
       </form>
     </Dialog>
+  )
+}
+
+function KindCard({ checked, disabled, onChange, title, text, locked }: {
+  checked: boolean; disabled: boolean; onChange: () => void; title: string; text: string; locked?: string
+}) {
+  return (
+    <label className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm transition-colors ${
+      checked ? 'border-brand-400 bg-brand-50/60 dark:border-brand-600 dark:bg-brand-950/30' : 'border-gray-200 hover:border-gray-300 dark:border-gray-800'
+    } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
+      <input type="radio" name="kind" className="mt-0.5 h-4 w-4 text-brand-600" checked={checked} disabled={disabled} onChange={onChange} />
+      <span>
+        <span className="block font-medium text-gray-900 dark:text-gray-100">{title}</span>
+        <span className="block text-xs text-gray-500 dark:text-gray-400">{text}{locked ? ` ${locked}` : ''}</span>
+      </span>
+    </label>
   )
 }

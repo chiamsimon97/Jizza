@@ -58,7 +58,7 @@ export function BlueprintsSettings() {
             <Card padding="lg" className="max-w-xl">
               <h2 className="font-semibold text-gray-900 dark:text-gray-100">Templates</h2>
               <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Start from a ready-made set of units, positions and blueprints, then change anything. Nothing is invited or sent.
+                Start from a ready-made set of teams, job titles and blueprints, then change anything. Nobody is invited or told.
               </p>
               <Link to={TEMPLATES_PATH} className="mt-3 inline-block text-sm font-medium text-brand-600 hover:underline dark:text-brand-300">Choose a template</Link>
             </Card>

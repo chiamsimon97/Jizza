@@ -200,7 +200,7 @@ export function whyYouCanSee(view: JobView, me: { userId: string; isOwner: boole
   if (view.level === 'progress') return view.parent ? `it is a child of ${view.parent.number}, which you can see in full` : 'it is a child of a job you can see in full'
   if (view.level === 'brief') return view.children.length > 0 || view.parent
     ? 'it is linked to a job you can see'
-    : 'you may take a step that is waiting in a shared queue, or you can see one of its child jobs'
+    : 'you may take a step that is waiting in a shared queue, or you can see one of its sub-jobs'
   if (me.isOwner) return 'you are the Owner of this account'
   return 'your seat gives you a view of the teams this job passes through'
 }

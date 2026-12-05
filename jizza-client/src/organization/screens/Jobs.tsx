@@ -115,7 +115,7 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
             <section aria-label="Metro map" className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
               <h2 className="font-semibold text-gray-900 dark:text-gray-100">Metro map</h2>
               <p className="mb-2 text-sm text-gray-600 dark:text-gray-400">
-                Each published blueprint is a line. Stations are stages. Dots are open jobs, shown with an icon and words, never colour alone.
+                Each live blueprint is a line and each stop is a step. A dot is an open job, marked with an icon and words as well as colour.
               </p>
               {metro.isError ? <LoadError what="the metro map" onRetry={() => void metro.refetch()} />
                 : metro.isPending ? <div className="flex justify-center py-8" role="status"><Spinner /><span className="sr-only">Loading the metro map</span></div>

@@ -26,7 +26,7 @@ export function NotTurnedOn({ orgName, canEnable, onEnable, enabling, error }: {
       </div>
       <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Blueprints is not turned on for {orgName}</h2>
       <p className="max-w-sm text-sm text-gray-500 dark:text-gray-400">
-        Turning it on adds the org chart, where people, seats and units live, and the work that moves between them.
+        Turning it on adds the org chart, where people, seats and teams live, and the jobs that move between them.
         {canEnable ? '' : ` ${askAnAdmin(orgName)}`}
       </p>
       {canEnable && <Button size="sm" onClick={onEnable} loading={enabling}>Turn Blueprints on</Button>}
@@ -44,6 +44,8 @@ export function ViewingAs({ access }: { access: OrgAccessView | undefined }) {
       <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
       {seats.length > 0
         ? <>Viewing as your seats: {seats.join(', ')}</>
+        : access.role === 'OWNER' ? <>Viewing as the Owner. You can manage everything here without a seat.</>
+        : access.role === 'ADMIN' ? <>Viewing as an Admin with no seat yet</>
         : <>Viewing as a member with no seat yet</>}
     </p>
   )
