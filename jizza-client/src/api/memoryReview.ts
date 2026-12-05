@@ -1,6 +1,6 @@
 import { api } from '@/lib/api'
 
-export type ProposalKind = 'merge' | 'confirm' | 'retire' | 'update' | 'lesson'
+export type ProposalKind = 'merge' | 'confirm' | 'retire' | 'update' | 'lesson' | 'move'
 export type ProposalStatus = 'open' | 'approved' | 'dismissed' | 'expired' | 'stale'
 
 /** One pass of the memory review over the user's recent activity. */

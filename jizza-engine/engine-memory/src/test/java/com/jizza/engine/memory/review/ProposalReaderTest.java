@@ -151,4 +151,36 @@ class ProposalReaderTest {
     f.setUpdatedAt(NOW);
     return f;
   }
+
+  @Test
+  void moveNeedsAnOfferedSlotItsOwnFieldsAndALooseFact() {
+    com.jizza.engine.api.structure.Slot skill = new com.jizza.engine.api.structure.Slot("professional.skill",
+        "Skills", "One work skill", List.of(com.jizza.engine.api.structure.Slot.Field.required("name", "the skill"),
+            com.jizza.engine.api.structure.Slot.Field.of("note", "short note")),
+        com.jizza.engine.api.structure.ConfirmPolicy.AUTO, null, "/career?view=skills");
+    com.jizza.engine.api.structure.AgentStructure cato = org.mockito.Mockito.mock(
+        com.jizza.engine.api.structure.AgentStructure.class);
+    org.mockito.Mockito.when(cato.agentKey()).thenReturn("professional");
+    org.mockito.Mockito.when(cato.agentName()).thenReturn("Cato");
+    org.mockito.Mockito.when(cato.slots()).thenReturn(List.of(skill));
+    String reply = """
+        {"proposals":[
+          {"kind":"move","facts":["f3"],"slot":"professional.skill","values":{"name":"Kotlin","note":"4 years"}},
+          {"kind":"move","facts":["f3"],"slot":"professional.salary","values":{"name":"x"}},
+          {"kind":"move","facts":["f3"],"slot":"professional.skill","values":{"name":"Kotlin","pin":"1234"}},
+          {"kind":"move","facts":["f3"],"slot":"professional.skill","values":{"note":"no name"}},
+          {"kind":"move","facts":["f1","f2"],"slot":"professional.skill","values":{"name":"Tea"}}]}""";
+
+    assertThat(ProposalReader.read(Json.read(reply), dossier(List.of()), 500, 8))
+        .as("no slots offered, no moves").isEmpty();
+
+    List<ProposalReader.Drafted> out = ProposalReader.read(Json.read(reply),
+        dossier(List.of()).withSlots(List.of(cato)), 500, 8);
+    assertThat(out).hasSize(1);
+    ProposalReader.Drafted move = out.getFirst();
+    assertThat(move.kind()).isEqualTo("move");
+    assertThat(move.summary()).isEqualTo("Move to Cato · Skills: “Lives in Pune”");
+    assertThat(move.payload().path("values").path("note").asText()).isEqualTo("4 years");
+    assertThat(move.payload().path("slot").asText()).isEqualTo("professional.skill");
+  }
 }

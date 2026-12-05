@@ -37,6 +37,7 @@ final class ProposalReader {
   static final String RETIRE = "retire";
   static final String UPDATE = "update";
   static final String LESSON = "lesson";
+  static final String MOVE = "move";
 
   static final int MAX_LESSON_CHARS = 600;
   private static final int MAX_REASON_CHARS = 300;
@@ -66,6 +67,7 @@ final class ProposalReader {
         case RETIRE -> single(RETIRE, p, dossier);
         case UPDATE -> update(p, dossier, maxFactChars);
         case LESSON -> lesson(p, dossier);
+        case MOVE -> move(p, dossier);
         default -> null;
       };
       if (d != null && fingerprints.add(d.fingerprint())) out.add(d);
@@ -115,6 +117,57 @@ final class ProposalReader {
     ObjectNode payload = factPayload(facts).put("content", content);
     String summary = "Change “" + fact.getContent() + "” to “" + content + "”";
     return drafted(UPDATE, summary, p, payload, ev, ev.chats(), content, facts, null);
+  }
+
+  // ── moves into an agent's record ──────────────────────────────────────────────────────────
+
+  private static final int MAX_VALUE_CHARS = 500;
+
+  /**
+   * A loose fact that fits a slot of an agent's record. The slot must be one the dossier offered,
+   * the values only that slot's fields, and the fact not already a pointer to a row. No evidence is
+   * needed: the fact itself is what the user said, and nothing changes until they approve.
+   */
+  private static Drafted move(JsonNode p, ReviewDossier d) {
+    if (d.slots.isEmpty()) return null;
+    List<MemoryEntryEntity> facts = facts(p, d);
+    if (facts.size() != 1) return null;
+    MemoryEntryEntity fact = facts.getFirst();
+    if (ReviewDossier.inRecord(fact)) return null;
+    com.jizza.engine.api.structure.Slot slot = d.slots.get(p.path("slot").asText("").strip());
+    if (slot == null) return null;
+    JsonNode given = p.path("values");
+    if (!given.isObject() || given.isEmpty()) return null;
+    Set<String> allowed = new LinkedHashSet<>();
+    slot.fields().forEach(f -> allowed.add(f.name()));
+    ObjectNode values = Json.obj();
+    var it = given.fields();
+    while (it.hasNext()) {
+      var e = it.next();
+      if (!allowed.contains(e.getKey())) return null; // a made-up field spoils the suggestion
+      JsonNode v = e.getValue();
+      if (v == null || v.isNull() || v.isMissingNode()) continue;
+      if (v.isTextual()) {
+        String text = v.asText().replaceAll("\\s+", " ").strip();
+        if (text.isEmpty()) continue;
+        if (text.length() > MAX_VALUE_CHARS) return null;
+        values.put(e.getKey(), text);
+      } else if (v.isNumber() || v.isBoolean() || v.isArray()) {
+        if (Json.write(v).length() > MAX_VALUE_CHARS) return null;
+        values.set(e.getKey(), v);
+      } else {
+        return null;
+      }
+    }
+    for (var f : slot.fields()) if (f.required() && !values.hasNonNull(f.name())) return null;
+    if (values.isEmpty()) return null;
+    String agent = d.slotAgents.getOrDefault(slot.agentKey(), slot.agentKey());
+    ObjectNode payload = factPayload(facts).put("slot", slot.id()).put("slotLabel", slot.label())
+        .put("agentKey", slot.agentKey()).put("agentName", agent).put("content", fact.getContent());
+    payload.set("values", values);
+    String summary = "Move to " + agent + " · " + slot.label() + ": “" + fact.getContent() + "”";
+    Evidence ev = evidence(p, d);
+    return drafted(MOVE, summary, p, payload, ev, 1, null, facts, slot.id());
   }
 
   // ── lessons ─────────────────────────────────────────────────────────────────────────────────

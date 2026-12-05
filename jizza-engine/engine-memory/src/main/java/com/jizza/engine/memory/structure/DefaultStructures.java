@@ -67,6 +67,9 @@ public class DefaultStructures implements Structures {
     this.audit = audit;
   }
 
+  @jakarta.persistence.PersistenceContext
+  private jakarta.persistence.EntityManager entityManager;
+
   @Override
   public List<AgentStructure> enabled() {
     return structures.orderedStream().filter(AgentStructure::enabled).toList();
@@ -156,6 +159,12 @@ public class DefaultStructures implements Structures {
           slot.classification(), 1.0, null, MemorySource.CONVERSATION,
           write.sourceMessageId() == null ? "structure:" + result.recordRef()
               : "message:" + write.sourceMessageId(), false, List.of(), null, null), actor);
+      // Inside a caller's transaction (a memory review approval) the pointer is not written yet;
+      // write it now, so the log row below can point at it.
+      if (entityManager != null && org.springframework.transaction.support.TransactionSynchronizationManager
+          .isActualTransactionActive()) {
+        entityManager.flush();
+      }
       return w.memory().id();
     } catch (RuntimeException e) {
       // The record is what matters; a missing pointer costs only a search hit.
@@ -164,7 +173,7 @@ public class DefaultStructures implements Structures {
     }
   }
 
-  static MemoryCategory category(String agentKey) {
+  public static MemoryCategory category(String agentKey) {
     return switch (agentKey.toLowerCase(Locale.ROOT)) {
       case "finance" -> MemoryCategory.FINANCE;
       case "health" -> MemoryCategory.HEALTH;

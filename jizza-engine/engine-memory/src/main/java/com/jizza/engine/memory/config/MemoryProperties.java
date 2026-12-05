@@ -262,7 +262,11 @@ public class MemoryProperties {
     private boolean enabled = true;
     /** The slot list is left out of the learner's prompt when it grows past this. */
     private int maxCatalogChars = 9000;
+    /** The most facts one first-switch-on pass suggests moving into an agent's record. */
+    private int backfillMax = 40;
 
+    public int getBackfillMax() { return backfillMax; }
+    public void setBackfillMax(int v) { this.backfillMax = v; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean v) { this.enabled = v; }
     public int getMaxCatalogChars() { return maxCatalogChars; }

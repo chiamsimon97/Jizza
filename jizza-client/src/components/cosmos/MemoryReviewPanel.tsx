@@ -16,6 +16,7 @@ const KIND: Record<ProposalKind, { label: string; variant: 'default' | 'success'
   retire: { label: 'Retire', variant: 'warning' },
   update: { label: 'Change', variant: 'info' },
   lesson: { label: 'Lesson', variant: 'default' },
+  move: { label: 'Move to record', variant: 'success' },
 }
 const ANSWERED: Record<string, string> = {
   approved: 'Approved', dismissed: 'Dismissed', expired: 'Expired', stale: 'No longer applied',
