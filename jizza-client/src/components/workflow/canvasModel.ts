@@ -334,11 +334,22 @@ export function descendantsOf(graph: CanvasGraph, id: string): string[] {
 export function applyStepEdit(graph: CanvasGraph, edited: CanvasGraph, id: string): CanvasGraph {
   const node = edited.nodes.find(n => n.id === id)
   if (!node || !graph.nodes.some(n => n.id === id)) return graph
-  const ids = new Set(graph.nodes.map(n => n.id))
+  // The step's paths can add steps (a path's first step) and take a side path's steps away.
+  const had = new Set(graph.nodes.map(n => n.id))
+  const kept = new Set(edited.nodes.map(n => n.id))
+  const added = edited.nodes.filter(n => !had.has(n.id))
+  const addedIds = new Set(added.map(n => n.id))
+  const gone = new Set(graph.nodes.filter(n => !kept.has(n.id) && sidePathOf(graph, n.id)?.parent === id).map(n => n.id))
+  const ids = new Set([...had, ...addedIds].filter(x => !gone.has(x)))
+  const groups = gone.size ? graph.groups?.map(g => ({ ...g, nodes: g.nodes.filter(n => !gone.has(n)) })).filter(g => g.nodes.length > 0) : graph.groups
   return {
     ...graph,
-    nodes: graph.nodes.map(n => (n.id === id ? { ...node, x: n.x, y: n.y } : n)),
-    edges: [...graph.edges.filter(e => e.from !== id), ...edited.edges.filter(e => e.from === id && ids.has(e.to))],
+    nodes: [...graph.nodes.filter(n => !gone.has(n.id)).map(n => (n.id === id ? { ...node, x: n.x, y: n.y } : n)), ...added],
+    edges: [
+      ...graph.edges.filter(e => e.from !== id && !gone.has(e.from) && !gone.has(e.to)),
+      ...edited.edges.filter(e => (e.from === id || addedIds.has(e.from)) && ids.has(e.to)),
+    ],
+    ...(graph.groups ? { groups } : {}),
   }
 }
 
@@ -431,8 +442,11 @@ export function toGraph(graph: CanvasGraph) {
  */
 export function exitsOf(node: Pick<CanvasNode, 'type' | 'config'>): ExitKey[] {
   if (node.type === 'END') return []
-  if (isCheckStep(node)) return [null, 'false']
-  if (isLayerStep(node)) return layerButtonsOf(node).map(b => b.id)
+  if (isBrowserStep(node)) {
+    // A browser step's own exits come first; then a port per side path and per choice path.
+    const own: ExitKey[] = isCheckStep(node) ? [null, 'false'] : isLayerStep(node) ? layerButtonsOf(node).map(b => b.id) : [null]
+    return [...own, ...pathsOf(node).map(p => pathExit(p.id)), ...choicePathsOf(node).map(choiceExit)]
+  }
   if (node.type === 'BRANCH') return ['true', 'false']
   if (node.type === 'PARALLEL') return [...LANES]
   if (node.type === 'APPROVAL') return ['approved', 'rejected']
@@ -494,9 +508,318 @@ export function dropLayerButton(graph: CanvasGraph, stepId: string, buttonId: st
   return { ...graph, edges }
 }
 
-/** The exits a step needs wired: every exit except a check step's optional "no". */
+/**
+ * The exits a step needs wired: every exit except a check step's optional "no", a side path (it
+ * comes back to its step) and a choice path (any other choice takes the usual exit).
+ */
 export function mainExitsOf(node: Pick<CanvasNode, 'type' | 'config'>): ExitKey[] {
-  return isCheckStep(node) ? [null] : exitsOf(node)
+  return isCheckStep(node) ? [null] : exitsOf(node).filter(b => !isPathExit(b))
+}
+
+// ---- Branch paths ----------------------------------------------------------------------------
+//
+// A browser step can have side paths (config.paths): steps run inside the step's own command when
+// a field sets off a popup (or always), which then come back to the step. Its first step hangs off
+// the exit "path:<id>", the rest follow by plain wires and the last has no exit (= back to the
+// step). A choice step can give a choice its own exit, "choice:<name>" (listed in
+// config.choicePaths); any other choice takes the usual exit.
+
+/** A side path of a step, as config.paths keeps it. */
+export interface SidePath {
+  id: string
+  /** fillRows: a column key; fillForm: a field's index ("0", "1"…); fillLayer: a field id. Absent: the whole step. */
+  field?: string
+  /** Only when the field was set to this value (trimmed, ignoring case). */
+  value?: string
+  /** popup: only when a popup shows after the field is set; always: whenever the field gets the value. */
+  on: 'popup' | 'always'
+  /** How long to wait for the popup, 0 to 10000 ms. */
+  waitMs?: number
+  label?: string
+}
+
+export const PATH_ID = /^[a-z][a-z0-9_-]{0,39}$/
+export const DEFAULT_PATH_WAIT = 2000
+export const MAX_PATH_WAIT = 10000
+
+/** Steps that choose one of several options, whose choices can each have their own exit. */
+export const CHOICE_ACTIONS: readonly string[] = ['browser.clickOneOf', 'browser.selectOption', 'browser.selectRadio', 'browser.chooseOption']
+
+export const pathExit = (id: string): string => `path:${id}`
+export const choiceExit = (name: string): string => `choice:${name}`
+/** Whether an exit is a side path's or a choice path's port rather than one of the step's own exits. */
+export const isPathExit = (b: ExitKey): b is string => typeof b === 'string' && (b.startsWith('path:') || b.startsWith('choice:'))
+
+/** What a path exit is: a side path by id, or a choice path by the choice's name. */
+export function parsePathExit(b: ExitKey): { kind: 'path'; id: string } | { kind: 'choice'; name: string } | null {
+  if (typeof b !== 'string') return null
+  if (b.startsWith('path:')) return { kind: 'path', id: b.slice(5) }
+  if (b.startsWith('choice:')) return { kind: 'choice', name: b.slice(7) }
+  return null
+}
+
+export function isBrowserStep(node: Pick<CanvasNode, 'type' | 'config'> | undefined): boolean {
+  return !!node && node.type === 'DEVICE_ACTION' && typeof node.config.action === 'string' && node.config.action.startsWith('browser.')
+}
+
+export function isChoiceStep(node: Pick<CanvasNode, 'type' | 'config'> | undefined): boolean {
+  return !!node && node.type === 'DEVICE_ACTION' && CHOICE_ACTIONS.includes(String(node.config.action ?? ''))
+}
+
+/** A step's side paths, skipping anything that isn't one (and a second path with the same id). */
+export function pathsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): SidePath[] {
+  if (!isBrowserStep(node)) return []
+  const raw = Array.isArray(node!.config.paths) ? node!.config.paths as Array<Record<string, unknown>> : []
+  const seen = new Set<string>()
+  const out: SidePath[] = []
+  for (const p of raw) {
+    const id = typeof p?.id === 'string' ? p.id : ''
+    if (!PATH_ID.test(id) || seen.has(id)) continue
+    seen.add(id)
+    const path: SidePath = { id, on: p.on === 'always' ? 'always' : 'popup' }
+    if (typeof p.field === 'string' && p.field) path.field = p.field
+    if (typeof p.value === 'string' && p.value.trim()) path.value = p.value
+    if (typeof p.waitMs === 'number' && Number.isFinite(p.waitMs)) path.waitMs = p.waitMs
+    if (typeof p.label === 'string' && p.label.trim()) path.label = p.label
+    out.push(path)
+  }
+  return out
+}
+
+/** The choices of a step that have their own exit, in order, once each. */
+export function choicePathsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): string[] {
+  if (!isBrowserStep(node)) return []
+  const raw = Array.isArray(node!.config.choicePaths) ? node!.config.choicePaths : []
+  const out: string[] = []
+  for (const c of raw) {
+    const name = typeof c === 'string' ? c.trim() : ''
+    if (name && !out.some(o => o.toLowerCase() === name.toLowerCase())) out.push(name)
+  }
+  return out
+}
+
+const optionNames = (v: unknown): string[] => (Array.isArray(v) ? v : []).map(o => (
+  typeof o === 'string' ? o : o && typeof o === 'object' ? String((o as { name?: unknown; label?: unknown; value?: unknown }).name
+    ?? (o as { label?: unknown }).label ?? (o as { value?: unknown }).value ?? '') : ''
+).trim()).filter(Boolean)
+
+/** The choices a choice step knows of: a button group's buttons, a dropdown's or radio group's options. */
+export function choicesOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): string[] {
+  if (!isChoiceStep(node)) return []
+  const action = String(node!.config.action)
+  const inputs = (node!.config.inputs && typeof node!.config.inputs === 'object' ? node!.config.inputs : {}) as Record<string, unknown>
+  const names = action === 'browser.clickOneOf' ? groupButtonsOf(node) : optionNames(inputs.options)
+  const out: string[] = []
+  for (const n of names) if (!out.some(o => o.toLowerCase() === n.toLowerCase())) out.push(n)
+  return out
+}
+
+/** A field a side path can be on: a column of fillRows, a field of fillForm or of fillLayer. */
+export interface PathField { key: string; label: string; options?: string[] }
+
+const isTemplate = (v: string) => v.includes('{{')
+
+/** The fields of a step a side path can be on, by the key the path names them with. */
+export function pathFieldsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): PathField[] {
+  if (!isBrowserStep(node)) return []
+  const action = String(node!.config.action)
+  const inputs = (node!.config.inputs && typeof node!.config.inputs === 'object' ? node!.config.inputs : {}) as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') as Array<Record<string, unknown>> : [])
+  const distinct = (values: unknown[]) => {
+    const out: string[] = []
+    for (const v of values) {
+      const s = typeof v === 'string' ? v.trim() : ''
+      if (s && !isTemplate(s) && !out.some(o => o.toLowerCase() === s.toLowerCase())) out.push(s)
+    }
+    return out.length ? out : undefined
+  }
+  if (action === 'browser.fillRows') {
+    const rows = list(inputs.rows)
+    return list(inputs.columns).filter(c => typeof c.key === 'string' && c.key).map(c => {
+      const key = String(c.key)
+      const options = distinct([...optionNames(c.options), ...rows.map(r => r[key])])
+      return { key, label: typeof c.label === 'string' && c.label.trim() ? c.label.trim() : key, ...(options ? { options } : {}) }
+    })
+  }
+  if (action === 'browser.fillForm') {
+    return list(inputs.fields).map((f, i) => {
+      const options = distinct([...optionNames(f.options), f.value])
+      return { key: String(i), label: typeof f.label === 'string' && f.label.trim() ? f.label.trim() : `Field ${i + 1}`, ...(options ? { options } : {}) }
+    })
+  }
+  if (action === LAYER_ACTION) {
+    return list(inputs.fields).filter(f => typeof f.id === 'string' && f.id).map((f, i) => {
+      const options = distinct([...optionNames(f.options), f.value])
+      return { key: String(f.id), label: typeof f.label === 'string' && f.label.trim() ? f.label.trim() : `Field ${i + 1}`, ...(options ? { options } : {}) }
+    })
+  }
+  return []
+}
+
+/** What a side path is on, as the person reads it: the field's name, or "The whole step". */
+export function pathFieldLabel(node: Pick<CanvasNode, 'type' | 'config'> | undefined, field?: string): string {
+  if (field === undefined) return 'The whole step'
+  return pathFieldsOf(node).find(f => f.key === field)?.label ?? field
+}
+
+/** A side path's name on its port: "Food preference · if a popup shows", "Food preference = Non Veg". */
+export function sidePathLabel(node: Pick<CanvasNode, 'type' | 'config'> | undefined, path: SidePath): string {
+  if (path.label?.trim()) return path.label.trim()
+  const on = pathFieldLabel(node, path.field)
+  if (path.value?.trim()) return `${on} = ${path.value.trim()}`
+  return path.on === 'always' ? `${on} · always` : `${on} · if a popup shows`
+}
+
+/**
+ * An id for a new side path: one past the highest number ever given out on this step, so a removed
+ * path's id is never reused (the step keeps the count in config.pathCounter).
+ */
+export function nextPathId(node: Pick<CanvasNode, 'type' | 'config'>): string {
+  const counter = typeof node.config.pathCounter === 'number' ? node.config.pathCounter : 0
+  const top = Math.max(counter, ...pathsOf(node).map(p => Number(/^p(\d+)$/.exec(p.id)?.[1] ?? 0)))
+  return `p${top + 1}`
+}
+
+/** The steps of a side path, in order: its first step, then each plain wire on, while nothing else leads in. */
+export function sidePathChain(graph: CanvasGraph, stepId: string, pathId: string): string[] {
+  const out: string[] = []
+  let next = graph.edges.find(e => e.from === stepId && e.branch === pathExit(pathId))?.to
+  while (next && !out.includes(next) && next !== stepId) {
+    const id: string = next
+    if (graph.edges.filter(e => e.to === id).length !== 1) break
+    out.push(id)
+    next = graph.edges.find(e => e.from === id && e.branch === null)?.to
+  }
+  return out
+}
+
+/** The step and side path a step is on, if it is on one. */
+export function sidePathOf(graph: CanvasGraph, id: string): { parent: string; pathId: string; index: number } | null {
+  let at = id
+  for (let i = 0; i <= graph.nodes.length; i++) {
+    const ins = graph.edges.filter(e => e.to === at)
+    if (ins.length !== 1) return null
+    const e = ins[0]
+    const p = parsePathExit(e.branch)
+    if (p?.kind === 'path') return { parent: e.from, pathId: p.id, index: i }
+    if (e.branch !== null) return null
+    at = e.from
+  }
+  return null
+}
+
+/** A step on a side path: its missing exit means "back to the step", so it needs no next step. */
+export const isSidePathStep = (graph: CanvasGraph, id: string) => sidePathOf(graph, id) !== null
+
+/** A starting first step for a new side path: a click in the popup. */
+export const POPUP_CLICK: PaletteEntry = {
+  type: 'DEVICE_ACTION', label: 'Click a button in the popup', group: 'Web Automation',
+  config: { preset: 'web', action: 'browser.click', version: 2, target: 'sameBrowser' },
+}
+
+/**
+ * Adds a side path to a step, with {@code first} as its first step when given (Record path adds
+ * one with no steps and records them onto it). The path's id is never one used before on the step.
+ */
+export function addSidePath(graph: CanvasGraph, stepId: string, spec: Omit<SidePath, 'id' | 'on'> & { on?: SidePath['on'] }, first?: NodeType | PaletteEntry | null): { graph: CanvasGraph; pathId: string; nodeId?: string } {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return { graph, pathId: '' }
+  const pathId = nextPathId(step)
+  const path: SidePath = { id: pathId, on: spec.on ?? 'popup' }
+  if (spec.field !== undefined && spec.field !== '') path.field = spec.field
+  if (spec.value?.trim()) path.value = spec.value.trim()
+  path.waitMs = Math.max(0, Math.min(MAX_PATH_WAIT, Math.round(spec.waitMs ?? DEFAULT_PATH_WAIT)))
+  if (spec.label?.trim()) path.label = spec.label.trim()
+  const raw = Array.isArray(step.config.paths) ? step.config.paths : []
+  let next = updateNode(graph, stepId, { config: { ...step.config, paths: [...raw, path], pathCounter: Number(pathId.slice(1)) } })
+  if (!first) return { graph: next, pathId }
+  const at = freeSpot(next, step.x + COL_W, step.y + ROW_H)
+  const node = newNode(first, at.x, at.y)
+  next = { ...next, nodes: [...next.nodes, node], edges: [...next.edges, { from: stepId, to: node.id, branch: pathExit(pathId) }] }
+  return { graph: next, pathId, nodeId: node.id }
+}
+
+/** Changes a side path's settings (not its id). */
+export function updateSidePath(graph: CanvasGraph, stepId: string, pathId: string, patch: Partial<Omit<SidePath, 'id'>>): CanvasGraph {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return graph
+  const raw = Array.isArray(step.config.paths) ? step.config.paths as Array<Record<string, unknown>> : []
+  const paths = raw.map(p => {
+    if (p?.id !== pathId) return p
+    const merged: Record<string, unknown> = { ...p, ...patch }
+    for (const k of ['field', 'value', 'label'] as const) if (merged[k] === undefined || merged[k] === '') delete merged[k]
+    if (typeof merged.waitMs === 'number') merged.waitMs = Math.max(0, Math.min(MAX_PATH_WAIT, Math.round(merged.waitMs)))
+    return merged
+  })
+  return updateNode(graph, stepId, { config: { ...step.config, paths } })
+}
+
+/** Takes a side path off a step, with its steps (they run only as part of it). */
+export function removeSidePath(graph: CanvasGraph, stepId: string, pathId: string): CanvasGraph {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return graph
+  const chain = new Set(sidePathChain(graph, stepId, pathId))
+  const raw = Array.isArray(step.config.paths) ? step.config.paths as Array<Record<string, unknown>> : []
+  const paths = raw.filter(p => p?.id !== pathId)
+  const { paths: _drop, ...rest } = step.config
+  const config = paths.length ? { ...rest, paths } : rest
+  const groups = graph.groups?.map(g => ({ ...g, nodes: g.nodes.filter(n => !chain.has(n)) })).filter(g => g.nodes.length > 0)
+  return {
+    ...graph,
+    nodes: graph.nodes.filter(n => !chain.has(n.id)).map(n => (n.id === stepId ? { ...n, config } : n)),
+    edges: graph.edges.filter(e => !chain.has(e.from) && !chain.has(e.to) && !(e.from === stepId && e.branch === pathExit(pathId))),
+    ...(graph.groups ? { groups } : {}),
+  }
+}
+
+/** Gives a choice its own exit, with {@code first} as the step on it when given. */
+export function addChoicePath(graph: CanvasGraph, stepId: string, choice: string, first?: NodeType | PaletteEntry | null): { graph: CanvasGraph; nodeId?: string } {
+  const step = graph.nodes.find(n => n.id === stepId)
+  const name = choice.trim()
+  if (!step || !name) return { graph }
+  const have = choicePathsOf(step)
+  const next = have.some(c => c.toLowerCase() === name.toLowerCase()) ? graph
+    : updateNode(graph, stepId, { config: { ...step.config, choicePaths: [...have, name] } })
+  const existing = have.find(c => c.toLowerCase() === name.toLowerCase()) ?? name
+  if (!first) return { graph: next }
+  const r = addAfter(next, stepId, choiceExit(existing), first)
+  return { graph: r.graph, nodeId: r.id }
+}
+
+/**
+ * Takes a choice's own exit away: the choice takes the usual exit again. The steps that were on it
+ * stay on the canvas, disconnected, so nothing is deleted without the person seeing it.
+ */
+export function removeChoicePath(graph: CanvasGraph, stepId: string, choice: string): CanvasGraph {
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return graph
+  const left = choicePathsOf(step).filter(c => c !== choice)
+  const { choicePaths: _drop, ...rest } = step.config
+  return {
+    ...updateNode(graph, stepId, { config: left.length ? { ...rest, choicePaths: left } : rest }),
+    edges: graph.edges.filter(e => !(e.from === stepId && e.branch === choiceExit(choice))),
+  }
+}
+
+/** What is wrong with a step's branch paths, in the person's words. */
+function pathIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
+  const out: string[] = []
+  const paths = pathsOf(n)
+  const fields = new Set(pathFieldsOf(n).map(f => f.key))
+  for (const p of paths) {
+    const what = sidePathLabel(n, p)
+    if (p.field !== undefined && fields.size > 0 && !fields.has(p.field)) out.push(`${name} has a side path on a field it no longer has ("${what}").`)
+    if (p.on === 'always' && p.field !== undefined && !p.value) out.push(`${name}: the side path "${what}" runs always, so it needs the value it runs for.`)
+    const chain = sidePathChain(graph, n.id, p.id)
+    for (const id of chain) {
+      const s = graph.nodes.find(x => x.id === id)
+      if (!s) continue
+      if (!isBrowserStep(s)) out.push(`${name}: the side path "${what}" can only hold browser steps; "${s.label}" isn't one.`)
+      if (pathsOf(s).length || choicePathsOf(s).length) out.push(`${name}: "${s.label}" is on a side path, so it can't have paths of its own.`)
+      if (graph.edges.some(e => e.from === id && e.branch !== null)) out.push(`${name}: "${s.label}" is on a side path, so it can only lead to the next step of that path.`)
+    }
+  }
+  return out
 }
 
 /** A paths step's cases, skipping anything that isn't one. */
@@ -573,7 +896,8 @@ export function setNext(graph: CanvasGraph, from: string, branch: ExitKey, to: s
 export function addNode(graph: CanvasGraph, type: NodeType | PaletteEntry, x: number, y: number, after?: string | null): { graph: CanvasGraph; id: string } {
   const node = newNode(type, x, y)
   const freeExit = (n: CanvasNode) => (n.id === after ? exitsOf(n) : mainExitsOf(n)).find(b => !graph.edges.some(e => e.from === n.id && e.branch === b))
-  const candidates = graph.nodes.filter(n => freeExit(n) !== undefined)
+  // A side path's last step has no next step on purpose: it goes back to its step.
+  const candidates = graph.nodes.filter(n => freeExit(n) !== undefined && (n.id === after || !isSidePathStep(graph, n.id)))
   const chosen = candidates.find(n => n.id === after)
     ?? candidates.sort((a, b) => dist(a, x, y) - dist(b, x, y))[0]
   const edges = chosen ? [...graph.edges, { from: chosen.id, to: node.id, branch: freeExit(chosen)! }] : graph.edges
@@ -816,10 +1140,11 @@ export function issues(graph: CanvasGraph, label: (n: CanvasNode) => string = n 
     }
     if (n.type === 'PARALLEL' && graph.edges.filter(e => e.from === n.id).length < 2) add(`${name} needs at least two paths.`)
     if (n.type === 'APPROVAL' && !graph.edges.some(e => e.from === n.id && e.branch === 'approved')) add(`${name} needs a step for "approved".`)
-    if (n.type === 'SWITCH' || isLayerStep(n)) {
+    if (n.type === 'SWITCH' || isLayerStep(n) || (isBrowserStep(n) && graph.edges.some(e => e.from === n.id && isPathExit(e.branch)))) {
       const exits = new Set(exitsOf(n))
       if (graph.edges.some(e => e.from === n.id && !exits.has(e.branch))) add(`${name} has a connection from a path that no longer exists.`)
     }
+    if (isBrowserStep(n)) pathIssues(graph, n, name).forEach(add)
   }
   return out
 }

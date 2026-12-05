@@ -1,4 +1,4 @@
-import type { RecordWithJizzaMedia, RecordedStep } from '@/api/web'
+import type { RecordWithJizzaMedia, RecordedPath, RecordedStep } from '@/api/web'
 
 /**
  * Record with Jizza's walkthrough, without React: what each suggested step still needs, whether
@@ -145,4 +145,82 @@ export function targetName(s: RecordedStep): string | undefined {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+// ---- Branch paths ----------------------------------------------------------------------------
+
+/** Steps that choose one of several options; each choice can have a path of its own. */
+const CHOICE_STEP_ACTIONS = ['browser.clickOneOf', 'browser.selectOption', 'browser.selectRadio', 'browser.chooseOption']
+
+/** The path a step is on, if any. */
+export function pathOf(s: RecordedStep): RecordedPath | null {
+  const p = s.step.meta?.path
+  return isObject(p) && typeof p.parent === 'number' ? p : null
+}
+
+/** The fields of a form step a side path can be on: fillRows columns by key, fillForm fields by index. */
+export function pathFields(s: RecordedStep | undefined): { key: string; label: string; options?: string[] }[] {
+  if (!s) return []
+  const input = (s.step.input ?? {}) as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : [])
+  const values = (vs: unknown[]) => {
+    const out = [...new Set(vs.filter((v): v is string => typeof v === 'string' && !!v.trim() && !v.includes('{{')).map(v => v.trim()))]
+    return out.length ? out : undefined
+  }
+  if (s.step.action === 'browser.fillRows') {
+    const rows = list(input.rows)
+    return list(input.columns).filter(c => typeof c.key === 'string' && c.key).map(c => {
+      const options = values(rows.map(r => r[c.key as string]))
+      return { key: String(c.key), label: typeof c.label === 'string' && c.label.trim() ? c.label.trim() : String(c.key), ...(options ? { options } : {}) }
+    })
+  }
+  if (s.step.action === 'browser.fillForm') {
+    return list(input.fields).map((f, i) => {
+      const options = values([f.value])
+      return { key: String(i), label: typeof f.label === 'string' && f.label.trim() ? f.label.trim() : `Field ${i + 1}`, ...(options ? { options } : {}) }
+    })
+  }
+  return []
+}
+
+/** The choices of a choice step, by name. */
+export function pathChoices(s: RecordedStep | undefined): string[] {
+  if (!s || !CHOICE_STEP_ACTIONS.includes(s.step.action)) return []
+  const options = Array.isArray(s.step.input?.options) ? s.step.input!.options as unknown[] : []
+  const names = options.map(o => (typeof o === 'string' ? o : isObject(o) ? String(o.name ?? o.label ?? o.value ?? '') : '').trim()).filter(Boolean)
+  const item = typeof s.step.input?.item === 'string' ? s.step.input.item.trim() : ''
+  return [...new Set(item ? [...names, item] : names)]
+}
+
+/** Whether "Record a path" is offered on a step: a choice step, or a form that fills fields or rows. */
+export function canRecordPath(s: RecordedStep | undefined): boolean {
+  return !!s && !s.deleted && !pathOf(s)
+    && (CHOICE_STEP_ACTIONS.includes(s.step.action) || s.step.action === 'browser.fillRows' || s.step.action === 'browser.fillForm')
+}
+
+/** The chip a path step shows: "Side path · Food preference" (amber) or the choice (teal). */
+export function pathChip(s: RecordedStep, steps: RecordedStep[]): { kind: 'side' | 'choice'; text: string } | null {
+  const p = pathOf(s)
+  if (!p) return null
+  if (p.choice) return { kind: 'choice', text: p.choice }
+  const parent = steps.find(x => x.seq === p.parent)
+  const field = p.field === undefined ? undefined : pathFields(parent).find(f => f.key === p.field)?.label ?? p.field
+  const what = field ? `${field}${p.value ? ` = ${p.value}` : ''}` : p.value ?? ''
+  return { kind: 'side', text: what ? `Side path · ${what}` : 'Side path' }
+}
+
+/** How far in a step sits: one level under its parent for each path it is on. */
+export function pathDepths(steps: RecordedStep[]): number[] {
+  const bySeq = new Map(steps.map(s => [s.seq, s]))
+  return steps.map(s => {
+    let depth = 0
+    let at: RecordedStep | undefined = s
+    const seen = new Set<number>()
+    while (at && pathOf(at) && !seen.has(at.seq)) {
+      seen.add(at.seq)
+      depth++
+      at = bySeq.get(pathOf(at)!.parent)
+    }
+    return depth
+  })
 }

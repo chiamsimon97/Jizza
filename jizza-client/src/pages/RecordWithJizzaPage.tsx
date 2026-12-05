@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Check, Crosshair, Merge, Pencil, Play, RefreshCw, Sparkles, Trash2, Video } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CornerDownRight, Crosshair, Merge, Pencil, Play, RefreshCw, Sparkles, Trash2, Unlink, Video } from 'lucide-react'
 import {
   recordWithJizzaApi, webApi, type EditOp, type PickResult, type RecordWithJizzaMedia, type RecordWithJizzaSuggestion,
-  type RecordedStep, type Recording,
+  type RecordedPath, type RecordedStep, type Recording,
 } from '@/api/web'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -16,9 +16,10 @@ import { LoadError } from '@/components/ui/EmptyState'
 import { confirmAction } from '@/components/ui/confirm'
 import { RecordFlow } from '@/components/web/RecordFlow'
 import {
-  ORIGIN_LABEL, canApprove, clock, counts, frameFor, isDone, megabytes, nextOpen, remaining, segmentAt, shownInputs,
-  statusText, stepState, targetName, waysOf, type StepState,
+  ORIGIN_LABEL, canApprove, canRecordPath, clock, counts, frameFor, isDone, megabytes, nextOpen, pathChip, pathChoices, pathDepths, pathFields, pathOf,
+  remaining, segmentAt, shownInputs, statusText, stepState, targetName, waysOf, type StepState,
 } from '@/components/web/jizzaReview'
+import { PathChip } from '@/components/web/PathChip'
 
 /**
  * Record with Jizza, after the browser sent the video: the workflows the AI suggested, then a
@@ -198,7 +199,11 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
   const [name, setName] = useState(suggestion.name)
   const [picking, setPicking] = useState<string>()
   const [fullEdit, setFullEdit] = useState(false)
+  /** Record a path: the path being chosen for a step, then recorded in Chrome onto it. */
+  const [pathFor, setPathFor] = useState<number | null>(null)
+  const [recordPath, setRecordPath] = useState<{ seq: number; label: string; url?: string; path: Omit<RecordedPath, 'parent' | 'id'> } | null>(null)
   const steps = useMemo(() => draft.data?.steps ?? [], [draft.data])
+  const depths = useMemo(() => pathDepths(steps), [steps])
   const step = steps[Math.min(index, Math.max(0, steps.length - 1))]
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong')
   const set = (r: Recording) => client.setQueryData(['web-recording', draftId], r)
@@ -320,7 +325,11 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
           <dt className="text-gray-500">From the AI</dt><dd>{c.accepted} accepted as suggested, {c.edited} changed by you, {c.deleted} deleted, {c.addedKept} added by Jizza and kept</dd>
           <dt className="text-gray-500">Cannot be undone</dt><dd>{kept.filter(s => s.step.meta?.irreversible).map(s => s.step.label).join(', ') || 'none'}</dd>
         </dl>
-        <ol className="list-decimal space-y-0.5 pl-5 text-sm">{kept.map(s => <li key={s.seq}>{s.step.label}</li>)}</ol>
+        <ol className="list-decimal space-y-0.5 pl-5 text-sm">{kept.map(s => (
+          <li key={s.seq} style={pathOf(s) ? { marginLeft: `${pathDepths(kept)[kept.indexOf(s)] * 1.25}rem` } : undefined}>
+            {s.step.label}{pathOf(s) && <> <PathChip step={s} steps={steps} /></>}
+          </li>
+        ))}</ol>
         <p className="rounded-lg bg-ok-soft px-3 py-2 text-sm"><b>Runs exactly as reviewed.</b> Every step uses an action Jizza already has. When it runs, no AI decides anything. If a page changes, the run stops and asks you.</p>
         {error && <p role="alert" className="text-sm text-bad">{error}</p>}
         <div className="flex gap-2"><Button variant="secondary" onClick={() => setStage('review')}>Back to review</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Approve and save</Button></div>
@@ -341,6 +350,12 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
     <div className="space-y-4">
       <RecordFlow key={draftId} open={fullEdit} mode="module" recordingId={draftId} onClose={() => { setFullEdit(false); void draft.refetch() }}
         onSaved={wid => { setSavedId(wid); setStage('saved'); onDone() }} />
+      {recordPath && (
+        <RecordFlow key={`path-${recordPath.seq}`} open mode="insert" attachLabel="Add steps to the path"
+          defaults={{ deviceId: draft.data.deviceId, url: recordPath.url, name: `Path for ${recordPath.label}`.slice(0, 120) }}
+          onClose={() => setRecordPath(null)}
+          onAttach={rid => edit.mutate([{ op: 'attachRecording', seq: recordPath.seq, recordingId: rid, path: recordPath.path }])} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold">{suggestion.name}</h1><Badge variant="info">Preview</Badge>
         <div className="ml-auto flex gap-2"><Button size="sm" variant="ghost" onClick={onBack}>All suggestions</Button><Button size="sm" variant="secondary" onClick={() => setFullEdit(true)} title="Inputs, saved logins, notes and conditions, in the full recording review">Open full editor</Button></div>
@@ -348,10 +363,11 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Steps">
         {steps.map((s, i) => {
           const st = stepState(s)
+          const chip = pathChip(s, steps)
           return (
-            <button key={s.seq} aria-label={`Step ${i + 1}: ${s.step.label ?? ''}`} aria-current={i === index}
-              onClick={() => setIndex(i)}
-              className={`h-6 min-w-[26px] rounded-md border px-1.5 font-mono text-[11px] ${i === index ? 'outline outline-2 outline-offset-1 outline-brand-500' : ''} ${st === 'deleted' ? 'border-gray-200 text-gray-400 line-through dark:border-gray-700' : isDone(st) ? 'border-ok bg-ok-soft text-ok' : st === 'unmapped' || st === 'pick' ? 'border-warn bg-warn-soft text-warn' : 'border-gray-200 dark:border-gray-700'}`}>{i + 1}</button>
+            <button key={s.seq} aria-label={`Step ${i + 1}: ${s.step.label ?? ''}${chip ? ` (${chip.text})` : ''}`} aria-current={i === index}
+              onClick={() => setIndex(i)} title={chip?.text}
+              className={`h-6 min-w-[26px] rounded-md border px-1.5 font-mono text-[11px] ${chip ? `border-dashed ${chip.kind === 'side' ? 'ring-1 ring-amber-400' : 'ring-1 ring-teal-400'}` : ''} ${i === index ? 'outline outline-2 outline-offset-1 outline-brand-500' : ''} ${st === 'deleted' ? 'border-gray-200 text-gray-400 line-through dark:border-gray-700' : isDone(st) ? 'border-ok bg-ok-soft text-ok' : st === 'unmapped' || st === 'pick' ? 'border-warn bg-warn-soft text-warn' : 'border-gray-200 dark:border-gray-700'}`}>{chip ? '↳' : ''}{i + 1}</button>
           )
         })}
         <span className="ml-2 text-xs text-gray-500"><kbd>A</kbd> accept · <kbd>E</kbd> rename · <kbd>←</kbd><kbd>→</kbd> steps</span>
@@ -367,7 +383,12 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
               {step.step.action === 'flow.each' && <Badge>Starts a loop</Badge>}
               {step.step.meta?.irreversible && <Badge variant="warning">Cannot be undone</Badge>}
               {STATE_BADGE[state] && <Badge variant={STATE_BADGE[state]!.variant}>{STATE_BADGE[state]!.label}</Badge>}
+              <PathChip step={step} steps={steps} />
             </div>
+            {pathOf(step) && (() => {
+              const parent = steps.findIndex(x => x.seq === pathOf(step)!.parent)
+              return <p className="text-xs text-gray-500">On a path of step {parent + 1}{parent >= 0 ? `: ${steps[parent].step.label ?? ''}` : ''}. {pathChip(step, steps)?.kind === 'side' ? 'It runs when the popup shows, then that step carries on.' : 'It runs when that step makes this choice.'}</p>
+            })()}
             {renaming != null ? (
               <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (renaming.trim()) edit.mutate([{ op: 'relabel', seq: step.seq, label: renaming.trim() }]); setRenaming(null) }}>
                 <input autoFocus aria-label="Step name" className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-700 dark:bg-gray-900" value={renaming} maxLength={200} onChange={e => setRenaming(e.target.value)} />
@@ -396,6 +417,23 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
               ))}</Field>
             )}
             {(ai?.why || ai?.confidence) && <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs dark:bg-brand-950"><b>Why Jizza suggests this</b>{ai?.confidence ? ` · confidence ${ai.confidence}` : ''}<br />{ai?.why}</p>}
+            {steps.some(x => pathOf(x)?.parent === step.seq) && (
+              <Field label="Paths">
+                <ul className="space-y-1" aria-label="Path steps">
+                  {steps.map((x, i) => (pathOf(x)?.parent === step.seq ? (
+                    <li key={x.seq} className="flex flex-wrap items-center gap-1.5" style={{ marginLeft: `${Math.max(0, depths[i] - depths[index] - 1) * 1}rem` }}>
+                      <CornerDownRight className="h-3.5 w-3.5 text-gray-400" />
+                      <button type="button" className="text-left text-sm hover:underline" onClick={() => setIndex(i)}>{i + 1}. {x.step.label ?? x.step.action}</button>
+                      <PathChip step={x} steps={steps} />
+                    </li>
+                  ) : null))}
+                </ul>
+              </Field>
+            )}
+            {pathFor === step.seq && (
+              <RecordPathForm step={step} onCancel={() => setPathFor(null)}
+                onRecord={path => { setPathFor(null); setRecordPath({ seq: step.seq, label: step.step.label ?? step.step.action, url: step.step.meta?.url, path }) }} />
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5 border-t border-gray-200 p-3 dark:border-gray-800">
             {state === 'deleted' ? <Button size="sm" variant="secondary" onClick={() => act('restore')}>Undo delete</Button>
@@ -408,6 +446,10 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
                 {step.step.action.startsWith('browser.') && <Button size="sm" variant="secondary" disabled={!online || !!picking} onClick={() => void pick()} title={online ? undefined : 'The browser that recorded this is not here'}><Crosshair className="h-4 w-4" />Pick on page</Button>}
                 {step.step.action.startsWith('browser.') && state !== 'pick' && <Button size="sm" variant="secondary" disabled={!online} loading={tryStep.isPending} onClick={() => tryStep.mutate(step)}><Play className="h-4 w-4" />Try in Chrome</Button>}
                 <Button size="sm" variant="secondary" onClick={() => act('merge')}><Merge className="h-4 w-4" />Merge with next</Button>
+                {canRecordPath(step) && <Button size="sm" variant="secondary" disabled={!online || pathFor === step.seq} title={online ? 'Record steps in Chrome that run on a path of this step' : 'The browser that recorded this is not here'}
+                  onClick={() => setPathFor(step.seq)}><span className="h-2 w-2 rounded-full bg-red-500" />Record a path</Button>}
+                {pathOf(step) && <Button size="sm" variant="secondary" loading={edit.isPending && edit.variables?.[0]?.op === 'path'}
+                  onClick={() => edit.mutate([{ op: 'path', seq: step.seq, path: null }])}><Unlink className="h-4 w-4" />Take off the path</Button>}
                 <Button size="sm" variant="ghost" aria-label="Move up" onClick={() => act('up')} disabled={index === 0}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="sm" variant="ghost" aria-label="Move down" onClick={() => act('down')} disabled={index === steps.length - 1}><ArrowDown className="h-4 w-4" /></Button>
                 <Button size="sm" variant="ghost" className="text-bad" onClick={() => act('delete')}><Trash2 className="h-4 w-4" />Delete</Button>
@@ -422,6 +464,56 @@ function Walkthrough({ media, suggestion, recordingId, onBack, onDone, openNext 
           <Button disabled={!canApprove(steps)} onClick={() => setStage('approve')}>Approve workflow</Button></div>
       </div>
     </div>
+  )
+}
+
+/** What a path recorded for a step is for: one of its fields (a side path, maybe for one value) or one of its choices. */
+function RecordPathForm({ step, onRecord, onCancel }: {
+  step: RecordedStep
+  onRecord: (path: Omit<RecordedPath, 'parent' | 'id'>) => void
+  onCancel: () => void
+}) {
+  const fields = pathFields(step)
+  const choices = pathChoices(step)
+  const targets = [
+    ...choices.map(c => ({ id: `choice:${c}`, label: c })),
+    ...fields.map(f => ({ id: `field:${f.key}`, label: `${f.label} (a popup after it)` })),
+    ...(choices.length ? [] : [{ id: 'step', label: 'The whole step (a popup after it)' }]),
+  ]
+  const [target, setTarget] = useState(targets[0]?.id ?? 'step')
+  const [value, setValue] = useState('')
+  const [on, setOn] = useState<'popup' | 'always'>('popup')
+  const field = target.startsWith('field:') ? fields.find(f => `field:${f.key}` === target) : undefined
+  const side = !target.startsWith('choice:')
+  const submit = () => {
+    if (target.startsWith('choice:')) { onRecord({ choice: target.slice(7) }); return }
+    onRecord({ ...(field ? { field: field.key } : {}), ...(value.trim() ? { value: value.trim() } : {}), on })
+  }
+  return (
+    <form role="group" aria-label="Record a path" className="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" onSubmit={e => { e.preventDefault(); submit() }}>
+      <p className="text-xs text-gray-600 dark:text-gray-400">Do the steps of the path in Chrome. A side path comes back to this step; a choice path goes on from the choice.</p>
+      <label className="block text-xs font-medium">Path for
+        <select aria-label="Path for" className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900" value={target} onChange={e => setTarget(e.target.value)}>
+          {targets.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+      </label>
+      {side && <>
+        <label className="block text-xs font-medium">Only for the value (optional)
+          <input aria-label="Path value" list={`path-values-${step.seq}`} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900" value={value} maxLength={200} onChange={e => setValue(e.target.value)} />
+          <datalist id={`path-values-${step.seq}`}>{(field?.options ?? []).map(o => <option key={o} value={o} />)}</datalist>
+        </label>
+        <label className="block text-xs font-medium">Runs when
+          <select aria-label="Runs when" className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900" value={on} onChange={e => setOn(e.target.value as 'popup' | 'always')}>
+            <option value="popup">A popup shows</option>
+            <option value="always">Always{field ? ' (for the value)' : ''}</option>
+          </select>
+        </label>
+      </>}
+      <div className="flex gap-2">
+        <Button size="sm" type="submit" disabled={side && on === 'always' && !!field && !value.trim()}>Record in Chrome</Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
   )
 }
 

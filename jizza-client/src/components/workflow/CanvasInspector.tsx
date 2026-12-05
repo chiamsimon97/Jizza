@@ -11,10 +11,11 @@ import { ElementPreview } from '@/components/web/PageView'
 import { webApi, type BrowserAgent, type PictureFit, type WebTestResult } from '@/api/web'
 import {
   ASSERT_PAGE_CHECKS, ASSERT_TEXT_CHECKS, MAX_CASES, NODE_META, buttonPathsAfter, clickedCondition, groupButtonsOf, WEB_ELEMENT_INPUT_ACTIONS, WEB_PALETTE, casesOf, webStepNeedsElement, fieldIssues, fromDuration, isInlineScript, issues as findIssues, nextCaseId, recordedItem, toDuration, updateNode,
-  type CanvasGraph, type CanvasNode, type FieldIssue, type SwitchCase,
+  isBrowserStep, type CanvasGraph, type CanvasNode, type ExitKey, type FieldIssue, type SwitchCase,
 } from './canvasModel'
 import { NODE_ICON, ORG_JOB_ACTIONS } from './canvasParts'
 import { LayerFields } from './LayerFields'
+import { PathsSection } from './PathsSection'
 import { ASSERT_OWN_INPUTS, AssertCheckField, AssertFields, FileField, WaitForFields } from './WebStepParts'
 import { FitPictureField } from '@/components/web/FitPictureField'
 import { FoldSection, MoreOptions, countOf } from './MoreOptions'
@@ -98,7 +99,7 @@ function usePanelWidth() {
   return { panel, width, handle: { onPointerDown, onKeyDown } }
 }
 
-export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mcpServers, functions, workflows, issues: extraIssues, step, runSteps, readOnly, lockedIn, onUnlock, focusNote, askJizza, onDirty, onSave, onBranchByButton, onClose }: {
+export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mcpServers, functions, workflows, issues: extraIssues, step, runSteps, readOnly, lockedIn, onUnlock, focusNote, askJizza, onDirty, onSave, onBranchByButton, onRecordPath, onClose }: {
   node: CanvasNode; graph: CanvasGraph; agents?: AgentDto[]; tools?: ToolOption[]; workflows?: WorkflowOption[]
   /** The MCP servers added under Connectors, for the MCP tool step. */
   mcpServers?: McpServer[]
@@ -122,6 +123,8 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
   onSave: (edited: CanvasGraph) => void
   /** Saves the step and puts a paths step after it, one path per button of its group. */
   onBranchByButton?: (edited: CanvasGraph) => void
+  /** Saves the step and records steps in Chrome onto one of its paths (a "path:<id>" or "choice:<name>" exit). */
+  onRecordPath?: (edited: CanvasGraph, branch: ExitKey) => void
   onClose: () => void
 }) {
   const [graph, setGraph] = useState(canvas)
@@ -329,6 +332,11 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
                 : undefined}
               layer={{ graph, onGraph: g => onChange(g) }} />
           : <DeviceActionFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />)}
+
+        {node.config.preset === 'web' && isBrowserStep(node) && (
+          <PathsSection node={node} graph={graph} readOnly={readOnly} onGraph={g => onChange(g)}
+            onRecord={onRecordPath && !readOnly ? (g, branch) => onRecordPath(g, branch) : undefined} />
+        )}
 
         {node.type === 'TRANSFORM' && (
           <Labelled group label="Expression" required missing={isMissing('expression')} hint="A formula over earlier steps' data. Press {} or Ctrl+E for data, chain functions with a dot, e.g. a name chip then .trim().upper()">

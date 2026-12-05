@@ -189,6 +189,7 @@ final class JizzaSuggestions {
     Set<String> inputs = new java.util.LinkedHashSet<>();
     Set<Integer> used = new HashSet<>();
     Map<String, String> inputTypes = new HashMap<>();
+    Map<Integer, Integer> placeOf = new HashMap<>();
     int flagged = 0;
     int added = 0;
     int unmapped = 0;
@@ -219,6 +220,10 @@ final class JizzaSuggestions {
             : "Jizza has no step of this kind");
       }
       if (step == null) continue;
+      if ("recorded".equals(kind)) {
+        List<Integer> events = events(s);
+        if (!events.isEmpty()) placeOf.put(events.get(events.size() - 1), steps.size());
+      }
       ObjectNode ai = (ObjectNode) step.path("meta").path("ai");
       if (isUnmapped(step)) unmapped++;
       if ("added".equals(ai.path("origin").asText()) && !isUnmapped(step)) added++;
@@ -234,6 +239,14 @@ final class JizzaSuggestions {
       if (startUrl == null && step.path("meta").path("url").isTextual()) startUrl = step.path("meta").get("url").asText();
       for (JsonNode m : step.path("mappings")) inputs.add(m.path("name").asText() + " (" + m.path("type").asText() + ")");
       steps.add(step);
+    }
+    // A step recorded on a path (a popup after a field) names its parent by its place here.
+    for (ObjectNode step : steps) {
+      JsonNode path = step.path("meta").path("path");
+      if (!path.isObject()) continue;
+      Integer parent = placeOf.get(path.path("parent").asInt(-1));
+      if (parent == null) ((ObjectNode) step.get("meta")).remove("path");
+      else ((ObjectNode) path).put("parent", parent);
     }
     while (openLoops-- > 0) {
       ObjectNode end = Json.obj().put("action", StepCompiler.END_EACH).put("version", 1)
