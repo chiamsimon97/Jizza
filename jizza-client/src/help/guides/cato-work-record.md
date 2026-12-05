@@ -3,7 +3,7 @@ title: Your Work record with Cato
 summary: Keep your jobs, skills, certificates and profile in one place, and add to it just by telling Cato (or Jizza) in chat.
 section: Cato Work
 order: 10
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 ## Where it is
@@ -37,7 +37,20 @@ One Undo puts both changes back.
 
 ## Pay asks first
 
-Your salary is never saved straight from chat. When you say "My CTC is 24 LPA", Cato puts a short form in the chat with the amount filled in and linked to your current job. Check it and press **Save**. Nothing is saved until you do.
+Your salary is not saved straight from chat. When you say "My CTC is 24 LPA", Cato puts a short form in the chat with the amount filled in and linked to your current job. Check it and press **Save**. Nothing is saved until you do.
+
+## Choosing save or ask, for each kind
+
+Open **Settings** on the [Work](/career?view=settings) page. Under **Facts you mention in chat** there is one choice for each kind of fact (jobs, skills, certificates, pay and the rest):
+
+- **Save it, show Undo**: saved as soon as you say it, with the Undo chip.
+- **Ask me first**: Cato puts the form in the chat instead, and nothing is saved until you press **Save**.
+
+Pay starts on **Ask me first** and everything else on **Save it, show Undo**.
+
+## Sorting what Jizza already remembers
+
+Jizza may already remember work facts from before the Work record was on, such as "I have used Kotlin for 4 years". The first time the record is on, Jizza looks through those once and suggests which to move in. The suggestions wait on the [Memory](/memory?review=open) page as **Move to record**. Approve one and the fact goes into the right list (here, Kotlin under **Skills**), and the memory then points at that row. Dismiss it and nothing changes. The nightly memory review makes the same suggestion for a work fact it finds later.
 
 ## What Cato won't do
 

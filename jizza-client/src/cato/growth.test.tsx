@@ -72,4 +72,16 @@ describe('Cato growth views', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('reminders.cert_expiry_days', 30))
   })
+
+  it('lets the user choose to be asked first for a kind of fact said in chat', async () => {
+    vi.spyOn(catoApi, 'config').mockResolvedValue([
+      { key: 'reminders.cert_expiry_days', label: 'Remind me this many days before a certificate expires', value: 60, defaultValue: 60, changed: false },
+      { key: 'structures.confirm.professional.skill', label: 'Skills said in chat', value: 'auto', defaultValue: 'auto', changed: false },
+    ])
+    const put = vi.spyOn(catoApi, 'putConfig').mockResolvedValue({ key: 'structures.confirm.professional.skill', label: '', value: 'ask', defaultValue: 'auto', changed: true })
+    render(<SettingsView />, { wrapper: wrap() })
+    expect(await screen.findByText('Facts you mention in chat')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Skills said in chat'), { target: { value: 'ask' } })
+    await waitFor(() => expect(put).toHaveBeenCalledWith('structures.confirm.professional.skill', 'ask'))
+  })
 })

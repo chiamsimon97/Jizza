@@ -68,6 +68,19 @@ public class CatoWriter {
     this.audit = audit;
   }
 
+  private org.springframework.beans.factory.ObjectProvider<com.jizza.platform.usecase.cato.config.CatoConfigService> config;
+
+  /** The user's own choice, per kind, of saving straight away or asking first. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setConfig(org.springframework.beans.factory.ObjectProvider<com.jizza.platform.usecase.cato.config.CatoConfigService> config) {
+    this.config = config;
+  }
+
+  private boolean asksFirst(UUID user, CatoTable t) {
+    var c = config == null ? null : config.getIfAvailable();
+    return c == null ? t == CatoTable.COMPENSATION : c.asksFirst(user, t);
+  }
+
   /** Where rows this thread writes come from: chat, or an import the user confirmed. */
   private static final ThreadLocal<String> SOURCE = ThreadLocal.withInitial(() -> "chat");
 
@@ -88,13 +101,19 @@ public class CatoWriter {
     return t.table.substring("cato_".length());
   }
 
+  /** The slot's full id, e.g. {@code professional.skill}. */
+  public static String slotId(CatoTable t) {
+    return CatoStructure.AGENT_KEY + "." + slotName(t);
+  }
+
   public static Optional<CatoTable> bySlotName(String name) {
     return KINDS.stream().filter(t -> slotName(t).equals(name)).findFirst();
   }
 
   /**
    * Writes one fact. A value that does not pass, or a fact with nothing to save, comes back
-   * {@code REJECTED}; pay comes back as a form ({@code NEEDS_CONFIRM}) unless {@code force}.
+   * {@code REJECTED}; a kind the user wants to check first (pay, by default) comes back as a form
+   * ({@code NEEDS_CONFIRM}) unless {@code force}.
    */
   @Transactional
   public SlotWriteResult save(UUID user, CatoTable t, ObjectNode raw, String sourceRef, boolean force) {
@@ -184,9 +203,10 @@ public class CatoWriter {
         if (!items.isEmpty()) clean.set("actionItems", items);
       }
     }
-    if (t == CatoTable.COMPENSATION && !force) {
-      if (!clean.has("positionId") && !clean.has("applicationId")) currentJobs(user).stream().findFirst()
-          .ifPresent(j -> clean.put("positionId", j.path("id").asText()));
+    if (!force && asksFirst(user, t)) {
+      if (t == CatoTable.COMPENSATION && !clean.has("positionId") && !clean.has("applicationId")) {
+        currentJobs(user).stream().findFirst().ifPresent(j -> clean.put("positionId", j.path("id").asText()));
+      }
       return SlotWriteResult.confirm(formCard(user, t, clean, null, null, null), summary(t, clean));
     }
     return switch (t) {

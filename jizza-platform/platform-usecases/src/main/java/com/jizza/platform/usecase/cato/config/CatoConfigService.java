@@ -27,6 +27,11 @@ public class CatoConfigService {
 
   public record ConfigItem(String key, String label, JsonNode value, JsonNode defaultValue, boolean changed) {}
 
+  /** {@code structures.confirm.<slotId>}: "auto" or "ask" (Cato spec 3.5). */
+  public static final String CONFIRM_PREFIX = "structures.confirm.";
+  public static final String AUTO = "auto";
+  public static final String ASK = "ask";
+
   public static final Map<String, Setting> SETTINGS = new LinkedHashMap<>();
   static {
     add("reminders.cert_expiry_days", "Remind me this many days before a certificate expires", 60, 1, 365);
@@ -35,7 +40,15 @@ public class CatoConfigService {
     add("reminders.application_follow_up_days", "Remind me to follow up on an application quiet for this many days", 7, 2, 60);
     SETTINGS.put("brag.weekly_prompt", new Setting("brag.weekly_prompt",
         "Ask me on Friday evening for wins to log this week", JsonNodeFactory.instance.booleanNode(false), 0, 0));
+    // How each kind of fact said in chat is kept: saved straight away with Undo ("auto"), or put
+    // in a form to check first ("ask"). Pay asks first by default.
+    for (com.jizza.platform.usecase.cato.records.CatoTable t : com.jizza.platform.usecase.cato.structure.CatoWriter.KINDS) {
+      String key = CONFIRM_PREFIX + com.jizza.platform.usecase.cato.structure.CatoWriter.slotId(t);
+      SETTINGS.put(key, new Setting(key, t.label + " said in chat",
+          JsonNodeFactory.instance.textNode(t == com.jizza.platform.usecase.cato.records.CatoTable.COMPENSATION ? ASK : AUTO), 0, 0));
+    }
   }
+
 
   private static void add(String key, String label, int def, int min, int max) {
     SETTINGS.put(key, new Setting(key, label, JsonNodeFactory.instance.numberNode(def), min, max));
@@ -61,6 +74,11 @@ public class CatoConfigService {
     return value(user, key).asInt();
   }
 
+  /** Whether a fact of this kind said in chat is put in a form first, rather than saved with Undo. */
+  public boolean asksFirst(UUID user, com.jizza.platform.usecase.cato.records.CatoTable t) {
+    return ASK.equals(value(user, CONFIRM_PREFIX + com.jizza.platform.usecase.cato.structure.CatoWriter.slotId(t)).asText());
+  }
+
   public boolean flag(UUID user, String key) {
     return value(user, key).asBoolean();
   }
@@ -76,7 +94,11 @@ public class CatoConfigService {
   public ConfigItem put(UUID user, String key, JsonNode value) {
     Setting s = setting(key);
     JsonNode clean;
-    if (s.defaultValue().isBoolean()) {
+    if (s.defaultValue().isTextual()) {
+      String v = value == null ? "" : value.asText("").strip().toLowerCase(java.util.Locale.ROOT);
+      if (!AUTO.equals(v) && !ASK.equals(v)) throw new ValidationException(s.label() + ": send \"auto\" or \"ask\".");
+      clean = JsonNodeFactory.instance.textNode(v);
+    } else if (s.defaultValue().isBoolean()) {
       if (value == null || !value.isBoolean()) throw new ValidationException(s.label() + ": send true or false.");
       clean = value;
     } else {

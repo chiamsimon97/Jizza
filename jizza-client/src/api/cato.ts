@@ -147,8 +147,8 @@ export interface AppraisalPack {
 export interface CatoConfigItem {
   key: string
   label: string
-  value: number | boolean
-  defaultValue: number | boolean
+  value: number | boolean | string
+  defaultValue: number | boolean | string
   changed: boolean
 }
 
@@ -175,7 +175,7 @@ export const catoApi = {
   appraisal: (from: string, to: string) =>
     api.get<AppraisalPack>(`/api/cato/appraisal?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   config: () => api.get<CatoConfigItem[]>('/api/cato/config'),
-  putConfig: (key: string, value: number | boolean) => api.put<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`, { value }),
+  putConfig: (key: string, value: number | boolean | string) => api.put<CatoConfigItem>(`/api/cato/config/${encodeURIComponent(key)}`, { value }),
   buildCv: (body: { name?: string; target?: string; description?: string }) => api.post<CatoRow>('/api/cato/cv-versions/build', body),
   saveCv: (id: string, content: CvContent) => api.put<CatoRow>(`/api/cato/cv-versions/${encodeURIComponent(id)}/content`, content),
   cvText: (id: string) => api.get<{ text: string }>(`/api/cato/cv-versions/${encodeURIComponent(id)}/text`),

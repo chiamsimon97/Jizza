@@ -634,8 +634,11 @@ public class MemoryReviewService implements MemoryReviews {
         Structures.Outcome out = structures.write(userId, new SlotWrite(payload.path("slot").asText(),
             values, fact.getContent(), null, true), actor);
         SlotWriteResult r = out.result();
-        if (r.status() == SlotWriteResult.Status.REJECTED || r.status() == SlotWriteResult.Status.NEEDS_CONFIRM
-            || r.recordRef() == null) {
+        if (r.status() == SlotWriteResult.Status.NEEDS_CONFIRM) {
+          throw new ValidationException(agentName + " saves this from its own form. Mention it to "
+              + agentName + " in chat and the form will be filled in for you.");
+        }
+        if (r.status() == SlotWriteResult.Status.REJECTED || r.recordRef() == null) {
           throw new ValidationException(r.reason() == null
               ? "That couldn’t be saved to " + agentName + "’s record" : r.reason());
         }

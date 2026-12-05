@@ -260,8 +260,11 @@ public class MemoryProperties {
    */
   public static class StructureRouting {
     private boolean enabled = true;
-    /** The slot list is left out of the learner's prompt when it grows past this. */
-    private int maxCatalogChars = 9000;
+    /**
+     * The most slot-list text in one learner prompt. Past it, the largest records are left out
+     * first. Kai, Vita and Cato together take about 16,500 characters.
+     */
+    private int maxCatalogChars = 20000;
     /** The most facts one first-switch-on pass suggests moving into an agent's record. */
     private int backfillMax = 40;
 

@@ -28,6 +28,20 @@ class LiveEvalSuiteTest {
 
   @Test
   void theBuiltInAgentsBehaveAsTheirPromptsPromise() throws Exception {
+    AgentProperties props = props();
+    int trials = Integer.getInteger("jizza.evals.trials", 3);
+    double minPassRate = Double.parseDouble(System.getProperty("jizza.evals.min-pass-rate", "0.8"));
+    LlmClient llm = new AnthropicLlmClient(props);
+
+    var report = new EvalRunner(props)
+        .run(EvalCases.matching(System.getProperty("jizza.evals.filter")), trials, c -> llm);
+    EvalRunner.write(report, Path.of("target", "evals"), minPassRate);
+
+    assertThat(report.failing(minPassRate)).as("scenarios below the bar; see target/evals/report.md")
+        .extracting(EvalRunner.CaseReport::id).isEmpty();
+  }
+
+  private static AgentProperties props() {
     AgentProperties props = new AgentProperties();
     props.getAnthropic().setApiKey(System.getenv("ANTHROPIC_API_KEY"));
     String baseUrl = System.getenv("ANTHROPIC_BASE_URL");
@@ -43,16 +57,25 @@ class LiveEvalSuiteTest {
     price(props, "claude-opus-5", 5.0, 25.0);
     price(props, "claude-opus-5-5", 4.0, 20.0);
 
+    return props;
+  }
+
+  /**
+   * Agent Structures (Cato Phase 6): facts said in chat land in the right record slot, and
+   * messages reach the right specialist. Run alone with {@code -Djizza.evals.filter=structures}.
+   */
+  @Test
+  void chatFactsLandInTheRightRecordAndMessagesReachTheRightSpecialist() throws Exception {
     int trials = Integer.getInteger("jizza.evals.trials", 3);
     double minPassRate = Double.parseDouble(System.getProperty("jizza.evals.min-pass-rate", "0.8"));
-    LlmClient llm = new AnthropicLlmClient(props);
-
-    var report = new EvalRunner(props)
-        .run(EvalCases.matching(System.getProperty("jizza.evals.filter")), trials, c -> llm);
-    EvalRunner.write(report, Path.of("target", "evals"), minPassRate);
-
-    assertThat(report.failing(minPassRate)).as("scenarios below the bar; see target/evals/report.md")
-        .extracting(EvalRunner.CaseReport::id).isEmpty();
+    String filter = System.getProperty("jizza.evals.structures-filter");
+    var results = StructureEvals.run(new AnthropicLlmClient(props()), trials, filter);
+    Path dir = Path.of("target", "evals");
+    java.nio.file.Files.createDirectories(dir);
+    java.nio.file.Files.writeString(dir.resolve("structures.md"), StructureEvals.report(results));
+    assertThat(results).filteredOn(r -> r.rate() < minPassRate)
+        .as("cases below the bar; see target/evals/structures.md")
+        .extracting(StructureEvals.Result::id).isEmpty();
   }
 
   private static void price(AgentProperties props, String model, double in, double out) {

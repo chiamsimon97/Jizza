@@ -65,6 +65,21 @@ class StructureLearningTest {
       new Slot("health.reading", "Readings", "A reading", List.of(Slot.Field.required("kind", "bp")),
           ConfirmPolicy.ASK, DataClassification.HEALTH, "/health"));
 
+  @org.junit.jupiter.api.Test
+  void aSlotListTooLongForOneTurnLeavesOutTheLargestRecordFirst() {
+    int catoOnly = com.jizza.engine.api.util.Json.write(
+        com.jizza.engine.api.structure.Structures.catalog(List.of(cato))).length();
+    int vitaOnly = com.jizza.engine.api.util.Json.write(
+        com.jizza.engine.api.structure.Structures.catalog(List.of(vita))).length();
+    int room = Math.max(catoOnly, vitaOnly) + 5;
+    String prompt = ConversationMemoryLearner.prompt("hi", null, List.of(), List.of(cato, vita), room);
+    String kept = catoOnly > vitaOnly ? "health.reading" : "professional.certification";
+    String dropped = catoOnly > vitaOnly ? "professional.certification" : "health.reading";
+    org.assertj.core.api.Assertions.assertThat(prompt).contains(kept).doesNotContain(dropped);
+    org.assertj.core.api.Assertions.assertThat(ConversationMemoryLearner.prompt("hi", null, List.of(), List.of(cato, vita), 10))
+        .doesNotContain("\"slots\"");
+  }
+
   @BeforeEach
   void setUp() {
     store = mock(MemoryStore.class);

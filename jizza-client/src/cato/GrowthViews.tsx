@@ -5,7 +5,7 @@ import { catoApi, type CatoConfigItem, type CatoRow } from '@/api/cato'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { fieldClass } from '@/components/ui/SlideOver'
-import { CheckField, TextField } from '@/portfolio/components/Fields'
+import { CheckField, SelectField, TextField } from '@/portfolio/components/Fields'
 import { LoadFailed, Panel } from '@/portfolio/components/Panel'
 import { SkeletonRows } from '@/portfolio/components/SkeletonRows'
 import { errorText } from '@/vita/data'
@@ -175,24 +175,49 @@ export function SettingsView() {
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: catoKeys.config, queryFn: catoApi.config })
   const put = useMutation({
-    mutationFn: ({ key, value }: { key: string; value: number | boolean }) => catoApi.putConfig(key, value),
+    mutationFn: ({ key, value }: { key: string; value: number | boolean | string }) => catoApi.putConfig(key, value),
     onSuccess: () => qc.invalidateQueries({ queryKey: catoKeys.config }),
   })
   const reset = useMutation({ mutationFn: (key: string) => catoApi.resetConfig(key), onSuccess: () => qc.invalidateQueries({ queryKey: catoKeys.config }) })
   if (isLoading) return <SkeletonRows rows={3} />
   if (isError || !data) return <LoadFailed text="Couldn't load Cato's settings." onRetry={() => refetch()} />
+  const isChat = (item: CatoConfigItem) => item.key.startsWith(CONFIRM_PREFIX)
+  const row = (item: CatoConfigItem) => <SettingRow key={item.key} item={item} onSave={value => put.mutate({ key: item.key, value })} onReset={() => reset.mutate(item.key)} />
+  const chat = data.filter(isChat)
   return (
-    <Panel title="Reminders">
-      <ul className="flex flex-col gap-3">
-        {data.map(item => <SettingRow key={item.key} item={item} onSave={value => put.mutate({ key: item.key, value })} onReset={() => reset.mutate(item.key)} />)}
-      </ul>
+    <div className="flex flex-col gap-4">
+      <Panel title="Reminders">
+        <ul className="flex flex-col gap-3">{data.filter(item => !isChat(item)).map(row)}</ul>
+      </Panel>
+      {chat.length > 0 && (
+        <Panel title="Facts you mention in chat">
+          <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+            When you mention something that belongs in your Work record, Cato can save it straight away (you can undo it from the chat) or show you a form to check first.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">{chat.map(row)}</ul>
+        </Panel>
+      )}
       {(put.error || reset.error) && <p role="alert" className="text-sm text-red-600">{errorText(put.error ?? reset.error, 'Could not save the setting.')}</p>}
-    </Panel>
+    </div>
   )
 }
 
-function SettingRow({ item, onSave, onReset }: { item: CatoConfigItem; onSave: (v: number | boolean) => void; onReset: () => void }) {
+const CONFIRM_PREFIX = 'structures.confirm.'
+const CONFIRM_OPTIONS = [
+  { value: 'auto', label: 'Save it, show Undo' },
+  { value: 'ask', label: 'Ask me first' },
+]
+
+function SettingRow({ item, onSave, onReset }: { item: CatoConfigItem; onSave: (v: number | boolean | string) => void; onReset: () => void }) {
   const [text, setText] = useState(String(item.value))
+  if (typeof item.defaultValue === 'string') {
+    return (
+      <li>
+        <SelectField label={item.label} value={String(item.value)} options={CONFIRM_OPTIONS} onChange={v => onSave(v)}
+          hint={item.changed ? undefined : "Cato's default"} />
+      </li>
+    )
+  }
   if (typeof item.defaultValue === 'boolean') {
     return (
       <li className="flex items-center justify-between gap-2">

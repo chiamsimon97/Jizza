@@ -135,8 +135,13 @@ public class SpecialistRouter {
 
   /** Areas of switched-on record structures the prompt does not already describe. */
   String extraAreas(List<AgentEntity> candidates) {
+    return extraAreas(candidates, enabledStructures());
+  }
+
+  static String extraAreas(List<AgentEntity> candidates,
+                           List<com.jizza.engine.api.structure.AgentStructure> structures) {
     StringBuilder out = new StringBuilder();
-    for (var s : enabledStructures()) {
+    for (var s : structures) {
       if (BUILT_IN_AREAS.contains(s.agentKey())) continue;
       boolean candidate = candidates.stream().anyMatch(a -> s.agentKey().equalsIgnoreCase(a.getKey()));
       if (!candidate || s.routingHint() == null || s.routingHint().isBlank()) continue;
@@ -187,6 +192,24 @@ public class SpecialistRouter {
     }
     body.put("message", Redaction.scrub(message));
     return Json.write(body);
+  }
+
+  /**
+   * Exactly what the router sends the model for one message, for the evaluation suite.
+   *
+   * @param candidates the specialists to choose from (key, name, description)
+   * @param structures the switched-on record structures, whose areas are added to the prompt
+   */
+  public static List<Msg> evalMessages(boolean healthOn, List<AgentEntity> candidates,
+                                       List<com.jizza.engine.api.structure.AgentStructure> structures,
+                                       String message) {
+    return List.of(Msg.system(prompt(healthOn) + extraAreas(candidates, structures)),
+        Msg.user(prompt(candidates, message, List.of())));
+  }
+
+  /** The key the model picked from the candidates, or "jizza". */
+  public static String evalAnswer(String raw, List<AgentEntity> candidates) {
+    return pick(raw, candidates).map(AgentEntity::getKey).orElse("jizza");
   }
 
   /** The model's answer, checked against the candidates; anything else leaves it with Jizza. */

@@ -209,6 +209,33 @@ class CatoFoundationE2eTest extends E2eSupport {
   }
 
   @Test
+  void theUserChoosesPerKindWhetherChatFactsAreSavedOrAskedFirst() {
+    Account a = signUp();
+    JsonNode settings = ok(a.api().get("/api/cato/config"));
+    JsonNode skill = settings.findParents("key").stream()
+        .filter(s -> s.path("key").asText().equals("structures.confirm.professional.skill")).findFirst().orElseThrow();
+    assertThat(skill.path("value").asText()).isEqualTo("auto");
+    assertThat(settings.findParents("key").stream()
+        .filter(s -> s.path("key").asText().equals("structures.confirm.professional.compensation"))
+        .findFirst().orElseThrow().path("value").asText()).isEqualTo("ask");
+    assertThat(a.api().put("/api/cato/config/structures.confirm.professional.skill", Map.of("value", "sometimes")).status())
+        .isEqualTo(400);
+
+    ok(a.api().put("/api/cato/config/structures.confirm.professional.skill", Map.of("value", "ask")));
+    var asked = fact(a, "skill", Json.obj().put("name", "Rust"), "The user is learning Rust.");
+    assertThat(asked.result().status()).isEqualTo(SlotWriteResult.Status.NEEDS_CONFIRM);
+    assertThat(asked.result().form().payload().path("values").path("name").asText()).isEqualTo("Rust");
+    assertThat(ok(a.api().get("/api/cato/skills"))).isEmpty();
+    // A certificate still saves straight away; only skills were changed.
+    assertThat(fact(a, "certification", Json.obj().put("name", "CKA"), "CKA").result().status())
+        .isEqualTo(SlotWriteResult.Status.SAVED);
+
+    ok(a.api().delete("/api/cato/config/structures.confirm.professional.skill"));
+    assertThat(fact(a, "skill", Json.obj().put("name", "Rust"), "Rust").result().status())
+        .isEqualTo(SlotWriteResult.Status.SAVED);
+  }
+
+  @Test
   void aFactAboutSomeoneElseOrABadValueStaysOutOfTheRecord() {
     Account a = signUp();
     ObjectNode colleague = Json.obj().put("employer", "Infosys").put("title", "Manager");

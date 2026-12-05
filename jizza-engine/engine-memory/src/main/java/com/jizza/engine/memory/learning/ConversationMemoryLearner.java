@@ -318,11 +318,24 @@ public class ConversationMemoryLearner implements MemoryLearner {
 
   private String prompt(Turn turn, List<MemorySubject> known,
                         List<com.jizza.engine.api.structure.AgentStructure> offered) {
+    return prompt(turn.userText(), turn.assistantText(), known, offered,
+        props.getStructures().getMaxCatalogChars());
+  }
+
+  static String prompt(String userText, String assistantText, List<MemorySubject> known,
+                       List<com.jizza.engine.api.structure.AgentStructure> offered, int maxCatalogChars) {
     ObjectNode body = Json.obj();
-    if (!offered.isEmpty()) {
-      ObjectNode catalog = com.jizza.engine.api.structure.Structures.catalog(offered);
-      String text = Json.write(catalog);
-      if (text.length() <= props.getStructures().getMaxCatalogChars()) {
+    // Too long a list for one turn: leave out the largest records until it fits, rather than
+    // every record at once (Kai, Vita and Cato together run to about 16,500 characters).
+    List<com.jizza.engine.api.structure.AgentStructure> fit = new ArrayList<>(offered);
+    while (!fit.isEmpty()
+        && Json.write(com.jizza.engine.api.structure.Structures.catalog(fit)).length() > maxCatalogChars) {
+      fit.remove(fit.stream().max(java.util.Comparator.comparingInt(s ->
+          Json.write(com.jizza.engine.api.structure.Structures.catalog(List.of(s))).length())).orElseThrow());
+    }
+    if (!fit.isEmpty()) {
+      ObjectNode catalog = com.jizza.engine.api.structure.Structures.catalog(fit);
+      {
         body.set("slots", catalog.path("slots"));
         // "today", "last month" and "from 1 Dec" need the date (India time, like the records).
         body.put("today", java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString());
@@ -336,9 +349,20 @@ public class ConversationMemoryLearner implements MemoryLearner {
       if (s.relation() != null) node.put("relation", s.relation());
       if (!s.aliases().isEmpty()) node.set("aliases", Json.toNode(s.aliases()));
     }
-    body.put("user_said", turn.userText());
-    if (turn.assistantText() != null) body.put("assistant_replied", turn.assistantText());
+    body.put("user_said", userText);
+    if (assistantText != null) body.put("assistant_replied", assistantText);
     return "Use the known subjects' exact names when a fact is about one of them.\n\n" + Json.write(body);
+  }
+
+  /**
+   * Exactly what the learner sends the model for one message with these records on, for the
+   * evaluation suite: the system prompt (with the slot rules) and the turn.
+   */
+  public static List<Msg> evalMessages(String userText,
+                                       List<com.jizza.engine.api.structure.AgentStructure> offered) {
+    return List.of(Msg.system(offered.isEmpty() ? SYSTEM_PROMPT : SYSTEM_PROMPT + SLOT_RULES),
+        Msg.user(prompt(userText, null, List.of(), offered,
+            new com.jizza.engine.memory.config.MemoryProperties().getStructures().getMaxCatalogChars())));
   }
 
   /** The id of the named subject, creating it when it is new to memory. */
