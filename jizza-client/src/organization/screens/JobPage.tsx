@@ -139,7 +139,7 @@ function JobBody({ view }: { view: JobView }) {
         ? (
           <section key={s.id} aria-label={`Your step: ${s.label}`} className="rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
             <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {s.label}</h2>
-            <p className="text-sm text-gray-700 dark:text-gray-300">This step is being done by a child job. Follow it there; you have nothing to do here until it comes back.</p>
+            <p className="text-sm text-gray-700 dark:text-gray-300">This step is being done as a sub-job. Follow it there; you have nothing to do here until it comes back.</p>
             <ChildProgress stage={s} linkTo={id => `/work/jobs/${id}`} />
           </section>
         )

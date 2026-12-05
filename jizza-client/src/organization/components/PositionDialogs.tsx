@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, fieldClass } from '@/components/ui/SlideOver'
 import {
-  addGrant, alsoChanged, ORG_PERMISSIONS, parseGrants, permissionLabel, removeGrant, SCOPES, scopeLabel,
-  serializeGrants, setGrantScope, toScope, type Grant, type LevelRow, type MatrixRow,
+  addGrant, alsoChanged, isCeilingLimited, ORG_PERMISSIONS, parseGrants, permissionLabel, PERMISSION_GROUPS, PERMISSION_HELP,
+  removeGrant, SCOPES, scopeLabel, serializeGrants, setGrantScope, toScope, type Grant, type LevelRow, type MatrixRow,
 } from '@/organization/model/access'
 import type { GrantScope, OrgLevel } from '@/organization/types'
 import { useOrgActions } from '@/organization/useOrgActions'
@@ -76,7 +76,7 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
 
   return (
     <Dialog open size="lg" title={row ? `Edit ${row.position.name}` : 'Add a job title'} onClose={onClose}
-      description="A job title is a reusable job title. Many seats can share it. What it grants is limited by each person's account role.">
+      description="Every seat with this job title gets what you tick here. It never goes beyond the person's account role.">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>
@@ -85,37 +85,47 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
               {sorted.map(l => <option key={l.id} value={l.id}>L{l.rank} {l.name}</option>)}
             </select>
           </Field>
-          <Field label="Scope" hint="Where its grants apply, unless a grant names its own.">
-            <select aria-label="Job title scope" className={fieldClass} value={scope} onChange={e => { setScope(e.target.value as GrantScope); setScopeChosen(true) }}>
+          <Field label="How far it reaches" hint="Where what it allows applies. Each permission can reach further or less.">
+            <select className={fieldClass} value={scope} onChange={e => { setScope(e.target.value as GrantScope); setScopeChosen(true) }}>
               <ScopeOptions />
             </select>
           </Field>
         </div>
 
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">Grants</legend>
-          <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-            {ORG_PERMISSIONS.map(p => {
-              const grant = grants.find(g => g.permission === p.name)
-              return (
-                <li key={p.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                  <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-gray-900 dark:text-gray-100">
-                    <input type="checkbox" checked={!!grant} onChange={e => toggle(p.name, e.target.checked)}
-                      className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
-                    <span>
-                      {p.label}
-                      {p.needs && <span className="block text-xs text-gray-500 dark:text-gray-400">Needs: {permissionLabel(p.needs)}</span>}
-                    </span>
-                  </label>
-                  <select aria-label={`Scope for ${p.label}`} disabled={!grant} className={`${fieldClass} !w-auto !py-1`}
-                    value={grant?.scope ?? ''} onChange={e => setGrants(setGrantScope(grants, p.name, toScope(e.target.value)))}>
-                    <option value="">Position's scope ({scopeLabel(scope)})</option>
-                    <ScopeOptions />
-                  </select>
-                </li>
-              )
-            })}
-          </ul>
+        <fieldset className="space-y-3">
+          <legend className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">What it lets a person do</legend>
+          {PERMISSION_GROUPS.map(group => (
+            <div key={group.title}>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{group.title}</p>
+              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+                {group.names.map(name => ORG_PERMISSIONS.find(p => p.name === name)!).map(p => {
+                  const grant = grants.find(g => g.permission === p.name)
+                  return (
+                    <li key={p.name} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${grant ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''}`}>
+                      <label className="flex min-w-0 flex-1 items-start gap-2.5 text-sm text-gray-900 dark:text-gray-100">
+                        <input type="checkbox" checked={!!grant} onChange={e => toggle(p.name, e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
+                        <span>
+                          {p.label}
+                          {isCeilingLimited(p.name) && <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">Owner or Admin only</span>}
+                          <span className="block text-xs text-gray-500 dark:text-gray-400">
+                            {PERMISSION_HELP[p.name]}{p.needs ? ` Comes with “${permissionLabel(p.needs)}”.` : ''}
+                          </span>
+                        </span>
+                      </label>
+                      {grant && (
+                        <select aria-label={`How far ${p.label} reaches`} className={`${fieldClass} !w-auto !py-1 text-xs`}
+                          value={grant.scope ?? ''} onChange={e => setGrants(setGrantScope(grants, p.name, toScope(e.target.value)))}>
+                          <option value="">Same as the job title ({scopeLabel(scope)})</option>
+                          <ScopeOptions />
+                        </select>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
           {also && <p role="status" className="mt-2 text-xs text-gray-500 dark:text-gray-400">{also}</p>}
         </fieldset>
 
@@ -136,7 +146,7 @@ function RemovePosition({ row, onClose, onDone }: Common & { row: MatrixRow }) {
     <Dialog open title={`Remove ${row.position.name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          The position leaves the list. A position that seats or blueprints use can't be removed; the reason shows here if so.
+          The job title leaves the list. If seats or blueprints still use it, it can't be removed and the reason shows here.
         </p>
         <Problem error={deletePosition.error} />
         <div className="mt-5 flex justify-end gap-2">
@@ -189,7 +199,7 @@ function RemoveLevel({ row, onClose, onDone }: Common & { row: LevelRow }) {
     <Dialog open title={`Remove ${row.level.name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          A level that positions use can't be removed until they move to another level; the reason shows here if so.
+          A level that job titles use can't be removed until they move to another level; the reason shows here if so.
         </p>
         <Problem error={deleteLevel.error} />
         <div className="mt-5 flex justify-end gap-2">

@@ -36,7 +36,7 @@ export function UsedByCard({ uses, loading, error, onRetry }: { uses: ParentUse[
   return (
     <section aria-label="Used by" className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
       <h2 className="font-semibold text-gray-900 dark:text-gray-100">Used by</h2>
-      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The company steps that open this blueprint as a child job.</p>
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">The steps in other blueprints that hand work to this one as a sub-job.</p>
       {loading && <div role="status"><Spinner /><span className="sr-only">Loading where this is used</span></div>}
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

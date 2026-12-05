@@ -150,7 +150,7 @@ function JobPanel({ item, group, onClose }: { item: WorkItem; group: AccountGrou
               {view!.status !== 'open' && <Callout role="status">This job is {view!.status === 'done' ? 'done' : 'cancelled'}.</Callout>}
               {view!.status === 'open' && mine.length === 0 && (
                 <Callout icon={CheckCircle2} role="status">
-                  Nothing is left for you to do on this job. Your stage was handed back, sent back, or moved on.
+                  Nothing is left for you to do on this job. Your step was handed back, sent back, or moved on.
                 </Callout>
               )}
               {view!.status === 'open' && mine.map(s => (
@@ -188,7 +188,7 @@ export function MyWork() {
   return (
     <div>
       <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-        Every open stage assigned to you, across all your shared accounts, soonest due first. You can do it all here: a card opens the job in a side panel.
+        Every open step waiting for you, across all your shared accounts, soonest due first. Open a card to do it here.
       </p>
       {cards === 0
         ? <EmptyState icon={Building2} title="Nothing is waiting for you" description="New steps assigned to you show up here." />

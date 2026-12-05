@@ -57,6 +57,35 @@ export const SCOPES: { value: GrantScope; label: string; covers: string }[] = [
   { value: 'SEAT', label: 'Own seat', covers: "Only jobs and steps on the person's own seats" },
 ]
 
+/** A scope in a few words, for chips: "Whole organization" is too long beside a permission. */
+export const SCOPE_SHORT: Record<GrantScope, string> = { ORG: 'Everywhere', SUBTREE: 'Team and below', UNIT: 'Own team', SEAT: 'Own seat' }
+
+/** What each permission lets a person do, in one plain line, for the job title editor. */
+export const PERMISSION_HELP: Record<string, string> = {
+  org_tree_view: 'Open the org chart and see who sits where.',
+  org_tree_manage: 'Add, rename, move and archive teams.',
+  org_seats_manage: 'Add seats, seat people and hand seats over.',
+  org_positions_manage: 'Create job titles and change what they allow.',
+  org_settings_manage: 'Working days, holidays, reminders and job numbers.',
+  org_templates_install: 'Install starter packs and import people from a file.',
+  blueprint_view: 'Open blueprints and see their steps.',
+  blueprint_design: 'Draw and change team blueprints.',
+  blueprint_publish: 'Make a blueprint live so jobs can follow it.',
+  blueprint_company_design: 'Draw and change blueprints for the whole organization.',
+  job_post: 'Start a job on a blueprint.',
+  job_view_scope: 'See the jobs in the teams it reaches.',
+  job_manage_scope: 'Reassign, reprioritise or cancel those jobs.',
+  org_insights_view: 'See where work waits and how long steps take.',
+}
+
+/** The permissions in the groups the editor shows them in. */
+export const PERMISSION_GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Jobs', names: ['job_post', 'job_view_scope', 'job_manage_scope', 'org_insights_view'] },
+  { title: 'Blueprints', names: ['blueprint_view', 'blueprint_design', 'blueprint_publish', 'blueprint_company_design', 'org_templates_install'] },
+  { title: 'Org chart and people', names: ['org_tree_view', 'org_tree_manage', 'org_seats_manage', 'org_positions_manage'] },
+  { title: 'Settings', names: ['org_settings_manage'] },
+]
+
 /** The short word for a scope, as the server names it. */
 export const SCOPE_WORD: Record<GrantScope, string> = { ORG: 'org', SUBTREE: 'subtree', UNIT: 'unit', SEAT: 'seat' }
 export const scopeLabel = (scope: GrantScope) => SCOPES.find(s => s.value === scope)?.label ?? scope

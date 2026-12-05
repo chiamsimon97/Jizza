@@ -87,7 +87,7 @@ function CancelForm({ view, m, withdrawOnly }: { view: JobView; m: Mutations; wi
         <label htmlFor="cancel-note" className="text-sm font-medium text-gray-700 dark:text-gray-300">Note (optional)</label>
         <textarea id="cancel-note" rows={2} className={fieldClass} value={note} onChange={e => setNote(e.target.value)} />
       </div>
-      <p className="text-xs text-gray-600 dark:text-gray-400">Cancelling also cancels its open child jobs. This can’t be undone.</p>
+      <p className="text-xs text-gray-600 dark:text-gray-400">Cancelling also cancels its open sub-jobs. This can’t be undone.</p>
       <Button type="submit" size="sm" variant="danger" disabled={!ready} loading={m.update.isPending}><Ban className="h-4 w-4" />{withdrawOnly ? 'Withdraw this job' : 'Cancel this job'}</Button>
       {err(m.update.error)}
     </form>

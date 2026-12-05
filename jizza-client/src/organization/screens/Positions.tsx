@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Info } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Lock, Plus } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
@@ -10,7 +11,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { PERMISSIONS } from '@/lib/permissions'
 import { CheckPerson } from '@/organization/components/CheckPerson'
-import { LevelsCard } from '@/organization/components/LevelsCard'
+import { JobTitleList } from '@/organization/components/JobTitleList'
+import { Segmented } from '@/components/ui/Tabs'
 import { PositionDialogs, type PositionDialog } from '@/organization/components/PositionDialogs'
 import { PositionsMatrix } from '@/organization/components/PositionsMatrix'
 import { askAnAdmin, ViewingAs } from '@/organization/components/StatePanels'
@@ -18,7 +20,11 @@ import { buildMatrix, SCOPES } from '@/organization/model/access'
 import { orgKeys } from '@/organization/queryKeys'
 import { useOrgAccess } from '@/organization/useOrgAccess'
 
-/** Positions and access (spec 7.3): who holds what, by position, and a check of one person. */
+/**
+ * Job titles and access (spec 7.3). Job titles are listed by level, each saying in words what it lets a
+ * person do and how far that reaches; "Compare all" shows the full grid. Below: how access works and a
+ * check of one person.
+ */
 export function Positions() {
   const { data: snapshot } = useAuthorization()
   const ws = snapshot?.activeWorkspace.id
@@ -26,6 +32,7 @@ export function Positions() {
   const access = useOrgAccess()
   const [dialog, setDialog] = useState<PositionDialog | null>(null)
   const [notice, setNotice] = useState('')
+  const [view, setView] = useState<'levels' | 'compare'>('levels')
 
   const tree = useQuery({ queryKey: orgKeys.tree(ws), queryFn: organizationApi.tree, retry: false })
   const matrix = useMemo(
@@ -45,7 +52,7 @@ export function Positions() {
   return (
     <div className="page">
       <PageHeader icon={KeyRound} title="Job titles and access"
-        description={`What each job title at ${orgName} may do, and where.`}
+        description={`A job title says what the person in a seat may do at ${orgName}, and how far it reaches. Give someone a job title by seating them on the org chart.`}
         actions={canManage && (
           <Button size="sm" disabled={!hasLevels} onClick={() => setDialog({ kind: 'addPosition' })}>
             <Plus className="h-4 w-4" />Add a job title
@@ -71,11 +78,13 @@ export function Positions() {
 
       <div className="space-y-4">
         <Card padding="lg">
-          <h2 className="font-semibold text-gray-900 dark:text-gray-100">Job titles against permissions</h2>
-          <p className="mt-0.5 mb-3 text-sm text-gray-500 dark:text-gray-400">
-            A tick shows the scope the position gives. The account role is a ceiling: a position never widens it.
-            * A grant of a permission that only an Owner or Admin may hold takes effect only for a person with that account role.
-          </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold text-gray-900 dark:text-gray-100">Job titles</h2>
+            {matrix.rows.length > 0 && (
+              <Segmented label="How to show job titles" value={view} onChange={setView}
+                items={[{ value: 'levels', label: 'By level' }, { value: 'compare', label: 'Compare all' }]} />
+            )}
+          </div>
           {matrix.rows.length === 0 ? (
             <div role="status" className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center dark:border-gray-700">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">No job titles yet</h3>
@@ -85,27 +94,40 @@ export function Positions() {
               {canManage && hasLevels && (
                 <Button size="sm" className="mt-3" onClick={() => setDialog({ kind: 'addPosition' })}>Add a job title</Button>
               )}
+              {canManage && !hasLevels && (
+                <Button size="sm" className="mt-3" onClick={() => setDialog({ kind: 'addLevel' })}>Add a level</Button>
+              )}
             </div>
-          ) : (
+          ) : null}
+          {(matrix.rows.length > 0 ? view === 'levels' : hasLevels) ? (
+            <div className={matrix.rows.length === 0 ? 'mt-4' : ''}><JobTitleList rows={matrix.rows} levels={matrix.levels}
+              onEdit={canManage ? row => setDialog({ kind: 'editPosition', row }) : undefined}
+              onRemove={canManage ? row => setDialog({ kind: 'removePosition', row }) : undefined}
+              onRenameLevel={canManage ? row => setDialog({ kind: 'editLevel', row }) : undefined}
+              onRemoveLevel={canManage ? row => setDialog({ kind: 'removeLevel', row }) : undefined}
+              onAddLevel={canManage ? () => setDialog({ kind: 'addLevel' }) : undefined} /></div>
+          ) : matrix.rows.length > 0 && (
             <PositionsMatrix rows={matrix.rows}
               onEdit={canManage ? row => setDialog({ kind: 'editPosition', row }) : undefined}
               onRemove={canManage ? row => setDialog({ kind: 'removePosition', row }) : undefined} />
           )}
-          <dl className="mt-3 grid gap-x-6 gap-y-1 text-xs text-gray-500 dark:text-gray-400 sm:grid-cols-2">
-            {SCOPES.map(s => (
-              <div key={s.value} className="flex gap-2"><dt className="w-28 shrink-0 font-medium text-gray-700 dark:text-gray-300">{s.label}</dt><dd>{s.covers}</dd></div>
-            ))}
-          </dl>
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            An Owner holds every permission here without a job title. An Admin holds the structure permissions at org level
-            without a job title, and still needs a job title for anything about jobs.
-          </p>
-        </Card>
 
-        <LevelsCard rows={matrix.levels} canManage={canManage}
-          onAdd={() => setDialog({ kind: 'addLevel' })}
-          onEdit={row => setDialog({ kind: 'editLevel', row })}
-          onRemove={row => setDialog({ kind: 'removeLevel', row })} />
+          <details className="mt-5 rounded-panel bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-800/50 dark:text-gray-300">
+            <summary className="flex cursor-pointer items-center gap-2 font-medium text-gray-800 dark:text-gray-100">
+              <Info className="h-4 w-4" aria-hidden="true" />How access works
+            </summary>
+            <div className="mt-3 space-y-2">
+              <p>A job title can never give more than the person's account role allows. Some permissions are for Owners and Admins only; on anyone else they do nothing.</p>
+              <p>An Owner can do everything here without a job title. An Admin can manage the org chart without one, but needs a job title for anything about jobs.</p>
+              <p>Members, apps, devices and permissions for agents come from the account role, not from job titles.</p>
+              <dl className="grid gap-x-6 gap-y-1 pt-1 text-xs sm:grid-cols-2">
+                {SCOPES.map(s => (
+                  <div key={s.value} className="flex gap-2"><dt className="w-32 shrink-0 font-medium text-gray-700 dark:text-gray-200">{s.label}</dt><dd>{s.covers}</dd></div>
+                ))}
+              </dl>
+            </div>
+          </details>
+        </Card>
 
         {access.data && <CheckPerson members={tree.data.members} canCheck={canManage} orgName={orgName} />}
       </div>

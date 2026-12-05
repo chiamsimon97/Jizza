@@ -21,37 +21,55 @@ function open(opts: { tree?: OrgTree; access?: OrgAccessView; role?: 'OWNER' | '
 
 const memberOnly = () => accessView({ role: 'USER', permissions: ['org_tree_view'] })
 const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) })
+/** The full grid is the "Compare all" view; the page opens on job titles by level. */
+async function compare() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare all' }))
+  return screen.getByRole('table', { name: 'Compare job titles' })
+}
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('Job titles and access: the matrix', () => {
-  it('shows a loading state, then job titles against permissions with level and scope', async () => {
+describe('Job titles and access: by level', () => {
+  it('opens on job titles grouped by level, each saying in words what it allows and how far it reaches', async () => {
     open()
     expect(screen.getByRole('status')).toHaveTextContent('Loading job titles and access')
-    const table = await screen.findByRole('table', { name: 'Job titles against permissions' })
+    const exec = await screen.findByRole('region', { name: 'Level 1: Executive' })
+    expect(exec).toHaveTextContent('CEO')
+    expect(exec).toHaveTextContent('Reaches: Whole organization')
+    expect(exec).toHaveTextContent('See the org chart')
+    expect(exec).toHaveTextContent('Manage jobs in scope')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})
+
+describe('Job titles and access: compare all', () => {
+  it('shows job titles against permissions with level and how far each grant reaches', async () => {
+    open()
+    const table = await compare()
     const ceo = within(table).getByRole('row', { name: /^CEO/ })
     expect(ceo).toHaveTextContent('L1 Executive')
     expect(ceo).toHaveTextContent('Whole organization')
-    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toContain('From account role')
-    // The CEO's grants take the position's scope; the Team Head's seat management names its own and is starred.
-    expect(within(row('CEO')).getAllByText('org').length).toBeGreaterThan(0)
-    expect(within(row('Team Head')).getByText('org*')).toBeInTheDocument()
-    expect(within(row('Team Head')).getAllByText('subtree').length).toBeGreaterThan(0)
+    // No server names on screen; they are the column's tooltip.
+    expect(table).not.toHaveTextContent('org_tree_view')
+    // The CEO's grants take the job title's reach; the Team Head's seat management names its own and is starred.
+    expect(within(row('CEO')).getAllByText('Everywhere').length).toBeGreaterThan(0)
+    expect(within(row('Team Head')).getByText('Everywhere*')).toBeInTheDocument()
+    expect(within(row('Team Head')).getAllByText('Team and below').length).toBeGreaterThan(0)
   })
 
   it('orders job titles by level and has no Confidential jobs column and no Guest row', async () => {
     open()
-    const table = await screen.findByRole('table', { name: 'Job titles against permissions' })
+    const table = await compare()
     const names = within(table).getAllByRole('row').slice(2).map(r => within(r).getAllByRole('rowheader')[0].textContent ?? '')
     expect(names.map(n => ['CEO', 'Team Head', 'Software Engineer'].find(p => n.startsWith(p)))).toEqual(['CEO', 'Team Head', 'Software Engineer'])
     expect(table).not.toHaveTextContent(/confidential/i)
     expect(table).not.toHaveTextContent(/guest/i)
-    expect(screen.getAllByText('Read-only').length).toBeGreaterThan(0)
+    expect(screen.getByText('How access works')).toBeInTheDocument()
   })
 
   it('reads a job title with no grant of a permission as "Not granted", in words', async () => {
     open()
-    await screen.findByRole('table', { name: 'Job titles against permissions' })
+    await compare()
     expect(within(row('Software Engineer')).getAllByText('Not granted')).toHaveLength(13)
   })
 
@@ -62,7 +80,7 @@ describe('Job titles and access: the matrix', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load job titles and access")
     tree.mockResolvedValue(acmeTree())
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('table', { name: 'Job titles against permissions' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Level 1: Executive' })).toBeInTheDocument()
   })
 
   it('invites a first job title when there are none', async () => {
@@ -74,7 +92,7 @@ describe('Job titles and access: the matrix', () => {
 
   it('offers no change buttons to someone who may only look, and says who to ask', async () => {
     open({ access: memberOnly(), role: 'USER' })
-    await screen.findByRole('table', { name: 'Job titles against permissions' })
+    await screen.findByRole('region', { name: 'Level 1: Executive' })
     expect(await screen.findByText(/You can look at job titles and levels but not change them\. Ask an Admin of Acme\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit|Remove|Rename|Add a/ })).not.toBeInTheDocument()
     expect(screen.getByText(/Checking needs the Job titles and access permission\. Ask an Admin of Acme\./)).toBeInTheDocument()
@@ -112,10 +130,10 @@ describe('Job titles and access: editing a job title', () => {
     const dialog = await edit('Team Head')
     expect(dialog.getByRole('checkbox', { name: /^See the org chart/ })).toBeChecked()
     expect(dialog.getByRole('checkbox', { name: /^Post jobs/ })).not.toBeChecked()
-    expect(dialog.getByLabelText('Scope for Manage seats')).toHaveValue('ORG')
-    fireEvent.change(dialog.getByLabelText('Job title scope'), { target: { value: 'UNIT' } })
+    expect(dialog.getByLabelText('How far Manage seats reaches')).toHaveValue('ORG')
+    fireEvent.change(dialog.getByLabelText(/^How far it reaches/), { target: { value: 'UNIT' } })
     fireEvent.click(dialog.getByRole('checkbox', { name: /^See blueprints/ }))
-    fireEvent.change(dialog.getByLabelText('Scope for See blueprints'), { target: { value: 'SUBTREE' } })
+    fireEvent.change(dialog.getByLabelText('How far See blueprints reaches'), { target: { value: 'SUBTREE' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Save job title' }))
     await waitFor(() => expect(update).toHaveBeenCalled())
     expect(update.mock.calls[0][0]).toBe('p-lead')
@@ -160,7 +178,7 @@ describe('Job titles and access: editing a job title', () => {
     expect(dialog.getByRole('button', { name: 'Add job title' })).toBeDisabled()
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'QA Lead' } })
     fireEvent.change(dialog.getByLabelText('Level'), { target: { value: 'l3' } })
-    expect(dialog.getByLabelText('Job title scope')).toHaveValue('SUBTREE')
+    expect(dialog.getByLabelText(/^How far it reaches/)).toHaveValue('SUBTREE')
     fireEvent.click(dialog.getByRole('checkbox', { name: /^See the org chart/ }))
     fireEvent.click(dialog.getByRole('button', { name: 'Add job title' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'QA Lead', levelId: 'l3', scope: 'SUBTREE', grants: [{ permission: 'org_tree_view' }] }))
@@ -184,9 +202,9 @@ describe('Job titles and access: editing a job title', () => {
 describe('Job titles and access: levels', () => {
   it('lists the ladder with its job titles and starting scope', async () => {
     open()
-    expect((await screen.findAllByText('Executive')).length).toBeGreaterThan(1)
-    expect(screen.getByText(/Starts at: Own team and below · 1 job title/)).toBeInTheDocument()
-    expect(screen.getAllByText('L5').length).toBeGreaterThan(1)
+    expect(await screen.findByRole('region', { name: 'Level 1: Executive' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Level 3: Lead' })).toHaveTextContent(/Starts at: Own team and below · 1 job title/)
+    expect(screen.getByRole('region', { name: 'Level 5: Member' })).toBeInTheDocument()
   })
 
   it('renames a level', async () => {

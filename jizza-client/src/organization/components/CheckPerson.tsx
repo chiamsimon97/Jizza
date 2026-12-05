@@ -122,7 +122,7 @@ export function CheckPerson({ members, canCheck, orgName }: { members: OrgMember
         <UserSearch className="h-4 w-4" aria-hidden="true" />Check a person
       </h2>
       <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-        Effective access, which position gave each grant, and anything the account role blocks.
+        What this person can actually do, which job title gives each permission, and anything their account role blocks.
       </p>
       {!canCheck ? (
         <p role="note" className="mt-3 flex items-start gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">

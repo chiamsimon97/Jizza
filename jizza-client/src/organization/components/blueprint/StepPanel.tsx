@@ -327,7 +327,7 @@ function TeamBlueprint({ node, teamBlueprints, readOnly, onChange }: {
   const options = teamBlueprints.filter(b => b.kind === 'team' && b.status === 'published' && b.ownerUnitId === unitId)
   const missing = !!current && !options.some(o => o.id === current)
   return (
-    <Section title="Team blueprint" hint="The step opens a child job on the team’s own blueprint. Its needs go in; its hand-back comes out as this step’s returns.">
+    <Section title="Team blueprint" hint="The step starts a sub-job on that team’s own blueprint. What this step needs goes in; that blueprint’s result comes back as this step’s result.">
       {!unitId && !current
         ? <p className="text-xs text-gray-500 dark:text-gray-400">Choose a team as the target first. Only that team’s published team blueprints can be opened.</p>
         : (
