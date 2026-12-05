@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.workflow.graph.PathSteps;
 import com.jizza.engine.api.util.Json;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,6 +47,8 @@ final class RecordingGraph {
   private static final Pattern FORWARDED_VALUE =
       Pattern.compile("'([A-Za-z][A-Za-z0-9_]{0,63})'\\s*:\\s*nodes\\.([A-Za-z][A-Za-z0-9_]{0,63})\\b");
   private static final int MAX_STEPS = 500;
+  /** While reading: the node a path step's parent is, before it gets its place. */
+  private static final String PARENT_NODE = "parentNode";
 
   private RecordingGraph() {}
 
@@ -79,6 +82,20 @@ final class RecordingGraph {
     walk.children = children;
     String first = walk.next(start.path("id").asText());
     List<ObjectNode> steps = walk.line(first, null);
+    // A step on a path names its parent by place, as a recording's steps do.
+    Map<String, Integer> placeOf = new HashMap<>();
+    for (int i = 0; i < steps.size(); i++) {
+      String nodeId = steps.get(i).path("nodeId").asText("");
+      if (!nodeId.isEmpty()) placeOf.putIfAbsent(nodeId, i);
+    }
+    for (ObjectNode step : steps) {
+      JsonNode path = step.path("meta").path("path");
+      if (!path.isObject() || !path.has(PARENT_NODE)) continue;
+      Integer parent = placeOf.get(path.get(PARENT_NODE).asText());
+      ((ObjectNode) path).remove(PARENT_NODE);
+      if (parent == null) ((ObjectNode) step.get("meta")).remove("path");
+      else ((ObjectNode) path).put("parent", parent);
+    }
     if (steps.stream().noneMatch(s -> s.path("action").asText().startsWith("browser."))) {
       throw new ValidationException("This recording has no browser steps to edit");
     }
@@ -192,10 +209,87 @@ final class RecordingGraph {
           }
           continue;
         }
+        if (hasPaths(at)) {
+          // A step with side paths or choice paths: its paths' steps follow it, each marked with
+          // the path it is on, then the main line goes on along its usual way out.
+          steps.add(step(node));
+          String main = null;
+          for (JsonNode edge : outgoing.getOrDefault(at, List.of())) {
+            if (!edge.hasNonNull("branch")) {
+              if (main != null) throw forked(at);
+              main = edge.path("to").asText();
+            }
+          }
+          for (JsonNode edge : outgoing.get(at)) {
+            String branch = edge.path("branch").asText("");
+            if (branch.startsWith(PathSteps.SIDE)) {
+              steps.addAll(sidePath(node, branch.substring(PathSteps.SIDE.length()),
+                  edge.path("to").asText()));
+            } else if (branch.startsWith(PathSteps.CHOICE)) {
+              steps.addAll(choicePath(at, branch.substring(PathSteps.CHOICE.length()),
+                  edge.path("to").asText(), main));
+            } else if (edge.hasNonNull("branch")) {
+              throw forked(at);
+            }
+          }
+          at = main;
+          continue;
+        }
         steps.add(step(node));
         at = next(at);
       }
       return steps;
+    }
+
+    private boolean hasPaths(String id) {
+      return outgoing.getOrDefault(id, List.of()).stream().anyMatch(e -> {
+        String branch = e.path("branch").asText("");
+        return branch.startsWith(PathSteps.SIDE) || branch.startsWith(PathSteps.CHOICE);
+      });
+    }
+
+    /** The steps of one side path: a line of browser steps ending with no way out. */
+    private List<ObjectNode> sidePath(JsonNode parent, String id, String first) {
+      ObjectNode path = Json.obj().put(PARENT_NODE, parent.path("id").asText()).put("id", id);
+      for (JsonNode p : parent.path("config").path("paths")) {
+        if (!id.equals(p.path("id").asText())) continue;
+        for (String key : List.of("field", "value", "on", "label", "waitMs")) {
+          if (p.hasNonNull(key)) path.set(key, p.get(key).deepCopy());
+        }
+      }
+      List<ObjectNode> out = new ArrayList<>();
+      String at = first;
+      while (at != null) {
+        JsonNode node = nodes.get(at);
+        if (node == null || !seen.add(at) || ++seq > MAX_STEPS) throw forked(parent.path("id").asText());
+        ObjectNode step = step(node);
+        if (StepCompiler.KEEP.equals(step.path("action").asText())) throw forked(at);
+        ((ObjectNode) step.withObject("/meta")).set("path", path.deepCopy());
+        out.add(step);
+        at = next(at);
+      }
+      return out;
+    }
+
+    /** The steps of one choice's path: browser steps up to where the main line goes on. */
+    private List<ObjectNode> choicePath(String parent, String choice, String first, String main) {
+      ObjectNode path = Json.obj().put(PARENT_NODE, parent).put("choice", choice);
+      List<ObjectNode> out = new ArrayList<>();
+      String at = first;
+      while (at != null && !at.equals(main)) {
+        JsonNode node = nodes.get(at);
+        if (node == null) throw forked(parent);
+        if ("END".equals(node.path("type").asText())) {
+          if (main == null || "END".equals(nodes.get(main).path("type").asText())) break;
+          throw forked(parent);
+        }
+        if (!seen.add(at) || ++seq > MAX_STEPS) throw forked(parent);
+        ObjectNode step = step(node);
+        ((ObjectNode) step.withObject("/meta")).set("path", path.deepCopy());
+        out.add(step);
+        at = next(at);
+      }
+      return out;
     }
 
     ObjectNode condition(JsonNode check, JsonNode branch) {

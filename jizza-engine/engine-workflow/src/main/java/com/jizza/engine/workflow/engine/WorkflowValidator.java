@@ -3,6 +3,7 @@ package com.jizza.engine.workflow.engine;
 import com.jizza.engine.workflow.nodes.OrgJobNodeExecutor;
 import com.jizza.engine.api.enums.NodeType;
 import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.workflow.graph.PathSteps;
 import com.jizza.engine.api.workflow.graph.WorkflowEdge;
 import com.jizza.engine.api.workflow.graph.WorkflowGraph;
 import com.jizza.engine.api.workflow.graph.WorkflowNode;
@@ -116,11 +117,13 @@ public class WorkflowValidator {
         default -> { /* Trigger, intervention and end nodes need no extra configuration. */ }
       }
 
+      // Side and choice paths are checked on their own; the rules below see the other ways out.
+      List<WorkflowEdge> rest = checkPaths(graph, node);
       if (com.jizza.engine.api.workflow.graph.LayerSteps.isLayer(node)) {
         // A device layer forks once per button: each way out is marked with a button's id.
         List<String> buttons = com.jizza.engine.api.workflow.graph.LayerSteps.buttonIds(node);
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (WorkflowEdge edge : graph.outgoing(node.id())) {
+        for (WorkflowEdge edge : rest) {
           if (edge.branch() == null || !buttons.contains(edge.branch())) {
             throw new ValidationException("Device layer '" + node.id()
                 + "' has a path that belongs to no button; connect it to a button or remove it");
@@ -132,7 +135,7 @@ public class WorkflowValidator {
         }
       } else if (com.jizza.engine.api.workflow.graph.CheckSteps.isCheck(node)) {
         // A check step may fork once: its usual way out (yes) and one marked "false" (no).
-        List<WorkflowEdge> out = graph.outgoing(node.id());
+        List<WorkflowEdge> out = rest;
         long no = out.stream().filter(e -> "false".equals(e.branch())).count();
         long other = out.stream().filter(e -> e.branch() != null && !"false".equals(e.branch())
             && !"true".equals(e.branch())).count();
@@ -140,12 +143,96 @@ public class WorkflowValidator {
           throw new ValidationException("Check step '" + node.id()
               + "' may have one way out for yes and one for no");
         }
-      } else if (!FORKS.contains(node.type()) && graph.outgoing(node.id()).size() > 1) {
+      } else if (!FORKS.contains(node.type()) && rest.size() > 1) {
         throw new ValidationException("Node '" + node.id()
             + "' has more than one outgoing edge; only a branch, paths, approval or parallel "
             + "step may fork");
       }
     }
+  }
+
+  /**
+   * A step's side paths ({@code "path:<id>"}) and choice paths ({@code "choice:<name>"}): each names
+   * one the step has, once; a side path is a straight line of browser steps that nothing else leads
+   * into, with no paths of its own, ending with no way out (it goes back to its step).
+   *
+   * @return the step's other ways out
+   */
+  static List<WorkflowEdge> checkPaths(WorkflowGraph graph, WorkflowNode node) {
+    List<WorkflowEdge> rest = new java.util.ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    List<PathSteps.SidePath> sides = PathSteps.sidePaths(node);
+    java.util.Set<String> sideIds = new java.util.HashSet<>();
+    if (node.config() != null && node.config().path("paths").size() > PathSteps.MAX_PATHS) {
+      throw new ValidationException("Step '" + node.id() + "' has more than "
+          + PathSteps.MAX_PATHS + " side paths");
+    }
+    for (PathSteps.SidePath p : sides) {
+      if (!sideIds.add(p.id())) {
+        throw new ValidationException("Step '" + node.id() + "' has two side paths called '"
+            + p.id() + "'");
+      }
+      if (p.always() && p.field() != null && p.value() == null) {
+        throw new ValidationException("Side path '" + p.name() + "' of step '" + node.id()
+            + "' runs always, so it needs the value it runs for");
+      }
+    }
+    List<String> choices = PathSteps.choicePaths(node);
+    for (WorkflowEdge edge : graph.outgoing(node.id())) {
+      String side = PathSteps.sideId(edge);
+      String choice = PathSteps.choiceName(edge);
+      if (side == null && choice == null) {
+        rest.add(edge);
+        continue;
+      }
+      if (!seen.add(edge.branch())) {
+        throw new ValidationException("Step '" + node.id() + "' has two paths for '"
+            + (side != null ? side : choice) + "'");
+      }
+      if (choice != null) {
+        if (choices.stream().noneMatch(c -> PathSteps.same(c, choice))) {
+          throw new ValidationException("Step '" + node.id() + "' has a path for the choice '"
+              + choice + "', which is not one of its choice paths");
+        }
+        continue;
+      }
+      if (!sideIds.contains(side)) {
+        throw new ValidationException("Step '" + node.id() + "' has a path '" + side
+            + "' that is not one of its side paths");
+      }
+      List<WorkflowNode> chain = PathSteps.chain(graph, node.id(), side);
+      if (chain.size() > PathSteps.MAX_PATH_STEPS) {
+        throw new ValidationException("Side path '" + side + "' of step '" + node.id()
+            + "' has more than " + PathSteps.MAX_PATH_STEPS + " steps");
+      }
+      for (int i = 0; i < chain.size(); i++) {
+        WorkflowNode step = chain.get(i);
+        String where = "Step '" + step.id() + "' on side path '" + side + "' of '" + node.id() + "'";
+        if (step.type() == NodeType.END) {
+          throw new ValidationException("Side path '" + side + "' of '" + node.id() + "' leads "
+              + "on to the end; a side path ends by going back to its step, so its last step "
+              + "has no way out");
+        }
+        if (!PathSteps.isBrowserStep(step)) {
+          throw new ValidationException(where + " is not a browser step; a side path runs in "
+              + "the browser, inside its step");
+        }
+        if (graph.incoming(step.id()).size() != 1) {
+          throw new ValidationException(where + " is also reached from elsewhere; a side path "
+              + "goes back to its step, so nothing else may lead into it");
+        }
+        if (!PathSteps.sidePaths(step).isEmpty()
+            || graph.outgoing(step.id()).stream().anyMatch(e -> e.branch() != null)) {
+          throw new ValidationException(where + " has paths of its own; paths inside a side "
+              + "path are not supported");
+        }
+        if (i == chain.size() - 1 && !graph.outgoing(step.id()).isEmpty()) {
+          throw new ValidationException(where + " leads on to another step; a side path ends "
+              + "by going back to its step, so its last step has no way out");
+        }
+      }
+    }
+    return rest;
   }
 
   private static final java.util.Set<NodeType> FORKS = java.util.Set.of(NodeType.END,

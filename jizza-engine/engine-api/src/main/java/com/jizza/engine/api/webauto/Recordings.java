@@ -146,11 +146,20 @@ public interface Recordings {
    * clears it), {@code accept} (a step suggested by Record with Jizza, kept as suggested),
    * {@code merge} (into the next step, when one action can hold both) or {@code update} (a {@code patch} of {@code disabled}, {@code optional},
    * {@code timeoutMs}, {@code when}, {@code check}, {@code element}, {@code variable},
-   * {@code max} or a {@code value} of one field).
+   * {@code max} or a {@code value} of one field), {@code path} (puts the step on a {@code path}
+   * of an earlier step, {@code {parent, field?, value?, choice?, on?}}, or takes it off with
+   * null) or {@code attachRecording} (the steps of another recording made in the browser, put on
+   * a {@code path} of step {@code seq}).
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   record EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
-                String secretRef, Check check, JsonNode patch, String note) {
+                String secretRef, Check check, JsonNode patch, String note, JsonNode path,
+                java.util.UUID recordingId) {
+
+    public EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
+                  String secretRef, Check check, JsonNode patch, String note) {
+      this(op, seq, toIndex, label, field, input, secretRef, check, patch, note, null, null);
+    }
 
     public EditOp(String op, int seq, Integer toIndex, String label, String field, Input input,
                   String secretRef, Check check, JsonNode patch) {

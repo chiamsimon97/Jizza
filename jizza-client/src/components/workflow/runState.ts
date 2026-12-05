@@ -1,6 +1,7 @@
 import { api } from '@/lib/api'
 import type { ConnectionDto, GeneratedToolDto, RunDto, RunStepDto } from '@/types'
 import type { StepRun } from './canvasParts'
+import { sidePathOf, type CanvasGraph } from './canvasModel'
 import type { ToolOption } from './CanvasInspector'
 
 export const RUN_LABEL: Record<string, string> = {
@@ -8,11 +9,19 @@ export const RUN_LABEL: Record<string, string> = {
 }
 
 /** Turns a run into what the builder shows: each step's state, its output, and which steps ran. */
-export function runState(run: RunDto, startId?: string) {
+export function runState(run: RunDto, startId?: string, graph?: CanvasGraph) {
   const steps = new Map<string, RunStepDto>()
   for (const s of run.steps ?? []) steps.set(s.nodeId, s)
   const nodes = new Map<string, StepRun>()
   for (const [id, s] of steps) nodes.set(id, s.status === 'DONE' ? 'done' : s.status === 'FAILED' ? 'failed' : 'skipped')
+  // A side path runs inside its step: once the step has finished, a path step with no record of
+  // its own did not run (no popup showed), so it shows as skipped.
+  for (const n of graph?.nodes ?? []) {
+    if (nodes.has(n.id)) continue
+    const on = sidePathOf(graph!, n.id)
+    const parent = on ? steps.get(on.parent) : undefined
+    if (parent && (parent.status === 'DONE' || parent.status === 'FAILED')) nodes.set(n.id, 'skipped')
+  }
   if (run.currentNode && run.status === 'RUNNING') nodes.set(run.currentNode, 'running')
   if (run.currentNode && (run.status === 'PAUSED_WAITING_INSTRUCTION' || run.status === 'WAITING')) nodes.set(run.currentNode, 'waiting')
   const ran = new Set([...steps].filter(([, s]) => s.status === 'DONE').map(([id]) => id))

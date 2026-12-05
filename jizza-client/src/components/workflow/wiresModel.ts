@@ -6,7 +6,7 @@
 
 import { isLockedEdge } from './groupModel'
 import {
-  addAfter, exitsOf, insertOnEdge, mainExitsOf, reaches, removeNode, setNext, updateNode,
+  addAfter, exitsOf, insertOnEdge, isPathExit, mainExitsOf, reaches, removeNode, setNext, updateNode,
   type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type PaletteEntry, type NodeType,
 } from './canvasModel'
 
@@ -133,9 +133,12 @@ export function keepWiresSettings(saved: CanvasGraph, current: CanvasGraph, id: 
 export function wiresLayout<N extends BoardNode>(
   graph: BoardGraph<N>, rules: BoardRules<N> = workflowRules as unknown as BoardRules<N>,
 ): WiresLayout {
-  const ids = graph.nodes.map(n => n.id)
   const byId = new Map(graph.nodes.map(n => [n.id, n]))
-  const edges = graph.edges.filter(e => byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
+  const allEdges = graph.edges.filter(e => byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
+  // Side paths go beside their step, not below it: they are laid out after everything else.
+  const side = sideChains(graph)
+  const ids = graph.nodes.map(n => n.id).filter(id => !side.has(id))
+  const edges = allEdges.filter(e => !side.has(e.from) && !side.has(e.to))
   const hasIn = new Set(edges.map(e => e.to))
   const start = graph.nodes.find(rules.isStart)
   const roots = [...(start ? [start.id] : []), ...ids.filter(id => id !== start?.id && !hasIn.has(id))]
@@ -189,14 +192,95 @@ export function wiresLayout<N extends BoardNode>(
     bottom = Math.max(bottom, box.y + CARD_H)
     at.set(id, box)
   }
+  // Each side path in a column to the right of its step, from the step's row down, clear of the rest.
+  const clash = (b: Box) => [...at.values()].some(o => Math.abs(o.x - b.x) < CARD_W + 16 && Math.abs(o.y - b.y) < CARD_H + 16)
+  const chains = new Map<string, string[]>()
+  for (const [id, s] of side) chains.set(`${s.parent}:${s.pathId}`, [...(chains.get(`${s.parent}:${s.pathId}`) ?? []), id])
+  for (const chain of chains.values()) {
+    chain.sort((a, b) => side.get(a)!.index - side.get(b)!.index)
+    const parent = side.get(chain[0])!.parent
+    const base = at.get(parent) ?? { x: PAD, y: PAD }
+    const free = chain.filter(id => !placedAt(byId.get(id)!.config))
+    let k = 1
+    while (k < 40 && free.some(id => clash({ x: base.x + k * COL, y: base.y + side.get(id)!.index * ROW }))) k++
+    for (const id of chain) {
+      const box = placedAt(byId.get(id)!.config) ?? { x: base.x + k * COL, y: base.y + side.get(id)!.index * ROW }
+      depth.set(id, (depth.get(parent) ?? 0) + side.get(id)!.index)
+      right = Math.max(right, box.x + CARD_W)
+      bottom = Math.max(bottom, box.y + CARD_H)
+      at.set(id, box)
+    }
+  }
   // Room past the furthest step for wires that go round the side, and to drag a step further out.
   return { at, depth, width: Math.round(right + PAD + CARD_W / 2), height: bottom + PAD + 40 }
 }
 
-/** Where an exit's socket sits: spread along the bottom of the card, first exit on the left. */
+/**
+ * Where an exit's socket sits: spread along the bottom of the card, first exit on the left. A side
+ * path's or choice path's port sits on the card's right edge instead, top to bottom.
+ */
 export function exitPoint(exits: ExitKey[], box: Box, branch: ExitKey): Point {
-  const i = Math.max(0, exits.indexOf(branch))
-  return [Math.round(box.x + (CARD_W * (i + 1)) / (exits.length + 1)), box.y + CARD_H]
+  if (isPathExit(branch)) {
+    const ports = exits.filter(isPathExit)
+    const j = Math.max(0, ports.indexOf(branch))
+    return [box.x + CARD_W, Math.round(box.y + (CARD_H * (j + 1)) / (ports.length + 1))]
+  }
+  const own = exits.filter(b => !isPathExit(b))
+  const i = Math.max(0, own.indexOf(branch))
+  return [Math.round(box.x + (CARD_W * (i + 1)) / (own.length + 1)), box.y + CARD_H]
+}
+
+/**
+ * The steps on side paths, each with its step, its path and its place on the path: the first step
+ * hangs off a "path:<id>" exit, the rest follow by plain wires while nothing else leads in.
+ */
+export function sideChains(graph: BoardGraph): Map<string, { parent: string; pathId: string; index: number }> {
+  const out = new Map<string, { parent: string; pathId: string; index: number }>()
+  const ids = new Set(graph.nodes.map(n => n.id))
+  for (const e of graph.edges) {
+    if (typeof e.branch !== 'string' || !e.branch.startsWith('path:') || !ids.has(e.to) || out.has(e.to)) continue
+    let id: string | undefined = e.to
+    let index = 0
+    while (id && ids.has(id) && !out.has(id) && id !== e.from) {
+      if (graph.edges.filter(x => x.to === id).length !== 1) break
+      out.set(id, { parent: e.from, pathId: e.branch.slice(5), index })
+      const at: string = id
+      id = graph.edges.find(x => x.from === at && x.branch === null)?.to
+      index++
+    }
+  }
+  return out
+}
+
+/**
+ * A wire from a port on a card's right edge: out to the right, then over and down into the step it
+ * goes to, which is usually beside it (a side path) or further down (a choice path).
+ */
+export function portRoute(a: Point, b: Point): Route {
+  const [x1, y1] = a
+  const [x2, y2] = b
+  const out = x1 + 18
+  const above = y2 - 22
+  let pts: Point[]
+  if (x2 > out + 12) {
+    pts = above > y1 + 8 ? [a, [x2, y1], b] : [a, [out, y1], [out, above], [x2, above], b]
+  } else {
+    pts = [a, [out, y1], [out, above], [x2, above], b]
+  }
+  pts = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1])
+  const mid: Point = pts.length > 2 ? [Math.round((pts[1][0] + pts[2][0]) / 2), Math.round((pts[1][1] + pts[2][1]) / 2)] : [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)]
+  return { pts, d: rounded(pts), mid }
+}
+
+/** A side path's way back: from under its last step round to the right edge of the step it came from. */
+export function returnRoute(last: Box, parent: Box, port: Point): Route {
+  const a: Point = [last.x + CARD_W / 2, last.y + CARD_H]
+  const below = Math.max(a[1], parent.y + CARD_H) + 18
+  const x = parent.x + CARD_W
+  const y = Math.min(parent.y + CARD_H - 10, port[1] + 14)
+  const lane = Math.min(last.x - 14, x + 28)
+  const pts: Point[] = [a, [a[0], below], [lane, below], [lane, y], [x, y]]
+  return { pts, d: rounded(pts), mid: [Math.round((a[0] + lane) / 2), below] }
 }
 
 /** Where wires come into a step: the middle of its top edge. */
@@ -279,7 +363,8 @@ export function distanceTo(pts: Point[], x: number, y: number): number {
 export function dropOnStep(graph: CanvasGraph, id: string, entry: NodeType | PaletteEntry): { graph: CanvasGraph; id: string } | null {
   const node = graph.nodes.find(n => n.id === id)
   if (!node) return null
-  const exits = exitsOf(node)
+  // A path's port is wired from the step's Paths, not by dropping a step on it.
+  const exits = exitsOf(node).filter(b => !isPathExit(b))
   if (exits.length === 0) return null
   const free = exits.find(b => !graph.edges.some(e => e.from === id && e.branch === b))
   if (free !== undefined) return addAfter(graph, id, free, entry)

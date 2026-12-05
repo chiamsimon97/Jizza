@@ -1204,7 +1204,27 @@ public class SagaWorkflowEngine implements WorkflowEngine,
           context.approvedInputs(node.id()));
     }
     if (clicked != null) context.recordBranch(node.id(), clicked);
+    // A choice step goes on along the path of the choice it made, else its usual way out.
+    boolean choosing = graph.outgoing(node.id()).stream()
+        .anyMatch(com.jizza.engine.api.workflow.graph.PathSteps::isChoiceEdge);
+    String choice = choosing ? com.jizza.engine.api.workflow.graph.PathSteps.choiceTaken(node,
+        graph.outgoing(node.id()), context.outputOf(node.id())) : null;
+    if (choice != null) {
+      context.recordBranch(node.id(), com.jizza.engine.api.workflow.graph.PathSteps.CHOICE + choice);
+    }
     for (WorkflowEdge edge : graph.outgoing(node.id())) {
+      if (com.jizza.engine.api.workflow.graph.PathSteps.isSideEdge(edge)) {
+        // A side path ran inside this step, in the browser: its steps are settled from its result.
+        settleSidePath(run, graph, node, context,
+            com.jizza.engine.api.workflow.graph.PathSteps.sideId(edge));
+        continue;
+      }
+      if (choosing) {
+        String name = com.jizza.engine.api.workflow.graph.PathSteps.choiceName(edge);
+        reach(run, graph, context, edge.to(), node.id(), name == null ? choice == null
+            : com.jizza.engine.api.workflow.graph.PathSteps.same(name, choice));
+        continue;
+      }
       if (layer) {
         reach(run, graph, context, edge.to(), node.id(),
             edge.branch() == null || edge.branch().equals(clicked));
@@ -1220,6 +1240,28 @@ public class SagaWorkflowEngine implements WorkflowEngine,
       reach(run, graph, context, edge.to(), node.id(), live);
     }
     save(run, context);
+  }
+
+  /**
+   * The steps of one side path of {@code node}: done with their output when the browser ran them
+   * inside the step (the step's result lists each time), skipped when it never needed to.
+   */
+  private void settleSidePath(WorkflowRunEntity run, WorkflowGraph graph, WorkflowNode node,
+                              RunContext context, String pathId) {
+    JsonNode output = context.outputOf(node.id());
+    Instant now = Instant.now();
+    for (WorkflowNode step : com.jizza.engine.api.workflow.graph.PathSteps.chain(graph,
+        node.id(), pathId)) {
+      context.arrive(step.id(), node.id(), true);
+      com.fasterxml.jackson.databind.node.ObjectNode ran =
+          com.jizza.engine.workflow.nodes.SidePaths.outputOf(output, step.id());
+      if (ran != null) {
+        context.recordOutput(step.id(), ran);
+        checkpoint(run.getId(), step.id(), RunStepStatus.DONE, null, ran, 1, null, now);
+      } else {
+        checkpoint(run.getId(), step.id(), RunStepStatus.SKIPPED, null, null, 0, null, now);
+      }
+    }
   }
 
   /**

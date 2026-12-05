@@ -72,7 +72,24 @@ export interface RecordedStepData {
     videoMs?: number | null
     /** Record with Jizza review: the person accepted or changed this suggested step. */
     review?: 'accepted' | 'edited'
-    ai?: SuggestedStepNotes }
+    ai?: SuggestedStepNotes
+    /** A step on a branch path of the step {@code parent} (its seq): a side path when no choice is set. */
+    path?: RecordedPath }
+}
+
+/**
+ * Where a recorded step sits on a branch path. A choice path when {@code choice} is set: the step
+ * runs when the parent chose it. Otherwise a side path of the parent (or of one of its fields):
+ * it runs when a popup shows (or always) and then the parent carries on.
+ */
+export interface RecordedPath {
+  parent: number
+  id?: string
+  /** fillRows: a column key; fillForm: a field index ("0", "1"…). Absent: the whole step. */
+  field?: string
+  value?: string
+  choice?: string
+  on?: 'popup' | 'always'
 }
 
 /** What a condition on the page checks, as "Check the page shows" takes it. */
@@ -274,6 +291,8 @@ export interface EditOp {
   op: 'delete' | 'restore' | 'move' | 'relabel' | 'map' | 'secret' | 'insertCheck' | 'update' | 'removeField' | 'note'
     /** Record with Jizza review: keep a suggested step as it is / join it with the next one. */
     | 'accept' | 'merge'
+    /** Branch paths: set or clear a step's path / copy a recording made in Chrome onto a path of step {@code seq}. */
+    | 'path' | 'attachRecording'
   seq: number
   toIndex?: number
   label?: string
@@ -285,6 +304,10 @@ export interface EditOp {
   check?: { action: string; afterSeq: number }
   /** op note: why the step is there; empty takes it away. */
   note?: string
+  /** op path: the step's path (null takes it off its path); op attachRecording: the path the copied steps go on. */
+  path?: RecordedPath | Omit<RecordedPath, 'parent' | 'id'> | null
+  /** op attachRecording: the finished recording whose steps are copied in. */
+  recordingId?: string
   /** op update: step settings to change. `variable` names what a Read text step reads ("" takes
    *  the name away); `check` is what a condition on the page checks; `max` the most items a loop
    *  goes through. */

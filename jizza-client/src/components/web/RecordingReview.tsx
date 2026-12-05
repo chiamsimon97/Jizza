@@ -9,6 +9,8 @@ import { WaitOutcomes } from './WaitOutcomes'
 import { ReadAsField } from './ReadAsField'
 import { FitPictureField } from './FitPictureField'
 import { KeepLookingField } from './KeepLookingField'
+import { PathChip } from './PathChip'
+import { pathDepths } from './jizzaReview'
 import { choosesEachItem, conditionDepths, detailsInput, detailsOf, detailsProblem, type EarlierValue, earlierValues, type InputDetails, dependentListChoices, emptyConditions, fieldName, isCondition, isListChoice, isLoop, isPassword, isSecretPrompt, isUsernameBox, liveSteps, mappableFields, movesBetween, movesFor, moveOp, stepSummary, pageArrangement, reusableOps, stepsUsingInput, suggestInputName, unmapOps, validValueName, valueNameTaken } from './recordingModel'
 
 /**
@@ -95,7 +97,9 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
   // fully describe starts turned off).
   const imported = recording.imported ?? null
   const toggles = editing || !!imported
-  const depth = conditionDepths(steps)
+  // Conditions indent the steps inside them; a step on a branch path sits one further in, under its step.
+  const paths = pathDepths(steps)
+  const depth = conditionDepths(steps).map((d, i) => d + paths[i])
   // A condition with nothing inside is left out on save: say so before, not after.
   const empty = new Set(emptyConditions(steps))
 
@@ -144,6 +148,7 @@ export function RecordingReview({ recording, busy, logins, onEdit }: {
               : <span className="h-12 w-16 shrink-0 rounded-md bg-gray-100 dark:bg-gray-800" />}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100" title={s.step.label ?? s.step.action}>{i + 1}. {s.step.label ?? s.step.action}</p>
+              <PathChip step={s} steps={steps} />
               {stepSummary(s) && <p className="text-xs text-gray-600 dark:text-gray-300" data-testid="step-summary">{stepSummary(s)}</p>}
               {empty.has(s.seq) && <p className="text-xs text-amber-700 dark:text-amber-300">Nothing inside: left out when saved</p>}
               {s.step.meta?.tooLarge && (

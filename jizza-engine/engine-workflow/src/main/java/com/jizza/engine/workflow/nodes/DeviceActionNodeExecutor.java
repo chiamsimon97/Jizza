@@ -184,7 +184,17 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
       ((ObjectNode) inputs).remove("session");
     }
 
-    if (browserAction) WebStepForm.normalize(spec.action(), (ObjectNode) inputs);
+    if (browserAction) {
+      WebStepForm.normalize(spec.action(), (ObjectNode) inputs);
+      // Side paths go with the step: the browser runs them inside it when a field sets one off.
+      try {
+        SidePaths.attach(execution.graph(), execution.node(), (ObjectNode) inputs,
+            execution.context().variables(), this::render);
+      } catch (SandboxViolationException | IllegalArgumentException e) {
+        return Outcome.permanentFailure("A side path's steps could not be prepared: "
+            + e.getMessage());
+      }
+    }
     // The details the person attached to this step: their defaults, then their answers below.
     JsonNode detailBlocks = config.path("details").path("blocks");
     boolean detailStep = detailBlocks.isArray() && !detailBlocks.isEmpty();

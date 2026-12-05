@@ -287,4 +287,17 @@ describe('RecordingReview list choices', () => {
     render(<RecordingReview recording={recording} onEdit={vi.fn()} />)
     expect(screen.queryByLabelText('Turn step off')).not.toBeInTheDocument()
   })
+
+  it('shows a step on a branch path under its step, with its path', () => {
+    const withPath: Recording = {
+      ...recording,
+      steps: [
+        ...recording.steps!.slice(0, 2),
+        { seq: 4, position: 4, deleted: false, step: { action: 'browser.click', label: 'Click "OK"', input: {}, meta: { path: { parent: 2, value: 'Non Veg' } } } },
+      ],
+    }
+    render(<RecordingReview recording={withPath} onEdit={vi.fn()} />)
+    expect(screen.getByTestId('path-chip')).toHaveTextContent('Side path · Non Veg')
+    expect(screen.getByText('3. Click "OK"').closest('li')).toHaveStyle({ marginLeft: '1.25rem' })
+  })
 })

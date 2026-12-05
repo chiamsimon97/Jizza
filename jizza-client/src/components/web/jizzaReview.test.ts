@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecordWithJizzaMedia, RecordedStep } from '@/api/web'
-import { canApprove, clock, counts, frameFor, nextOpen, remaining, segmentAt, shownInputs, stepState, waysOf } from './jizzaReview'
+import { canApprove, canRecordPath, clock, counts, frameFor, nextOpen, pathChip, pathChoices, pathDepths, pathFields, remaining, segmentAt, shownInputs, stepState, waysOf } from './jizzaReview'
 
 const step = (seq: number, over: Partial<RecordedStep['step']> = {}, deleted = false): RecordedStep =>
   ({ seq, position: seq, deleted, step: { action: 'browser.click', version: 2, label: `Step ${seq}`, input: { element: { label: 'Go', strategies: [{ by: 'role', role: 'button', name: 'Go' }] } }, ...over } })
@@ -54,5 +54,28 @@ describe('Record with Jizza review rules', () => {
     expect(shownInputs(step(1, { input: { text: '2345', element: {} }, mappings: { text: { name: 'amount', type: 'number' } } })))
       .toEqual([{ field: 'text', value: '2345', input: 'amount' }])
     expect(waysOf(step(1))).toEqual(['role "button" "Go"'])
+  })
+})
+
+describe('branch paths in the walkthrough', () => {
+  const form = step(0, { action: 'browser.fillRows', input: { columns: [{ key: 'food', label: 'Food preference' }], rows: [{ food: 'Veg' }, { food: 'Non Veg' }] } })
+  const ok = step(1, { meta: { path: { parent: 0, field: 'food', value: 'Non Veg' } } })
+  const confirm = step(2, { meta: { path: { parent: 1 } } })
+  const pick = step(3, { action: 'browser.clickOneOf', input: { options: [{ name: 'Insurance' }, { name: 'No insurance' }] } })
+  const nominee = step(4, { meta: { path: { parent: 3, choice: 'Insurance' } } })
+  const all = [form, ok, confirm, pick, nominee]
+
+  it('names each path step by its field and value, or its choice', () => {
+    expect(pathChip(ok, all)).toEqual({ kind: 'side', text: 'Side path · Food preference = Non Veg' })
+    expect(pathChip(confirm, all)).toEqual({ kind: 'side', text: 'Side path' })
+    expect(pathChip(nominee, all)).toEqual({ kind: 'choice', text: 'Insurance' })
+    expect(pathChip(pick, all)).toBeNull()
+  })
+
+  it('indents a path step one level under its step, and offers Record a path on forms and choices only', () => {
+    expect(pathDepths(all)).toEqual([0, 1, 2, 0, 1])
+    expect(all.map(canRecordPath)).toEqual([true, false, false, true, false])
+    expect(pathFields(form)).toEqual([{ key: 'food', label: 'Food preference', options: ['Veg', 'Non Veg'] }])
+    expect(pathChoices(pick)).toEqual(['Insurance', 'No insurance'])
   })
 })

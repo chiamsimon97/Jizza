@@ -357,6 +357,10 @@ public class RecordingService implements Recordings, RecordingIntake {
     List<Held> held = load(id);
     boolean suggested = RecordWithJizzaService.SUGGESTION.equals(recording.getSource());
     for (EditOp op : ops == null ? List.<EditOp>of() : ops) {
+      if (op != null && "attachRecording".equals(op.op())) {
+        attachRecording(access, recording, held, op);
+        continue;
+      }
       apply(held, op, true);
       if (suggested) markReviewed(held, op);
     }
@@ -1203,7 +1207,7 @@ public class RecordingService implements Recordings, RecordingIntake {
     String op = data.path("op").asText("");
     // The side panel may delete, move, rename, note, and turn a typed value into an input (never
     // a password: map refuses those). Choosing a saved login stays with the person in Jizza.
-    if (!Set.of("delete", "move", "relabel", "map", "update", "note").contains(op)
+    if (!Set.of("delete", "move", "relabel", "map", "update", "note", "path").contains(op)
         || !data.path("seq").isInt()) {
       log.info("Dropped an unsupported recording edit for {}", recording.getId());
       return;
@@ -1235,7 +1239,8 @@ public class RecordingService implements Recordings, RecordingIntake {
       apply(held, new EditOp(op, data.get("seq").asInt(),
           data.path("toIndex").isInt() ? data.get("toIndex").asInt() : null,
           data.path("label").asText(null), data.path("field").asText(null), input, null, null,
-          data.get("patch"), data.path("note").isTextual() ? data.get("note").asText() : null), false);
+          data.get("patch"), data.path("note").isTextual() ? data.get("note").asText() : null,
+          data.get("path"), null), false);
     } catch (RuntimeException e) {
       log.info("Dropped a recording edit for {}: {}", recording.getId(), e.getMessage());
       return;
@@ -1304,8 +1309,105 @@ public class RecordingService implements Recordings, RecordingIntake {
         target.changed = true;
       }
       case "merge" -> merge(held, target);
+      case "path" -> {
+        ObjectNode meta = target.node.withObject("/meta");
+        if (op.path() == null || op.path().isNull()) {
+          meta.remove("path");
+        } else {
+          meta.set("path", pathOf(held, op.path(), target.entity.getSeq()));
+        }
+        target.changed = true;
+      }
       default -> throw new ValidationException("Unknown edit '" + op.op() + "'");
     }
+  }
+
+  /**
+   * A path a step may be put on: its parent, an earlier step of the recording (not the step
+   * itself), and the field, value or choice it belongs to, each a short text.
+   */
+  private static ObjectNode pathOf(List<Held> held, JsonNode raw, int self) {
+    if (!raw.isObject() || !raw.path("parent").canConvertToInt()) {
+      throw new ValidationException("A path names the step it belongs to");
+    }
+    int parent = raw.get("parent").asInt();
+    if (parent == self || held.stream().noneMatch(h -> h.entity.getSeq() == parent
+        && !h.entity.isDeleted())) {
+      throw new ValidationException("Step " + parent + " can't have this path");
+    }
+    ObjectNode path = Json.obj().put("parent", parent);
+    for (String key : List.of("field", "value", "choice", "label", "id")) {
+      JsonNode value = raw.get(key);
+      if (value == null || value.isNull()) continue;
+      String text = value.asText("").strip();
+      if (text.isEmpty()) continue;
+      if (value.isContainerNode() || text.length() > 200) {
+        throw new ValidationException("A path's " + key + " is a text of at most 200 characters");
+      }
+      path.put(key, text);
+    }
+    if (raw.hasNonNull("on")) {
+      String on = raw.get("on").asText("");
+      if (!Set.of("popup", "always").contains(on)) {
+        throw new ValidationException("A path runs when a popup shows or always");
+      }
+      path.put("on", on);
+    }
+    return path;
+  }
+
+  /**
+   * Record a path: the steps of another recording the person made in the browser go on a path of
+   * step {@code op.seq()}, after it and the steps already on its paths. That recording is used up.
+   */
+  private void attachRecording(Access access, WebRecordingEntity recording, List<Held> held,
+                               EditOp op) {
+    if (op.recordingId() == null || op.recordingId().equals(recording.getId())) {
+      throw new ValidationException("Name the recording whose steps go on the path");
+    }
+    WebRecordingEntity other = recordings.lockById(op.recordingId())
+        .filter(r -> r.getOwnerId().equals(access.userId()))
+        .orElseThrow(() -> new NotFoundException("Recording", op.recordingId()));
+    if (!STATUS_REVIEW.equals(other.getStatus())) {
+      throw new ConflictException("That recording is not finished yet");
+    }
+    int parent = op.seq();
+    ObjectNode raw = op.path() != null && op.path().isObject()
+        ? ((ObjectNode) op.path()).deepCopy() : Json.obj();
+    raw.put("parent", parent);
+    ObjectNode path = pathOf(held, raw, -1);
+    int at = -1;
+    for (int i = 0; i < held.size(); i++) {
+      Held h = held.get(i);
+      if (h.entity.getSeq() == parent
+          || h.node.path("meta").path("path").path("parent").asInt(-1) == parent) {
+        at = i;
+      }
+    }
+    int seq = held.stream().mapToInt(h -> h.entity.getSeq()).max().orElse(-1);
+    int added = 0;
+    for (Held from : load(other.getId())) {
+      if (from.entity.isDeleted()) continue;
+      String action = from.node.path("action").asText("");
+      // Opening the page again belongs to the recording, not to the path.
+      if (StepCompiler.OPEN.equals(action) || StepCompiler.CLOSE.equals(action)) continue;
+      ObjectNode step = kept(from.node, name -> false);
+      if (step == null) continue;
+      step.put("seq", ++seq);
+      step.withObject("/meta").set("path", path.deepCopy());
+      WebRecordingStepEntity entity = new WebRecordingStepEntity();
+      entity.setRecordingId(recording.getId());
+      entity.setSeq(seq);
+      Held h = new Held(entity, step);
+      h.changed = true;
+      held.add(++at, h);
+      added++;
+    }
+    if (added == 0) throw new ValidationException("That recording has no steps to put on the path");
+    other.setStatus(STATUS_SAVED);
+    other.setUpdatedAt(Instant.now());
+    recordings.save(other);
+    steps.deleteAllFor(other.getId());
   }
 
   /**
@@ -1313,7 +1415,7 @@ public class RecordingService implements Recordings, RecordingIntake {
    * waits until all of them are. A move or a delete says nothing about the step itself.
    */
   private static void markReviewed(List<Held> held, EditOp op) {
-    if (Set.of("delete", "move", "restore", "insertCheck").contains(op.op())) return;
+    if (Set.of("delete", "move", "restore", "insertCheck", "path").contains(op.op())) return;
     int seq = op.seq();
     if ("merge".equals(op.op())) {
       Held kept = held.stream().filter(h -> h.entity.getSeq() == seq).findFirst().orElse(null);

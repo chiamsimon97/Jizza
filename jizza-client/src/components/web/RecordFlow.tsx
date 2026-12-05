@@ -20,7 +20,7 @@ import type { BrowserAgent } from '@/api/web'
  * Record in Chrome, review, then either save as a module or (from the builder) put the steps into
  * the workflow being built. A recording that was already started can be reopened with {@code recordingId}.
  */
-export function RecordFlow({ open, mode, recordingId, withJizza, onClose, onSaved, onInsert }: {
+export function RecordFlow({ open, mode, recordingId, withJizza, onClose, onSaved, onInsert, onAttach, attachLabel, defaults }: {
   open: boolean
   /** Record with Jizza: the browser also records a video, and the AI suggests workflows from it. */
   withJizza?: boolean
@@ -29,12 +29,18 @@ export function RecordFlow({ open, mode, recordingId, withJizza, onClose, onSave
   onClose: () => void
   onSaved?: (workflowId: string) => void
   onInsert?: (graph: { nodes: unknown[]; edges: unknown[] }) => void
+  /** Insert mode: hands over the finished recording itself instead of its steps as a graph. */
+  onAttach?: (recordingId: string) => void
+  /** The button that hands it over ("Add steps to the path"). */
+  attachLabel?: string
+  /** What the start form begins with: the browser, the page and the name. */
+  defaults?: { deviceId?: string | null; url?: string | null; name?: string }
 }) {
   const client = useQueryClient()
   const [id, setId] = useState<string | undefined>(recordingId)
-  const [browserId, setBrowserId] = useState('')
-  const [url, setUrl] = useState('https://')
-  const [name, setName] = useState('')
+  const [browserId, setBrowserId] = useState(defaults?.deviceId ?? '')
+  const [url, setUrl] = useState(defaults?.url || 'https://')
+  const [name, setName] = useState(defaults?.name ?? '')
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -105,7 +111,9 @@ export function RecordFlow({ open, mode, recordingId, withJizza, onClose, onSave
         <div className="flex items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={() => discard.mutate()} loading={discard.isPending}>Discard</Button>
           {mode === 'insert'
-            ? <Button disabled={!canSave} loading={insert.isPending} onClick={() => insert.mutate()}>Add steps to workflow</Button>
+            ? onAttach
+              ? <Button disabled={!canSave} onClick={() => { onAttach(id!); close() }}>{attachLabel ?? 'Add these steps'}</Button>
+              : <Button disabled={!canSave} loading={insert.isPending} onClick={() => insert.mutate()}>Add steps to workflow</Button>
             : editing
               ? (
                 <div className="flex items-center gap-2">

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.util.Json;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -222,6 +223,12 @@ final class StepCompiler {
     final java.util.Deque<Condition> openConditions = new java.util.ArrayDeque<>();
     int row = 1;
     int loops;
+    /** The node each recorded step became, by its seq: where its paths start. */
+    final Map<Integer, String> bySeq = new HashMap<>();
+    /** The last step placed on each path so far, by its step and way out. */
+    final Map<String, String> pathLast = new HashMap<>();
+    /** Choice paths ended: their ends join the steps that follow the choice step. */
+    final Map<String, List<String[]>> choiceEnds = new LinkedHashMap<>();
 
     Build(UUID desktop, boolean inline, List<JsonNode> steps, Map<String, Variable> variables,
           Build parent, Loop loop) {
@@ -367,11 +374,89 @@ final class StepCompiler {
           tails.to(id);
           continue;
         }
+        JsonNode path = step.path("meta").path("path");
+        if (web && path.isObject() && path.path("parent").canConvertToInt()) {
+          String parent = bySeq.get(path.get("parent").asInt());
+          if (parent != null && placeOnPath(step, i, label, action, parent, path)) continue;
+        }
         step(step, i, label, action);
       }
+      joinChoicePaths();
     }
 
-    private void step(JsonNode step, int i, String label, String action) {
+    /**
+     * The end of each choice path goes on to where its choice step's usual way out goes, so the
+     * workflow carries on the same after any choice; with none yet, to whatever comes next.
+     */
+    void joinChoicePaths() {
+      for (Map.Entry<String, List<String[]>> ends : choiceEnds.entrySet()) {
+        String parent = ends.getKey().substring(0, ends.getKey().indexOf('|'));
+        String onward = null;
+        for (JsonNode edge : edges) {
+          if (parent.equals(edge.path("from").asText()) && !edge.hasNonNull("branch")) {
+            onward = edge.path("to").asText();
+          }
+        }
+        for (String[] end : ends.getValue()) {
+          if (onward == null) {
+            tails.add(end);
+            continue;
+          }
+          ObjectNode edge = edge(end[0], onward);
+          if (end[1] != null) edge.put("branch", end[1]);
+          edges.add(edge);
+        }
+      }
+      choiceEnds.clear();
+    }
+
+    /**
+     * A step recorded on a path ({@code meta.path}): on a side path of its parent step (a popup a
+     * field set off) or on the path of one of its choices. Its parent gets the path in its config,
+     * and the step goes after the path's previous step, or first on the path.
+     *
+     * @return false when the parent can't have this path: the step then goes on the main line
+     */
+    private boolean placeOnPath(JsonNode step, int i, String label, String action, String parent,
+                                JsonNode path) {
+      ObjectNode config = configOf(parent);
+      if (config == null || !action.startsWith("browser.")) return false;
+      String parentAction = config.path("action").asText("");
+      String choice = textOf(path.get("choice"));
+      String branch;
+      if (choice != null) {
+        if (!CHOICE_ACTIONS.contains(parentAction)) return false;
+        ArrayNode choices = config.has("choicePaths") && config.get("choicePaths").isArray()
+            ? (ArrayNode) config.get("choicePaths") : config.putArray("choicePaths");
+        boolean known = false;
+        for (JsonNode c : choices) known |= c.asText("").strip().equalsIgnoreCase(choice);
+        if (!known) choices.add(choice);
+        branch = "choice:" + choice;
+      } else {
+        branch = "path:" + sidePathId(config, path);
+      }
+      String key = parent + "|" + branch.toLowerCase(java.util.Locale.ROOT);
+      List<String[]> main = tails.open();
+      String last = pathLast.get(key);
+      if (last == null) tails.only(parent, branch);
+      else tails.only(last, null);
+      // A step on a path ends the condition it would close on the main line no differently.
+      pathLast.put(key, step(step, i, label, action));
+      if (choice != null) choiceEnds.put(key, tails.open());
+      tails.set(main);
+      return true;
+    }
+
+    private ObjectNode configOf(String id) {
+      for (JsonNode node : nodes) {
+        if (id.equals(node.path("id").asText()) && node.path("config").isObject()) {
+          return (ObjectNode) node.get("config");
+        }
+      }
+      return null;
+    }
+
+    private String step(JsonNode step, int i, String label, String action) {
       int index = i + 1;
       String variable = variableOf(step);
       String id;
@@ -468,6 +553,7 @@ final class StepCompiler {
       if (disabled) config.put("disabled", true);
       if (step.path("optional").asBoolean(false)) config.put("optional", true);
       nodes.add(node(id, "DEVICE_ACTION", label, config, row++));
+      if (step.path("seq").canConvertToInt()) bySeq.put(step.get("seq").asInt(), id);
       tails.to(id);
       if (LAYER.equals(action)) {
         // A device layer goes on along the path of the button clicked while recording (else
@@ -488,6 +574,7 @@ final class StepCompiler {
             })
             .put("value", "{{ nodes." + id + "." + outputKey + " }}"));
       }
+      return id;
     }
 
     /**
@@ -923,7 +1010,7 @@ final class StepCompiler {
   private static final Pattern FIELD_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,63}");
   private static final Set<String> RESERVED_CONFIG = Set.of("action", "version", "inputs", "list",
       "preset", "target", "disabled", "optional", "ifCheck", "recorded", "requiredInputs", "onOutcome", "readAs", "poll",
-      "variable", "note", "tooLarge", "eachList");
+      "variable", "note", "tooLarge", "eachList", "paths", "choicePaths");
 
   /** A condition being compiled: its branch node, and the open paths where its steps run when
    *  it holds ended, once its "Otherwise" starts. */
@@ -965,6 +1052,10 @@ final class StepCompiler {
       return new java.util.ArrayList<>(open);
     }
 
+    void set(List<String[]> tails) {
+      open = new java.util.ArrayList<>(tails);
+    }
+
     void to(String id) {
       for (String[] tail : open) {
         ObjectNode edge = edge(tail[0], id);
@@ -973,6 +1064,54 @@ final class StepCompiler {
       }
       from(id);
     }
+  }
+
+  /** Steps whose choices may each have a path of their own. */
+  static final Set<String> CHOICE_ACTIONS = Set.of("browser.clickOneOf", "browser.selectOption",
+      "browser.selectRadio", "browser.chooseOption");
+
+  /**
+   * The side path of {@code config}'s step that a recorded step belongs to: the one with its id, or
+   * with the same field, value and trigger; else a new one, added to the step's paths.
+   */
+  static String sidePathId(ObjectNode config, JsonNode path) {
+    ArrayNode paths = config.has("paths") && config.get("paths").isArray()
+        ? (ArrayNode) config.get("paths") : config.putArray("paths");
+    String id = textOf(path.get("id"));
+    String field = textOf(path.get("field"));
+    String value = textOf(path.get("value"));
+    String on = "always".equals(path.path("on").asText("")) && value != null ? "always" : "popup";
+    Set<String> taken = new HashSet<>();
+    for (JsonNode p : paths) {
+      String pid = p.path("id").asText("");
+      taken.add(pid);
+      if (id != null && id.equals(pid)) return pid;
+      if (id == null && java.util.Objects.equals(field, textOf(p.get("field")))
+          && java.util.Objects.equals(value == null ? null : value.toLowerCase(java.util.Locale.ROOT),
+              textOf(p.get("value")) == null ? null
+                  : textOf(p.get("value")).toLowerCase(java.util.Locale.ROOT))
+          && on.equals(p.path("on").asText("popup"))) {
+        return pid;
+      }
+    }
+    if (id == null || !com.jizza.engine.api.workflow.graph.PathSteps.validId(id) || taken.contains(id)) {
+      int n = paths.size() + 1;
+      while (taken.contains("p" + n)) n++;
+      id = "p" + n;
+    }
+    ObjectNode added = paths.addObject().put("id", id).put("on", on);
+    if (field != null) added.put("field", field);
+    if (value != null) added.put("value", value);
+    String label = textOf(path.get("label"));
+    if (label != null) added.put("label", label);
+    if (path.path("waitMs").canConvertToInt()) added.put("waitMs", path.get("waitMs").asInt());
+    return id;
+  }
+
+  private static String textOf(JsonNode node) {
+    if (node == null || node.isNull() || node.isMissingNode() || node.isContainerNode()) return null;
+    String s = node.asText("").strip();
+    return s.isEmpty() ? null : s;
   }
 
   private static String keptId(JsonNode step) {
