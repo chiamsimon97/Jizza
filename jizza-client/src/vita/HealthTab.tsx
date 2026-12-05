@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   Activity, BedDouble, ChevronDown, Droplet, ClipboardList, FileText, FlaskConical, FolderInput, HeartPulse, Home as HomeIcon, IdCard, MessageSquare, NotebookPen,
   Pill, Plus, Scale, Settings as SettingsIcon, Share2, ShieldPlus, Stethoscope, Syringe, Target, TriangleAlert, UserPlus, type LucideIcon,
-  CalendarRange,
+  CalendarRange, Compass,
 } from 'lucide-react'
 import { vitaApi } from '@/api/vita'
+import { AreaIntro, IntroButton, useIntroTour } from '@/components/intro/AreaIntro'
+import { vitaIntroSlides, vitaIsEmpty } from './intro'
 import { Button } from '@/components/ui/Button'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { fieldClass } from '@/components/ui/SlideOver'
@@ -75,10 +77,22 @@ export function HealthTab({ agent }: { agent: AgentDto }) {
   const [addMedicine, setAddMedicine] = useState(false)
   const [addDocument, setAddDocument] = useState(false)
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  // The intro opens by itself while one's own record is empty.
+  const selfId = people?.find(p => p.kind === 'self' && p.status === 'active')?.id
+  const selfHome = useQuery({ queryKey: vitaKeys.home(selfId ?? ''), queryFn: () => vitaApi.home(selfId!), enabled: !!selfId })
+  const tour = useIntroTour('health', !!selfHome.data && vitaIsEmpty(selfHome.data))
 
   // Wait for the shared records too, so a shared person's link never flashes the caller's own record.
   if (isLoading || sharedWithMe.isLoading) return <SkeletonRows rows={4} />
   if (error || !people) return <LoadFailed text={`Could not open ${agent.name}’s Health tab.`} onRetry={() => refetch()} />
+
+  if (tour.show && selfId) {
+    return (
+      <AreaIntro area="health" agentName={agent.name} heading="Health" slides={vitaIntroSlides(agent.name, selfId)}
+        onFinish={s => { tour.finish(s); qc.invalidateQueries({ queryKey: vitaKeys.all }) }} />
+    )
+  }
 
   const { open, past } = splitPeople(people)
   const all = [...open, ...past]
@@ -134,6 +148,7 @@ export function HealthTab({ agent }: { agent: AgentDto }) {
           </select>
         </label>
         <span className="ml-auto flex items-center gap-1">
+          {selfId && <IntroButton icon={Compass} onClick={tour.reopen} />}
           {!closed && <AddMenu scope={share} onReading={k => { go('vitals'); setAddReading(k) }} onVisit={() => { go('visits'); setAddVisit(true) }} onMedicine={() => { go('medicines'); setAddMedicine(true) }} onDocument={() => { go('documents'); setAddDocument(true) }}
             onCondition={() => go('conditions')} onAllergy={() => go('allergies')} onVaccination={() => go('vaccinations')} onStay={() => go('surgeries')} />}
           <button type="button" onClick={askVita} title={`Ask ${agent.name} about this screen`}

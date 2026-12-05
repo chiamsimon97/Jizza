@@ -231,7 +231,8 @@ describe('Home', () => {
     renderTab()
     const banner = await screen.findByRole('alert', { name: 'Act today' })
     expect(banner).toHaveTextContent('Act today. This is at a level where doctors advise urgent care.')
-    fireEvent.click(within(banner).getByRole('button', { name: 'chest pain' }))
+    // The signs come from Settings, which can arrive after the banner.
+    fireEvent.click(await within(banner).findByRole('button', { name: 'chest pain' }))
     fireEvent.click(within(banner).getByRole('button', { name: 'Yes, one of these now' }))
     await waitFor(() => expect(answer).toHaveBeenCalledWith('p-me', 'm1', true, true))
     expect(await screen.findByRole('alert', { name: 'Call now' })).toHaveTextContent('Call 112')

@@ -1,3 +1,5 @@
+import { AreaIntro, IntroButton, useIntroTour } from '@/components/intro/AreaIntro'
+import { portfolioIntroSlides, portfolioIsEmpty } from './intro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -69,10 +71,18 @@ export function PortfolioTab({ agent }: { agent: AgentDto }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: financeKeys.profile }),
   })
 
+  const tour = useIntroTour('finance', !!profile && portfolioIsEmpty(profile))
+
   if (isLoading) return <SkeletonRows rows={4} />
   if (error || !profile) return <p className="text-sm text-red-600">Could not open {agent.name}'s Portfolio. Try again in a moment.</p>
 
   const sample = scope.sample === '1'
+  if (tour.show && !sample) {
+    return (
+      <AreaIntro area="finance" agentName={agent.name} heading="Portfolio" slides={portfolioIntroSlides(agent.name, profile)}
+        onFinish={s => { tour.finish(s); qc.invalidateQueries({ queryKey: financeKeys.all }) }} />
+    )
+  }
   const shown = sample ? SAMPLE_PROFILE : profile
   const advanced = profile.settings.advanced
   const hidden = profile.settings.hideAmounts
@@ -143,6 +153,7 @@ export function PortfolioTab({ agent }: { agent: AgentDto }) {
                     <Compass className="h-3.5 w-3.5" aria-hidden /> Setup guide
                   </button>
                 )}
+                {!sample && <IntroButton icon={Sparkles} onClick={tour.reopen} />}
                 <button type="button" onClick={() => hide.mutate(!hidden)} aria-pressed={hidden}
                   className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800">
                   {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
