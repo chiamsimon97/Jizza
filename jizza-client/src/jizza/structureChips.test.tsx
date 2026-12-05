@@ -41,7 +41,7 @@ describe('StructureChips', () => {
   it('reads chips from a reply and ignores a malformed one', () => {
     const out = execute([
       { type: 'structure_saved', payload: chip },
-      { type: 'structure_saved', payload: { agentName: 'Cato' } },
+      { type: 'structure_saved', payload: { agentName: 'Cato' } as unknown as StructureChip },
     ], false)
     expect(out.structureChips).toEqual([chip])
     expect(out.steps).toEqual([])

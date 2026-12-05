@@ -238,6 +238,7 @@ function describe(action: UiAction): string {
     case 'vita_form': return 'Vita put a form in the chat'
     case 'cato_form': return 'Cato put a form in the chat'
     case 'org_job_draft': return `Drafted a job for ${action.payload.organization}`
+    case 'structure_saved': return `Saved to ${action.payload.agentName}`
   }
 }
 
