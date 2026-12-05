@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, ChevronDown, ChevronRight, MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Compass, MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { catoApi, type CatoFormDef, type CatoPath, type CatoRow } from '@/api/cato'
 import { AppraisalView, GoalDetail, SettingsView, SkillsMapPanel } from './GrowthViews'
 import { CvView, DocumentsView, JobsView } from './JobViews'
@@ -18,7 +18,9 @@ import { setChatDraft } from '@/jizza/chatDraft'
 import { useAssistantStore } from '@/jizza/assistantStore'
 import { errorText } from '@/vita/data'
 import type { AgentDto } from '@/types'
+import { AreaIntro, IntroButton, useIntroTour } from '@/components/intro/AreaIntro'
 import { CatoFields } from './CatoFields'
+import { workIntroSlides, workIsEmpty } from './intro'
 import { bodyOf, choiceLabel, durationLabel, missing, monthLabel, rupees, sourceLabel, spanLabel, startValues, whenLabel, type FormValues } from './form'
 import { WORK_VIEWS, findWorkView, type WorkView, type WorkViewKey } from './nav'
 import { catoKeys } from './queryKeys'
@@ -32,6 +34,15 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
   const [params, setParams] = useSearchParams()
   const view = findWorkView(params.get('view'))
   const open = (key: WorkViewKey) => setParams(key === 'home' ? {} : { view: key }, { replace: false })
+  const qc = useQueryClient()
+  const home = useQuery({ queryKey: catoKeys.home, queryFn: catoApi.home })
+  const tour = useIntroTour('professional', !!home.data && workIsEmpty(home.data))
+  if (tour.show) {
+    return (
+      <AreaIntro area="professional" agentName={agent.name} heading="Work" slides={workIntroSlides(agent.name)}
+        onFinish={s => { tour.finish(s); qc.invalidateQueries({ queryKey: catoKeys.all }) }} />
+    )
+  }
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       <nav aria-label="Work views" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:w-48 lg:shrink-0 lg:flex-col lg:overflow-visible">
@@ -47,6 +58,7 @@ export function WorkTab({ agent }: { agent: AgentDto }) {
             </button>
           )
         })}
+        <span className="shrink-0 lg:mt-2"><IntroButton icon={Compass} onClick={tour.reopen} /></span>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <ErrorBoundary>
