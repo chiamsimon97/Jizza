@@ -12,6 +12,18 @@ import {
 
 export const CARD_W = 248
 export const CARD_H = 76
+/** A row inside a card for each path (side, async or choice) the step has, its port level with it. */
+export const PORT_ROW = 26
+const PORT_PAD = 8
+
+/** The ports listed as rows inside a step's card: its side paths, choice paths and async sub wires. */
+export const portRows = (exits: ExitKey[]): string[] => exits.filter(isPathExit)
+
+/** How tall a step's card is: the usual card, plus a row per path it has. */
+export const cardHeight = (exits: ExitKey[]): number => {
+  const n = portRows(exits).length
+  return n ? CARD_H + n * PORT_ROW + PORT_PAD : CARD_H
+}
 const COL = 288
 const ROW = 136
 const PAD = 56
@@ -183,31 +195,45 @@ export function wiresLayout<N extends BoardNode>(
   }
   roots.forEach((r, i) => { if (i > 0) cursor += 0.25; walk(r) })
 
+  // A card with paths is taller, so each row starts below the tallest card of the row above.
+  const height = new Map(graph.nodes.map(n => [n.id, cardHeight(rules.exits(n))]))
+  const tallest = new Map<number, number>()
+  for (const id of ids) tallest.set(depth.get(id) ?? 0, Math.max(tallest.get(depth.get(id) ?? 0) ?? 0, height.get(id)!))
+  const top = [PAD]
+  for (let d = 1; d <= Math.max(0, ...tallest.keys()); d++) top[d] = top[d - 1] + (tallest.get(d - 1) ?? CARD_H) + ROW - CARD_H
   const at = new Map<string, Box>()
   let right = 0
   let bottom = 0
   for (const id of ids) {
-    const box = placedAt(byId.get(id)!.config) ?? { x: Math.round(PAD + (col.get(id) ?? 0) * COL), y: PAD + (depth.get(id) ?? 0) * ROW }
+    const box = placedAt(byId.get(id)!.config) ?? { x: Math.round(PAD + (col.get(id) ?? 0) * COL), y: top[depth.get(id) ?? 0] }
     right = Math.max(right, box.x + CARD_W)
-    bottom = Math.max(bottom, box.y + CARD_H)
+    bottom = Math.max(bottom, box.y + height.get(id)!)
     at.set(id, box)
   }
-  // Each side path in a column to the right of its step, from the step's row down, clear of the rest.
-  const clash = (b: Box) => [...at.values()].some(o => Math.abs(o.x - b.x) < CARD_W + 16 && Math.abs(o.y - b.y) < CARD_H + 16)
+  // Each side path or async sub wire in a column to the right of its step, starting just below its
+  // port so its wire leaves level, clear of the rest. The lowest port's goes nearest, so the wires
+  // of the ports above it pass over its steps.
+  const clash = (b: Box) => [...at].some(([id, o]) => Math.abs(o.x - b.x) < CARD_W + 16 && b.y < o.y + height.get(id)! + 16 && o.y < b.y + CARD_H + 16)
   const chains = new Map<string, string[]>()
-  for (const [id, s] of side) chains.set(`${s.parent}:${s.pathId}`, [...(chains.get(`${s.parent}:${s.pathId}`) ?? []), id])
-  for (const chain of chains.values()) {
+  for (const [id, s] of side) chains.set(`${s.parent}:${s.exit}`, [...(chains.get(`${s.parent}:${s.exit}`) ?? []), id])
+  const portIndex = (parent: string, exit: string) => Math.max(0, portRows(rules.exits(byId.get(parent)!)).indexOf(exit))
+  const ordered = [...chains.values()].sort((a, b) => {
+    const [sa, sb] = [side.get(a[0])!, side.get(b[0])!]
+    return sa.parent === sb.parent ? portIndex(sb.parent, sb.exit) - portIndex(sa.parent, sa.exit) : sa.parent < sb.parent ? -1 : 1
+  })
+  for (const chain of ordered) {
     chain.sort((a, b) => side.get(a)!.index - side.get(b)!.index)
-    const parent = side.get(chain[0])!.parent
+    const { parent, exit } = side.get(chain[0])!
     const base = at.get(parent) ?? { x: PAD, y: PAD }
+    const y0 = byId.has(parent) ? exitPoint(rules.exits(byId.get(parent)!), base, exit)[1] + 22 : base.y
     const free = chain.filter(id => !placedAt(byId.get(id)!.config))
     let k = 1
-    while (k < 40 && free.some(id => clash({ x: base.x + k * COL, y: base.y + side.get(id)!.index * ROW }))) k++
+    while (k < 40 && free.some(id => clash({ x: base.x + k * COL, y: y0 + side.get(id)!.index * ROW }))) k++
     for (const id of chain) {
-      const box = placedAt(byId.get(id)!.config) ?? { x: base.x + k * COL, y: base.y + side.get(id)!.index * ROW }
+      const box = placedAt(byId.get(id)!.config) ?? { x: base.x + k * COL, y: y0 + side.get(id)!.index * ROW }
       depth.set(id, (depth.get(parent) ?? 0) + side.get(id)!.index)
       right = Math.max(right, box.x + CARD_W)
-      bottom = Math.max(bottom, box.y + CARD_H)
+      bottom = Math.max(bottom, box.y + height.get(id)!)
       at.set(id, box)
     }
   }
@@ -217,33 +243,39 @@ export function wiresLayout<N extends BoardNode>(
 
 /**
  * Where an exit's socket sits: spread along the bottom of the card, first exit on the left. A side
- * path's or choice path's port sits on the card's right edge instead, top to bottom.
+ * path's, async sub wire's or choice path's port sits on the card's right edge instead, level with
+ * its row in the card.
  */
 export function exitPoint(exits: ExitKey[], box: Box, branch: ExitKey): Point {
   if (isPathExit(branch)) {
-    const ports = exits.filter(isPathExit)
-    const j = Math.max(0, ports.indexOf(branch))
-    return [box.x + CARD_W, Math.round(box.y + (CARD_H * (j + 1)) / (ports.length + 1))]
+    const j = Math.max(0, portRows(exits).indexOf(branch))
+    return [box.x + CARD_W, box.y + CARD_H + j * PORT_ROW + PORT_ROW / 2]
   }
   const own = exits.filter(b => !isPathExit(b))
   const i = Math.max(0, own.indexOf(branch))
-  return [Math.round(box.x + (CARD_W * (i + 1)) / (own.length + 1)), box.y + CARD_H]
+  return [Math.round(box.x + (CARD_W * (i + 1)) / (own.length + 1)), box.y + cardHeight(exits)]
 }
 
+/** A step on a sub wire: its step, the sub wire (side path or async), its exit and its place on it. */
+export interface SideChainStep { parent: string; pathId: string; index: number; kind: 'path' | 'async'; exit: string }
+
 /**
- * The steps on side paths, each with its step, its path and its place on the path: the first step
- * hangs off a "path:<id>" exit, the rest follow by plain wires while nothing else leads in.
+ * The steps on side paths and async sub wires, each with its step, its sub wire and its place on
+ * it: the first step hangs off a "path:<id>" or "async:<id>" exit, the rest follow by plain wires
+ * while nothing else leads in.
  */
-export function sideChains(graph: BoardGraph): Map<string, { parent: string; pathId: string; index: number }> {
-  const out = new Map<string, { parent: string; pathId: string; index: number }>()
+export function sideChains(graph: BoardGraph): Map<string, SideChainStep> {
+  const out = new Map<string, SideChainStep>()
   const ids = new Set(graph.nodes.map(n => n.id))
   for (const e of graph.edges) {
-    if (typeof e.branch !== 'string' || !e.branch.startsWith('path:') || !ids.has(e.to) || out.has(e.to)) continue
+    const kind = typeof e.branch !== 'string' ? null : e.branch.startsWith('path:') ? 'path' as const : e.branch.startsWith('async:') ? 'async' as const : null
+    if (!kind || !ids.has(e.to) || out.has(e.to)) continue
+    const exit = e.branch as string
     let id: string | undefined = e.to
     let index = 0
     while (id && ids.has(id) && !out.has(id) && id !== e.from) {
       if (graph.edges.filter(x => x.to === id).length !== 1) break
-      out.set(id, { parent: e.from, pathId: e.branch.slice(5), index })
+      out.set(id, { parent: e.from, pathId: exit.slice(kind.length + 1), index, kind, exit })
       const at: string = id
       id = graph.edges.find(x => x.from === at && x.branch === null)?.to
       index++
@@ -272,12 +304,15 @@ export function portRoute(a: Point, b: Point): Route {
   return { pts, d: rounded(pts), mid }
 }
 
-/** A side path's way back: from under its last step round to the right edge of the step it came from. */
-export function returnRoute(last: Box, parent: Box, port: Point): Route {
+/**
+ * A side path's way back: from under its last step round to the right edge of the step it came
+ * from, just under the port it left by. {@code parentH} is how tall that step's card is.
+ */
+export function returnRoute(last: Box, parent: Box, port: Point, parentH = CARD_H): Route {
   const a: Point = [last.x + CARD_W / 2, last.y + CARD_H]
-  const below = Math.max(a[1], parent.y + CARD_H) + 18
+  const below = Math.max(a[1], parent.y + parentH) + 18
   const x = parent.x + CARD_W
-  const y = Math.min(parent.y + CARD_H - 10, port[1] + 14)
+  const y = Math.min(parent.y + parentH - 6, port[1] + 10)
   const lane = Math.min(last.x - 14, x + 28)
   const pts: Point[] = [a, [a[0], below], [lane, below], [lane, y], [x, y]]
   return { pts, d: rounded(pts), mid: [Math.round((a[0] + lane) / 2), below] }

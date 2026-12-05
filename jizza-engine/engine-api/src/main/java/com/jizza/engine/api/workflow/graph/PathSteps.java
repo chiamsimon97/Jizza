@@ -25,11 +25,18 @@ import java.util.regex.Pattern;
  * {@code "choice:<name>"} and listed in {@code config.choicePaths}. The run takes it when the step
  * chose that option; any other choice takes the usual way out.
  *
+ * <p>An <b>async sub wire</b> ({@code "async:<id>"}, listed in {@code config.asyncPaths}) may leave
+ * any step but Start and End: when the step finishes (and, with a {@code choice}, only when the step
+ * chose it) it starts a sub thread that nothing on the main line waits for. It holds no browser
+ * steps: the main line goes on using the run's browser, and two threads can't share a tab.
+ *
  * <p>Which path runs is decided by what the page did, never by AI.
  */
 public final class PathSteps {
   public static final String SIDE = "path:";
   public static final String CHOICE = "choice:";
+  /** An async sub wire: starts a sub thread that nothing waits for. */
+  public static final String ASYNC = "async:";
   public static final int DEFAULT_WAIT_MS = 2_000;
   public static final int MAX_WAIT_MS = 10_000;
   public static final int MAX_PATHS = 30;
@@ -55,6 +62,60 @@ public final class PathSteps {
       if (label != null && !label.isBlank()) return label;
       return field == null ? "the step" : field;
     }
+  }
+
+  /** One async sub wire as the step lists it. */
+  public record AsyncPath(String id, String choice, String label) {
+    public String name() {
+      if (label != null && !label.isBlank()) return label;
+      return choice == null ? "the step" : choice;
+    }
+  }
+
+  /** The step's async sub wires, in order; entries without a usable id are left out. */
+  public static List<AsyncPath> asyncPaths(WorkflowNode node) {
+    List<AsyncPath> out = new ArrayList<>();
+    if (node == null || node.config() == null || node.type() == NodeType.TRIGGER
+        || node.type() == NodeType.END) {
+      return out;
+    }
+    for (JsonNode p : node.config().path("asyncPaths")) {
+      String id = p.path("id").asText("").strip();
+      if (validId(id)) out.add(new AsyncPath(id, text(p.get("choice")), text(p.get("label"))));
+    }
+    return out;
+  }
+
+  public static boolean isAsyncEdge(WorkflowEdge edge) {
+    return edge != null && edge.branch() != null && edge.branch().startsWith(ASYNC);
+  }
+
+  public static String asyncId(WorkflowEdge edge) {
+    return isAsyncEdge(edge) ? edge.branch().substring(ASYNC.length()) : null;
+  }
+
+  /** The steps of one async sub wire, in order (see {@link #chain}). */
+  public static List<WorkflowNode> asyncChain(WorkflowGraph graph, String stepId, String pathId) {
+    return line(graph, stepId, ASYNC + pathId);
+  }
+
+  /** Every step on some async sub wire. */
+  public static Set<String> asyncPathStepIds(WorkflowGraph graph) {
+    Set<String> out = new LinkedHashSet<>();
+    for (WorkflowEdge edge : graph.edges()) {
+      if (!isAsyncEdge(edge)) continue;
+      for (WorkflowNode node : asyncChain(graph, edge.from(), asyncId(edge))) out.add(node.id());
+    }
+    return out;
+  }
+
+  /**
+   * Whether an async sub wire of {@code node} starts now that the step is done: always, or with a
+   * choice only when the step chose it.
+   */
+  public static boolean asyncFires(WorkflowNode node, AsyncPath path, JsonNode output) {
+    if (path.choice() == null) return true;
+    return same(path.choice(), chosen(node, output));
   }
 
   public static boolean isBrowserStep(WorkflowNode node) {
@@ -119,9 +180,13 @@ public final class PathSteps {
    * validator refuses those.
    */
   public static List<WorkflowNode> chain(WorkflowGraph graph, String stepId, String pathId) {
+    return line(graph, stepId, SIDE + pathId);
+  }
+
+  private static List<WorkflowNode> line(WorkflowGraph graph, String stepId, String branch) {
     List<WorkflowNode> out = new ArrayList<>();
     String next = graph.outgoing(stepId).stream()
-        .filter(e -> (SIDE + pathId).equals(e.branch())).map(WorkflowEdge::to)
+        .filter(e -> branch.equals(e.branch())).map(WorkflowEdge::to)
         .findFirst().orElse(null);
     Set<String> seen = new LinkedHashSet<>();
     while (next != null && seen.add(next) && out.size() <= MAX_PATH_STEPS) {

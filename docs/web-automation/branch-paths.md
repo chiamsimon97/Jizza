@@ -34,3 +34,25 @@ A recorded step on a path carries `meta.path = {parent: <seq>, id?, field?, valu
 (the parent by its place in the steps). Review edits: `{op: "path", seq, path | null}` and
 `{op: "attachRecording", seq, recordingId, path}` (Record a path from the walkthrough). Record with
 Jizza keeps a recorded step's path when the AI keeps both it and its parent.
+
+## Wire kinds and async sub wires
+
+Agreed on the sample https://claude.ai/artifact/6bLQ2xCqeafWQ32d9cLkqT.
+
+| Wire | Edge | Look in the builder | Who waits |
+|---|---|---|---|
+| Main | plain (and yes/no, cases…) | solid, heavy | each step waits for the one before |
+| Sync sub wire | `path:<id>` (side path) | amber, dashed, ⏸ at the port, return arrow | the step that fired it |
+| Async sub wire | `async:<id>` | violet, dotted, ↯ at the port, open end | nobody |
+| Choice | `choice:<name>` | teal, solid | it is the main thread |
+
+Marks move along a wire only when its step, the wire or its path is picked.
+
+Async sub wires (`config.asyncPaths: [{id, choice?, label?}]`) may leave any step but Start and
+End. When the step finishes they start their sub thread; with a `choice`, only when the step chose
+it. The sub thread is a straight line with no way out of its last step, nothing else leads into it,
+it has no paths of its own and no browser steps (the main line keeps the run's browser). Its steps
+run like any step (HTTP, connector, MCP, agent and script steps on their own threads); nothing on the
+main line waits for them, but the run is done only when they are. A failing sub-thread step is
+marked failed, the rest of its sub thread is skipped, an INFO notification says so, and the run
+carries on (`SagaWorkflowEngine.subThreadFailed`).

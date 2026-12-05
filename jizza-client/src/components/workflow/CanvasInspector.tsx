@@ -99,7 +99,7 @@ function usePanelWidth() {
   return { panel, width, handle: { onPointerDown, onKeyDown } }
 }
 
-export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mcpServers, functions, workflows, issues: extraIssues, step, runSteps, readOnly, lockedIn, onUnlock, focusNote, askJizza, onDirty, onSave, onBranchByButton, onRecordPath, onClose }: {
+export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mcpServers, functions, workflows, issues: extraIssues, step, runSteps, readOnly, lockedIn, onUnlock, focusNote, askJizza, onDirty, onSave, onBranchByButton, onRecordPath, pickedPath, onPickPath, onClose }: {
   node: CanvasNode; graph: CanvasGraph; agents?: AgentDto[]; tools?: ToolOption[]; workflows?: WorkflowOption[]
   /** The MCP servers added under Connectors, for the MCP tool step. */
   mcpServers?: McpServer[]
@@ -125,6 +125,9 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
   onBranchByButton?: (edited: CanvasGraph) => void
   /** Saves the step and records steps in Chrome onto one of its paths (a "path:<id>" or "choice:<name>" exit). */
   onRecordPath?: (edited: CanvasGraph, branch: ExitKey) => void
+  /** The path picked in the step's Paths, by its exit, so its wire comes alive on the canvas. */
+  pickedPath?: ExitKey
+  onPickPath?: (branch: ExitKey | null) => void
   onClose: () => void
 }) {
   const [graph, setGraph] = useState(canvas)
@@ -333,9 +336,11 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
               layer={{ graph, onGraph: g => onChange(g) }} />
           : <DeviceActionFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />)}
 
-        {node.config.preset === 'web' && isBrowserStep(node) && (
+        {/* Every step but Start and End can have async sub wires; browser steps side and choice paths too. */}
+        {node.type !== 'TRIGGER' && node.type !== 'END' && (
           <PathsSection node={node} graph={graph} readOnly={readOnly} onGraph={g => onChange(g)}
-            onRecord={onRecordPath && !readOnly ? (g, branch) => onRecordPath(g, branch) : undefined} />
+            onRecord={onRecordPath && !readOnly && node.config.preset === 'web' && isBrowserStep(node) ? (g, branch) => onRecordPath(g, branch) : undefined}
+            picked={pickedPath} onPick={onPickPath} />
         )}
 
         {node.type === 'TRANSFORM' && (

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { AgentLogo } from '@/components/brand/AgentLogo'
 import type { AgentDto } from '@/types'
-import { NODE_META, PALETTE, casesOf, groupOf, isCheckStep, isLayerStep, layerButtonsOf, parsePathExit, pathsOf, sidePathLabel, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry } from './canvasModel'
+import { NODE_META, PALETTE, asyncPathLabel, asyncPathsOf, casesOf, groupOf, isCheckStep, isLayerStep, layerButtonsOf, parsePathExit, pathsOf, sidePathLabel, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry } from './canvasModel'
 import { fieldsOf } from './moduleContract'
 
 export type Exit = ExitKey
@@ -23,6 +23,10 @@ export function exitLabel(b: Exit, node?: CanvasNode): string {
   if (b === 'approved' || b === 'rejected') return b
   const path = parsePathExit(b)
   if (path?.kind === 'choice') return path.name
+  if (path?.kind === 'async') {
+    const p = asyncPathsOf(node).find(x => x.id === path.id)
+    return p ? asyncPathLabel(p) : 'async sub wire'
+  }
   if (path?.kind === 'path') {
     const p = pathsOf(node).find(x => x.id === path.id)
     return p ? sidePathLabel(node, p) : 'side path'

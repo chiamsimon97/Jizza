@@ -963,6 +963,9 @@ public class SagaWorkflowEngine implements WorkflowEngine,
       case PERMANENT_FAILURE -> {
         checkpoint(runId, nodeId, RunStepStatus.FAILED, stepInput, null, attempt,
             outcome.message(), stepStarted);
+        if (onSubThread(graph, nodeId)) {
+          return subThreadFailed(current, graph, node, context, outcome.message());
+        }
         return handleExhausted(current, node, context, outcome.message());
       }
       case RETRYABLE -> {
@@ -970,6 +973,10 @@ public class SagaWorkflowEngine implements WorkflowEngine,
         checkpoint(runId, nodeId, RunStepStatus.FAILED, stepInput, null, attempt,
             outcome.message(), stepStarted);
         if (attempt >= maxAttempts) {
+          if (onSubThread(graph, nodeId)) {
+            return subThreadFailed(current, graph, node, context,
+                outcome.message() + " (after " + attempt + " attempts)");
+          }
           return handleExhausted(current, node, context,
               outcome.message() + " (after " + attempt + " attempts)");
         }
@@ -1212,7 +1219,19 @@ public class SagaWorkflowEngine implements WorkflowEngine,
     if (choice != null) {
       context.recordBranch(node.id(), com.jizza.engine.api.workflow.graph.PathSteps.CHOICE + choice);
     }
+    java.util.Map<String, com.jizza.engine.api.workflow.graph.PathSteps.AsyncPath> asyncs =
+        new java.util.HashMap<>();
+    com.jizza.engine.api.workflow.graph.PathSteps.asyncPaths(node).forEach(a -> asyncs.put(a.id(), a));
     for (WorkflowEdge edge : graph.outgoing(node.id())) {
+      if (com.jizza.engine.api.workflow.graph.PathSteps.isAsyncEdge(edge)) {
+        // An async sub wire starts its sub thread now (when its choice was made, if it names
+        // one); nothing on the main line waits for it.
+        var async = asyncs.get(com.jizza.engine.api.workflow.graph.PathSteps.asyncId(edge));
+        reach(run, graph, context, edge.to(), node.id(), async != null
+            && com.jizza.engine.api.workflow.graph.PathSteps.asyncFires(node, async,
+                context.outputOf(node.id())));
+        continue;
+      }
       if (com.jizza.engine.api.workflow.graph.PathSteps.isSideEdge(edge)) {
         // A side path ran inside this step, in the browser: its steps are settled from its result.
         settleSidePath(run, graph, node, context,
@@ -1455,6 +1474,42 @@ public class SagaWorkflowEngine implements WorkflowEngine,
    *
    * @return true when the run has ended
    */
+  private static boolean onSubThread(WorkflowGraph graph, String nodeId) {
+    return graph != null && com.jizza.engine.api.workflow.graph.PathSteps.asyncPathStepIds(graph)
+        .contains(nodeId);
+  }
+
+  /**
+   * A step of an async sub thread failed for good. Nothing waits for a sub thread, so the run is not
+   * held: the rest of that sub thread is skipped, the person is told, and the run carries on.
+   *
+   * @return false: the run goes on
+   */
+  private boolean subThreadFailed(WorkflowRunEntity run, WorkflowGraph graph, WorkflowNode node,
+                                  RunContext context, String message) {
+    context.dequeue(node.id());
+    for (WorkflowEdge edge : graph.outgoing(node.id())) {
+      reach(run, graph, context, edge.to(), node.id(), false);
+    }
+    save(run, context);
+    String name = node.label() == null ? node.id() : node.label();
+    NotificationBus bus = notifications.getIfAvailable();
+    if (bus != null) {
+      try {
+        bus.raise(NotificationKind.INFO, owningAgentOf(run), NotificationContext.forRun(
+            run.getUserId(), "Sub thread step '" + name + "' failed: " + message
+                + ". The run carried on without it.",
+            Json.obj().put("node", node.id()).put("subThread", true), run.getId()));
+      } catch (RuntimeException e) {
+        log.warn("Run {}: could not tell anyone that sub thread step {} failed", run.getId(),
+            node.id(), e);
+      }
+    }
+    audit.record(run.getUserId(), ActorType.SYSTEM, owningAgentOf(run), "run.sub_thread_failed",
+        run.getId().toString(), Json.obj().put("node", node.id()).put("error", String.valueOf(message)));
+    return false;
+  }
+
   private boolean handleExhausted(WorkflowRunEntity run, WorkflowNode node, RunContext context,
                                   String message) {
     String onFailure = node.config() == null
