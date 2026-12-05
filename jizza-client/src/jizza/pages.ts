@@ -7,7 +7,7 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   notifications: { path: '/notifications', label: 'Inbox',         aliases: ['inbox', 'notifications', 'alerts', 'approvals'] },
   agents:        { path: '/agents',        label: 'Agents',        aliases: ['agents', 'team', 'specialists'] },
   memory:        { path: '/memory',        label: 'Memory',        aliases: ['memory', 'memories', 'what you know', 'my files', 'documents'] },
-  tasks:         { path: '/tasks',         label: 'Routines',      aliases: ['routines', 'tasks', 'schedule', 'scheduled tasks', 'jobs'] },
+  tasks:         { path: '/tasks',         label: 'Routines',      aliases: ['routines', 'tasks', 'schedule', 'scheduled tasks', 'my work'] },
   connections:   { path: '/connectors',    label: 'Connectors',    aliases: ['connectors', 'connector', 'services', 'connections', 'integrations', 'apps'] },
   workflows:     { path: '/workflows',     label: 'Workflows',     aliases: ['workflows', 'workflow', 'automations'] },
   procedures:    { path: '/procedures',    label: 'Procedures',    aliases: ['procedures', 'reviews', 'proposals'] },
@@ -25,7 +25,19 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   usage:         { path: '/usage',         label: 'Spending',      aliases: ['spending', 'usage', 'cost', 'costs', 'spend', 'billing', 'tokens'] },
   my_medicines:  { path: '/my-medicines',  label: 'My medicines',  aliases: ['my medicines', 'my medicines today', 'my tablets', 'my doses'] },
   members:       { path: '/members',       label: 'Members',       aliases: ['members', 'member', 'people', 'organization members', 'membership requests'] },
+  // Organization Blueprints (also a Family's household jobs). Before the redesign Jizza could not open
+  // these by name, and "jobs" went to Tasks.
+  jobs:          { path: '/work/jobs',     label: 'Jobs',          aliases: ['jobs', 'all jobs', 'job list', 'household jobs'] },
+  work:          { path: '/work/panel',    label: 'Work',          aliases: ['work', 'blueprint panel', 'where work waits', 'metro map'] },
+  post_job:      { path: '/work/post',     label: 'Post a job',    aliases: ['post a job', 'new job', 'start a job'] },
+  org_chart:     { path: '/people/chart',  label: 'Org chart',     aliases: ['org chart', 'teams', 'units', 'seats', 'out of office'] },
+  job_titles:    { path: '/people/access', label: 'Job titles and access', aliases: ['job titles', 'positions', 'positions and access', 'levels'] },
+  blueprints:    { path: '/blueprints',    label: 'Blueprints',    aliases: ['blueprints', 'blueprint', 'routes'] },
+  starter_packs: { path: '/blueprints/templates', label: 'Starter packs', aliases: ['starter packs', 'templates', 'blueprint templates', 'import people'] },
 }
+
+/** The Blueprints pages, which only shared accounts have (and only while Blueprints is available). */
+const BLUEPRINT_PAGES = ['jobs', 'work', 'post_job', 'org_chart', 'job_titles', 'blueprints', 'starter_packs']
 
 /** Pages that need a permission before they can be opened. */
 const PAGE_PERMISSION: Record<string, string> = {
@@ -34,10 +46,10 @@ const PAGE_PERMISSION: Record<string, string> = {
 }
 
 /** The only pages an Organization account has; the rest belong to the Individual account. */
-const ORGANIZATION_PAGES = new Set(['members', 'connections', 'notifications'])
+const ORGANIZATION_PAGES = new Set(['members', 'connections', 'notifications', ...BLUEPRINT_PAGES])
 
-/** The only page a Family account has: it holds the member list and nothing else. */
-const FAMILY_PAGES = new Set(['members'])
+/** A Family account's pages: its members, its inbox and its household jobs. */
+const FAMILY_PAGES = new Set(['members', 'notifications', ...BLUEPRINT_PAGES])
 
 /**
  * Whether Jizza may open this page for the active account and role. Without a snapshot yet, only
@@ -47,7 +59,7 @@ export function canOpenPage(key: string, snapshot: AuthorizationSnapshot | undef
   if (!PAGES[key]) return false
   const type = snapshot?.activeWorkspace.type
   const allowed = type === 'ORGANIZATION' ? ORGANIZATION_PAGES : type === 'FAMILY' ? FAMILY_PAGES : null
-  if (allowed ? !allowed.has(key) : key === 'members') return false
+  if (allowed ? !allowed.has(key) : key === 'members' || BLUEPRINT_PAGES.includes(key)) return false
   const needed = PAGE_PERMISSION[key]
   return !needed || (snapshot?.permissions.includes(needed) ?? false)
 }

@@ -39,9 +39,9 @@ describe('The Family account', () => {
     expect(items).toEqual(['General', 'Security'])
   })
 
-  it('lets Jizza open Members only', () => {
-    expect(canOpenPage('members', family())).toBe(true)
-    for (const key of ['chat', 'agents', 'memory', 'tasks', 'workflows', 'connections', 'notifications']) {
+  it('lets Jizza open Members, the Inbox and household jobs, and nothing personal', () => {
+    for (const key of ['members', 'notifications', 'jobs']) expect(canOpenPage(key, family())).toBe(true)
+    for (const key of ['chat', 'agents', 'memory', 'tasks', 'workflows', 'connections']) {
       expect(canOpenPage(key, family())).toBe(false)
     }
     expect(canOpenPage('members', makeSnapshot('PERSONAL'))).toBe(false)
