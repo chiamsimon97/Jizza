@@ -987,6 +987,111 @@ export function setSubWireMode(graph: CanvasGraph, stepId: string, exit: string,
   return { graph: { ...next, edges: next.edges.map(e => (e.from === stepId && e.branch === exit ? { ...e, branch: to } : e)) }, exit: to }
 }
 
+/** The wire kinds, in the order the behaviour menu lists them. */
+export const WIRE_KINDS: readonly WireKind[] = ['main', 'sync', 'async', 'choice']
+
+/**
+ * The steps that are a wire's own, from its first step: each reached only from the one before,
+ * left by one plain wire. Stops at the step where it joins (or forks into) the rest of the flow.
+ */
+function ownLine(graph: CanvasGraph, first: string): { ids: string[]; joins?: string } {
+  const ids: string[] = []
+  let next: string | undefined = first
+  while (next && !ids.includes(next)) {
+    const at: string = next
+    if (graph.edges.filter(e => e.to === at).length !== 1) return { ids, joins: at }
+    ids.push(at)
+    const outs = graph.edges.filter(e => e.from === at)
+    if (outs.length === 0) return { ids }
+    if (outs.length > 1 || outs[0].branch !== null) return { ids, joins: at }
+    next = outs[0].to
+  }
+  return { ids }
+}
+
+/**
+ * Why the wire leaving {@code stepId} by {@code exit} can't become a wire of kind {@code to}; null
+ * when it can (or already is one). Sync and async swap as {@link subWireModeBlock} says; a choice
+ * wire can become an async sub wire for that choice when its steps are its own and hold no browser
+ * steps, and back again; the main line and the step's usual exit stay as they are.
+ */
+export function wireKindBlock(graph: CanvasGraph, stepId: string, exit: ExitKey, to: WireKind): string | null {
+  const now = wireKindOf(exit)
+  if (now === to) return null
+  const step = graph.nodes.find(n => n.id === stepId)
+  if (!step) return 'This wire is no longer on the canvas.'
+  if (to === 'main') return 'A step has one usual exit, its bottom port: wire the next step there.'
+  if (now === 'main') {
+    return to === 'choice'
+      ? 'Choice wires leave from a choice: add one in the step\u2019s Paths section (choice steps only).'
+      : 'Sub wires leave from their own port: add one in the step\u2019s Paths section, then wire its steps there.'
+  }
+  const p = parsePathExit(exit)!
+  if ((now === 'sync' || now === 'async') && (to === 'sync' || to === 'async')) return subWireModeBlock(graph, stepId, exit as string, to)
+  if (now === 'sync') return 'A sync sub wire runs inside the step and comes back to it; a choice wire goes on after one choice.'
+  if (to === 'sync') return 'A choice wire goes on after the step; a sync sub wire runs inside the step and comes back to it.'
+  if (now === 'choice' && to === 'async') {
+    if (!canHaveAsyncPaths(step)) return `${step.label || 'This step'} can\u2019t start async sub wires.`
+    const first = graph.edges.find(e => e.from === stepId && e.branch === exit)?.to
+    if (!first) return null
+    const line = ownLine(graph, first)
+    if (line.joins) {
+      const at = graph.nodes.find(n => n.id === line.joins)
+      return `Its steps join the rest of the flow at \u201c${at?.label ?? line.joins}\u201d; an async sub wire ends by itself after its last step.`
+    }
+    const steps = line.ids.map(id => graph.nodes.find(n => n.id === id)).filter((n): n is CanvasNode => !!n)
+    if (steps.some(n => n.type === 'END' || n.type === 'TRIGGER')) return 'It leads to the end; an async sub wire ends by itself after its last step.'
+    if (steps.some(n => isBrowserStep(n))) return ASYNC_BROWSER_REASON
+    if (steps.some(n => pathsOf(n).length || choicePathsOf(n).length || asyncPathsOf(n).length)) return 'One of its steps has paths of its own; a sub thread can\u2019t.'
+    return null
+  }
+  if (now === 'async' && to === 'choice') {
+    if (!isChoiceStep(step)) return 'Only a step that makes a choice has choice wires.'
+    const a = asyncPathsOf(step).find(x => p.kind === 'async' && x.id === p.id)
+    if (!a?.choice) return 'It runs whatever is chosen; a choice wire belongs to one choice. Add one from that choice in the Paths section.'
+    const taken = choicePathsOf(step).find(c => c.trim().toLowerCase() === a.choice!.trim().toLowerCase())
+    if (taken && graph.edges.some(e => e.from === stepId && e.branch === choiceExit(taken))) return `\u201c${a.choice}\u201d already has its own choice wire.`
+    return null
+  }
+  return null
+}
+
+/**
+ * Turns the wire leaving {@code stepId} by {@code exit} into a wire of kind {@code to}, keeping its
+ * steps: the step's paths, async sub wires or choice paths are rewritten to match and the wire's
+ * exit renamed. Refused, with the reason, when {@link wireKindBlock} says so.
+ */
+export function setWireKind(graph: CanvasGraph, stepId: string, exit: ExitKey, to: WireKind): { graph: CanvasGraph; exit: ExitKey; error?: string } {
+  const block = wireKindBlock(graph, stepId, exit, to)
+  if (block) return { graph, exit, error: block }
+  const now = wireKindOf(exit)
+  if (now === to) return { graph, exit }
+  if ((now === 'sync' || now === 'async') && (to === 'sync' || to === 'async')) return setSubWireMode(graph, stepId, exit as string, to)
+  const step = graph.nodes.find(n => n.id === stepId)!
+  const p = parsePathExit(exit)!
+  const rename = (g: CanvasGraph, next: string): CanvasGraph => ({ ...g, edges: g.edges.map(e => (e.from === stepId && e.branch === exit ? { ...e, branch: next } : e)) })
+  const asyncs = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths as Array<Record<string, unknown>> : []
+  if (now === 'choice' && p.kind === 'choice') {
+    const id = nextAsyncId(step)
+    const leftChoices = choicePathsOf(step).filter(c => c !== p.name)
+    const { choicePaths: _c, ...rest } = step.config
+    const config = { ...rest, ...(leftChoices.length ? { choicePaths: leftChoices } : {}), asyncPaths: [...asyncs, { id, choice: p.name }], asyncCounter: Number(id.slice(1)) }
+    const next = asyncExit(id)
+    return { graph: rename(updateNode(graph, stepId, { config }), next), exit: next }
+  }
+  if (now === 'async' && p.kind === 'async') {
+    const a = asyncPathsOf(step).find(x => x.id === p.id)!
+    const have = choicePathsOf(step)
+    const name = have.find(c => c.trim().toLowerCase() === a.choice!.trim().toLowerCase()) ?? a.choice!
+    const leftAsync = asyncs.filter(x => x?.id !== p.id)
+    const { asyncPaths: _a, ...rest } = step.config
+    const config = { ...rest, ...(leftAsync.length ? { asyncPaths: leftAsync } : {}), choicePaths: have.includes(name) ? have : [...have, name] }
+    const next = choiceExit(name)
+    return { graph: rename(updateNode(graph, stepId, { config }), next), exit: next }
+  }
+  return { graph, exit }
+}
+
 /** What is wrong with a step's async sub wires, in the person's words. */
 function asyncIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
   const out: string[] = []

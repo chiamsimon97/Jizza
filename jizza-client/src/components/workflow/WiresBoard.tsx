@@ -12,12 +12,12 @@ import { api } from '@/lib/api'
 import type { AgentDto, McpServer, RunDto, WorkflowDto } from '@/types'
 import {
   NODE_META, PALETTE_GROUPS, addAfter, addNode, applyStepEdit, branchByButton, buttonPathsAfter, cloneNodes, descendantsOf, exitsOf, groupButtonsOf, insertChain, mainExitsOf, freeSpot,
-  insertOnEdge, isPathExit, isSidePathStep, issues as findIssues, newNode, parsePathExit, reaches, setNext, setSubWireMode, unreachable, updateNode,
-  wireKindOf, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry, type WireKind,
+  insertOnEdge, isPathExit, isSidePathStep, issues as findIssues, newNode, parsePathExit, reaches, setNext, unreachable, updateNode,
+  wireKindOf, setWireKind, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry, type WireKind,
 } from './canvasModel'
 import { ContextMenu, NODE_ICON, StepPicker, exitLabel, summarise, type MenuAt, type MenuItem, type StepRun } from './canvasParts'
 import { CanvasInspector, type WorkflowOption } from './CanvasInspector'
-import { SubWireSwitch } from './PathsSection'
+import { WireKindIcon, WireKindMenu, WIRE_KIND_LOOK } from './WireKindMenu'
 import { RUN_LABEL, groupRun, loadTools, runState } from './runState'
 import { useHistory } from './history'
 import { RecordFlow } from '@/components/web/RecordFlow'
@@ -1107,11 +1107,15 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                       ? <path data-testid="wire-marks" d={r.d} fill="none" stroke={tone.line} strokeWidth={5} strokeDasharray="1 23" strokeLinecap="round" className="jw-marks" />
                       : <path data-testid="wire-marks" d={r.d} fill="none" stroke="rgb(var(--app-bg))" strokeOpacity={0.85} strokeWidth={Math.max(1, width - 1)} strokeDasharray="2 10" strokeLinecap="round"
                           className={`jw-marks${kind === 'sync' ? ' jw-marks-slow' : ''}`} />)}
-                    {hot && <>
+                    {/* Hovered or being worked on: a halo in the wire's own colour, so its kind still shows. */}
+                    {hot && (sugHot ? <>
                       <path d={r.d} fill="none" stroke={hotColor} strokeWidth={7} strokeOpacity={0.14} strokeLinecap="round" strokeLinejoin="round" />
                       <path d={r.d} fill="none" stroke={hotColor} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
                       <polygon points={ARROW_HEAD(r.end)} fill={hotColor} />
-                    </>}
+                    </> : <g data-testid="wire-hot">
+                      <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width + 7} strokeOpacity={0.18} strokeLinecap="round" strokeLinejoin="round" />
+                      <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width + 0.75} strokeDasharray={tone.dash} strokeLinecap="round" strokeLinejoin="round" />
+                    </g>)}
                     <path d={r.d} fill="none" stroke="transparent" strokeWidth={18} strokeLinecap="round" className="cursor-pointer"
                       data-testid="wire-hit" data-fixed={r.fixed || undefined} aria-label={`${WIRE_INFO[kind].title} from ${byId.get(r.edge.from)?.label ?? r.edge.from}`}
                       style={{ pointerEvents: quiet || (readOnly && preview === null) ? 'stroke' : 'none' }}
@@ -1329,14 +1333,24 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
             {hoveredRoute && (
               <button type="button" aria-label={`Move the end of the wire from ${byId.get(hoveredRoute.edge.from)?.label}`} title="Drag to another step to re-wire"
                 className="absolute z-30 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 bg-white shadow active:cursor-grabbing dark:bg-gray-900"
-                style={{ left: hoveredRoute.end[0], top: hoveredRoute.end[1] - 5, borderColor: HOVER_BLUE, touchAction: 'none' }}
+                style={{ left: hoveredRoute.end[0], top: hoveredRoute.end[1] - 5, borderColor: WIRE_TONE(hoveredRoute.edge.branch).line, touchAction: 'none' }}
                 onMouseEnter={() => wireOn(hoverWire!)} onMouseLeave={wireOff}
                 onPointerDown={e => startWire({ kind: 'end', from: hoveredRoute.edge.from, branch: hoveredRoute.edge.branch, old: hoveredRoute.edge, start: hoveredRoute.pts[0] }, e)} />
             )}
             {hoveredRoute && (
               <div className="absolute z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 animate-fade-in" style={{ left: hoveredRoute.mid[0], top: hoveredRoute.mid[1] }}
                 onMouseEnter={() => wireOn(hoverWire!)} onMouseLeave={wireOff}>
-                <div className="flex items-center gap-0.5 rounded-lg border-[1.5px] border-dashed bg-white p-0.5 shadow-md dark:bg-gray-900" style={{ borderColor: HOVER_BLUE }}>
+                <div className="flex items-center gap-0.5 rounded-lg border-[1.5px] border-dashed bg-white p-0.5 shadow-md dark:bg-gray-900" style={{ borderColor: WIRE_TONE(hoveredRoute.edge.branch).line }}>
+                  {(() => {
+                    const kind = into.has(hoveredRoute.edge.from) ? 'main' : wireKindOf(hoveredRoute.edge.branch)
+                    return (
+                      <BarButton label={`Change behaviour (now ${WIRE_KIND_LOOK[kind].name.toLowerCase()})`}
+                        onClick={() => { setPickedWire({ from: hoveredRoute.edge.from, branch: hoveredRoute.edge.branch }); setSelected(null); setHoverWire(null) }}>
+                        <WireKindIcon kind={kind} />
+                      </BarButton>
+                    )
+                  })()}
+                  <Divider />
                   <BarButton label="Delete wire" onClick={() => { commit(setNext(graph, hoveredRoute.edge.from, hoveredRoute.edge.branch, null)); setHoverWire(null); flash('Wire deleted.') }}>
                     <Scissors className="h-4 w-4" />
                   </BarButton>
@@ -1365,10 +1379,10 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
             {pickedRoute && pickedWire && (
               <WireInfo route={pickedRoute} width={layout.width} graph={graph} from={pickedWire.from} branch={pickedWire.branch}
                 readOnly={readOnly || pickedRoute.fixed}
-                onMode={mode => {
-                  const r = setSubWireMode(graph, pickedWire.from, pickedWire.branch as string, mode)
+                onKind={kind => {
+                  const r = setWireKind(graph, pickedWire.from, pickedWire.branch, kind)
                   if (r.error) { flash(r.error); return }
-                  if (commit(r.graph)) { setPickedWire({ from: pickedWire.from, branch: r.exit }); flash(mode === 'async' ? 'Now async: the step goes on without waiting for it.' : 'Now sync: the step waits for it.') }
+                  if (commit(r.graph)) { setPickedWire({ from: pickedWire.from, branch: r.exit }); flash(`Now a ${WIRE_KIND_LOOK[kind].name.toLowerCase()}: ${WIRE_KIND_LOOK[kind].line.charAt(0).toLowerCase()}${WIRE_KIND_LOOK[kind].line.slice(1)}`) }
                 }}
                 onClose={() => setPickedWire(null)} />
             )}
@@ -1489,27 +1503,29 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
 }
 
 /** A picked wire's details: what kind it is, who waits for it, and for a sub wire a sync/async switch. */
-function WireInfo({ route, width, graph, from, branch, readOnly, onMode, onClose }: {
+function WireInfo({ route, width, graph, from, branch, readOnly, onKind, onClose }: {
   route: Route; width: number; graph: CanvasGraph; from: string; branch: ExitKey; readOnly: boolean
-  onMode: (mode: 'sync' | 'async') => void; onClose: () => void
+  onKind: (kind: WireKind) => void; onClose: () => void
 }) {
   const kind = wireKindOf(branch)
   const info = WIRE_INFO[kind]
   const tone = WIRE_TONE(branch)
   const node = graph.nodes.find(n => n.id === from)
   const name = branch !== null ? exitLabel(branch, node) : ''
-  const sub = kind === 'sync' || kind === 'async'
   return (
     <div role="dialog" aria-label="Wire details" data-testid="wire-info" data-wire-kind={kind}
-      className="absolute z-40 flex w-72 flex-col gap-1.5 rounded-xl border border-gray-200 bg-white p-3 text-xs shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900"
-      style={{ left: Math.max(4, Math.min(route.mid[0] + 18, width - 300)), top: route.mid[1] + 18 }}>
+      className="absolute z-40 flex w-80 flex-col gap-1.5 rounded-xl border border-gray-200 bg-white p-3 text-xs shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900"
+      style={{ left: Math.max(4, Math.min(route.mid[0] + 18, width - 332)), top: route.mid[1] + 18 }}>
       <div className="flex items-center gap-2">
         <span className={`text-sm font-semibold ${tone.text}`}>{info.title}</span>
         {name && <span className="min-w-0 flex-1 truncate text-gray-500 dark:text-gray-400">{name}</span>}
         <button type="button" aria-label="Close wire details" onClick={onClose} className="ml-auto grid h-6 w-6 place-items-center rounded text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"><X className="h-3.5 w-3.5" /></button>
       </div>
       <p className="text-gray-700 dark:text-gray-300">{info.waits}</p>
-      {sub && <SubWireSwitch graph={graph} from={from} branch={branch as string} readOnly={readOnly} onMode={onMode} />}
+      <div className="mt-1 border-t border-gray-100 pt-1.5 dark:border-gray-800">
+        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Behaviour</span>
+        <WireKindMenu graph={graph} from={from} branch={branch} readOnly={readOnly} onPick={onKind} />
+      </div>
     </div>
   )
 }
