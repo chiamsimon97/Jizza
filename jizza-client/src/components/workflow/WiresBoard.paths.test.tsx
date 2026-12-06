@@ -213,6 +213,26 @@ describe('WiresBoard branch paths', () => {
     expect(next.edges).toContainEqual({ from: 'pick', to: 'nominee', branch: 'async:a1' })
   })
 
+  it('draws every wire of a sub thread in its colour, and its way back can be picked and removed', () => {
+    const { graph, click } = passengers()
+    graph.nodes.push({ ...graph.nodes.find(n => n.id === 'nominee')!, id: 'more', label: 'Ask me' })
+    graph.edges.push({ from: click, to: 'more', branch: null })
+    const { onChange, view } = show(graph)
+    // The wire between the two steps of the popup path is amber and dashed, like its port wire.
+    const inner = [...view.container.querySelectorAll('[data-testid="wire"]')]
+      .find(w => w.querySelector('[data-testid="wire-hit"]')!.getAttribute('aria-label') === 'Sync sub wire from Click a button in the popup')!
+    expect(inner).toBeTruthy()
+    expect(inner.getAttribute('data-thread-depth')).toBe('1')
+    const line = inner.querySelector('path')!
+    expect([line.getAttribute('stroke'), line.getAttribute('stroke-dasharray')]).toEqual(['rgb(var(--wire-sync))', '6 4'])
+
+    fireEvent.click(view.container.querySelector('[data-testid="return-hit"]')!)
+    const bar = screen.getByTestId('return-toolbar')
+    fireEvent.click(within(bar).getByRole('button', { name: /Delete the way back/ }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    expect(pathsOf(next.nodes.find(n => n.id === 'fill')!)[0].wait).toBe(false)
+  })
+
   it('wires a path port by hand, from its port or the step menu', () => {
     const { graph } = passengers()
     graph.edges = graph.edges.filter(e => e.branch !== 'choice:Insurance')

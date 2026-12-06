@@ -67,6 +67,9 @@
   --wire-async-soft: 235 231 253;
   --wire-choice: 13 133 121;
   --wire-choice-soft: 220 242 238;
+  /* A sub thread started from inside a sub thread takes the next pair; deeper ones take turns. */
+  --wire-sync-2: 194 65 107;
+  --wire-async-2: 37 120 186;
 
   --app-bg: 243 242 249;
   --sidebar-bg: 233 231 245;
@@ -137,6 +140,8 @@
   --wire-async-soft: 41 34 77;
   --wire-choice: 60 205 189;
   --wire-choice-soft: 17 51 47;
+  --wire-sync-2: 244 143 177;
+  --wire-async-2: 125 190 240;
 
   --app-bg: var(--gray-950);
   --sidebar-bg: 21 20 28;

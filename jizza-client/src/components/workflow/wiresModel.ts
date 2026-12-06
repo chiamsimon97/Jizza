@@ -6,7 +6,7 @@
 
 import { isLockedEdge } from './groupModel'
 import {
-  addAfter, exitsOf, insertOnEdge, isPathExit, mainExitsOf, reaches, removeNode, setNext, updateNode,
+  addAfter, exitsOf, insertOnEdge, isPathExit, mainExitsOf, parsePathExit, reaches, removeNode, setNext, subWireOf, updateNode,
   type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type PaletteEntry, type NodeType,
 } from './canvasModel'
 
@@ -435,10 +435,15 @@ export function rewireTargets(graph: CanvasGraph, from: string, branch: ExitKey,
   // An exit wired inside a locked group stays as it is.
   if (current && isLockedEdge(graph, current)) return out
   if (old && isLockedEdge(graph, old)) return out
+  // A sub thread keeps to itself: its steps lead only to steps on no line yet (it comes back to
+  // its own step by itself), and nothing else leads into a step of it.
+  const sub = parsePathExit(branch)
+  const fromThread = !!subWireOf(without, from) || (!!sub && sub.kind !== 'choice')
   for (const n of graph.nodes) {
     if (n.type === 'TRIGGER' || n.id === from) continue
     if (isLockedEdge(graph, { from, to: n.id })) continue
     if (reaches(without, n.id, from)) continue
+    if (fromThread ? without.edges.some(e => e.to === n.id) : !!subWireOf(without, n.id)) continue
     out.add(n.id)
   }
   return out

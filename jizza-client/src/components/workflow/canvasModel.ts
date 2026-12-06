@@ -746,6 +746,34 @@ export function subWireOf(graph: CanvasGraph, id: string): { parent: string; pat
   return null
 }
 
+/**
+ * The sub thread a step is on: whether its step waits for it (sync) or not (async), and how deep it
+ * is (1 for a sub thread of the main line, 2 for one started from inside a sub thread, and so on).
+ */
+export function threadOf(graph: CanvasGraph, id: string, seen: Set<string> = new Set()): { kind: 'sync' | 'async'; depth: number; parent: string; exit: string } | null {
+  if (seen.has(id)) return null
+  seen.add(id)
+  const on = subWireOf(graph, id)
+  if (!on) return null
+  const exit = on.kind === 'path' ? pathExit(on.pathId) : asyncExit(on.pathId)
+  const kind = wireKindIn(graph.nodes.find(n => n.id === on.parent), exit) === 'async' ? 'async' : 'sync'
+  return { kind, depth: (threadOf(graph, on.parent, seen)?.depth ?? 0) + 1, parent: on.parent, exit }
+}
+
+/**
+ * The sub thread a wire belongs to, if any: a sub wire's own port wire, or a wire between two
+ * steps of a sub thread. Wires of the main line (and choice wires) belong to none.
+ */
+export function wireThread(graph: CanvasGraph, edge: Pick<CanvasEdge, 'from' | 'branch'>): { kind: 'sync' | 'async'; depth: number } | null {
+  const p = parsePathExit(edge.branch)
+  const up = threadOf(graph, edge.from)
+  if (p && p.kind !== 'choice') {
+    const kind = wireKindIn(graph.nodes.find(n => n.id === edge.from), edge.branch) === 'async' ? 'async' : 'sync'
+    return { kind, depth: (up?.depth ?? 0) + 1 }
+  }
+  return up ? { kind: up.kind, depth: up.depth } : null
+}
+
 /** The step and side path a step is on, if it is on one. */
 export function sidePathOf(graph: CanvasGraph, id: string): { parent: string; pathId: string; index: number } | null {
   const on = subWireOf(graph, id)
