@@ -1269,16 +1269,40 @@ public class SagaWorkflowEngine implements WorkflowEngine,
                               RunContext context, String pathId) {
     JsonNode output = context.outputOf(node.id());
     Instant now = Instant.now();
+    // An async side path may have failed in the browser, which carried on: that step is failed
+    // (unless another run of the path did it), and the person is told once.
+    var failure = com.jizza.engine.workflow.nodes.SidePaths.failureOf(output, pathId);
     for (WorkflowNode step : com.jizza.engine.api.workflow.graph.PathSteps.chain(graph,
         node.id(), pathId)) {
       context.arrive(step.id(), node.id(), true);
       com.fasterxml.jackson.databind.node.ObjectNode ran =
           com.jizza.engine.workflow.nodes.SidePaths.outputOf(output, step.id());
-      if (ran != null) {
+      if (ran == null && failure != null && step.id().equals(failure.step())) {
+        checkpoint(run.getId(), step.id(), RunStepStatus.FAILED, null, null, 1, failure.error(),
+            now);
+      } else if (ran != null) {
         context.recordOutput(step.id(), ran);
         checkpoint(run.getId(), step.id(), RunStepStatus.DONE, null, ran, 1, null, now);
       } else {
         checkpoint(run.getId(), step.id(), RunStepStatus.SKIPPED, null, null, 0, null, now);
+      }
+    }
+    if (failure != null) {
+      String name = com.jizza.engine.api.workflow.graph.PathSteps.sidePaths(node).stream()
+          .filter(p -> p.id().equals(pathId)).map(
+              com.jizza.engine.api.workflow.graph.PathSteps.SidePath::name)
+          .findFirst().orElse(pathId);
+      NotificationBus bus = notifications.getIfAvailable();
+      if (bus != null) {
+        try {
+          bus.raise(NotificationKind.INFO, owningAgentOf(run), NotificationContext.forRun(
+              run.getUserId(), "Async side path '" + name + "' of step '"
+                  + (node.label() == null ? node.id() : node.label()) + "' failed: "
+                  + failure.error() + ". The step carried on.",
+              Json.obj().put("node", node.id()).put("path", pathId), run.getId()));
+        } catch (RuntimeException e) {
+          log.warn("Run {}: could not tell anyone that side path {} failed", run.getId(), pathId, e);
+        }
       }
     }
   }

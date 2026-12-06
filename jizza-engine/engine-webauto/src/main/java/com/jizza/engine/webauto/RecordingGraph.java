@@ -253,7 +253,7 @@ final class RecordingGraph {
       ObjectNode path = Json.obj().put(PARENT_NODE, parent.path("id").asText()).put("id", id);
       for (JsonNode p : parent.path("config").path("paths")) {
         if (!id.equals(p.path("id").asText())) continue;
-        for (String key : List.of("field", "value", "on", "label", "waitMs")) {
+        for (String key : List.of("field", "value", "on", "label", "waitMs", "wait")) {
           if (p.hasNonNull(key)) path.set(key, p.get(key).deepCopy());
         }
       }

@@ -43,6 +43,7 @@ public final class SidePaths {
       if (side.field() != null) path.put("field", side.field());
       if (side.value() != null) path.put("value", side.value());
       if (side.label() != null) path.put("label", side.label());
+      if (!side.waits()) path.put("wait", false);
       ArrayNode steps = path.putArray("steps");
       for (WorkflowNode step : chain) {
         JsonNode config = step.config();
@@ -60,6 +61,22 @@ public final class SidePaths {
     if (out.isEmpty()) return 0;
     inputs.set(PATHS, out);
     return out.size();
+  }
+
+  /** Where an async side path failed in the browser: the step and why. */
+  public record Failure(String step, String error) {}
+
+  /**
+   * The first time an async side path of the step failed in this run (the browser reports it and
+   * carries on), or null.
+   */
+  public static Failure failureOf(JsonNode parentOutput, String pathId) {
+    if (parentOutput == null) return null;
+    for (JsonNode ran : parentOutput.path(PATHS)) {
+      if (!pathId.equals(ran.path("id").asText()) || !ran.path("error").isTextual()) continue;
+      return new Failure(ran.path("failedStep").asText(null), ran.get("error").asText());
+    }
+    return null;
   }
 
   /**

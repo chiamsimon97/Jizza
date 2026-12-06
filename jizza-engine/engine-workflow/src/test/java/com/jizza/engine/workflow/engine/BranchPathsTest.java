@@ -174,6 +174,30 @@ class BranchPathsTest {
     assertThat(h.deviceRequests.get(0).input().has("paths")).isFalse();
   }
 
+  @Test
+  void anAsyncSidePathGoesInTheBackgroundAndItsFailureIsReportedNotFatal() {
+    WorkflowGraph g = graph();
+    List<WorkflowNode> nodes = new ArrayList<>(g.nodes());
+    nodes.replaceAll(n -> n.id().equals("rows") ? node("rows", NodeType.DEVICE_ACTION,
+        ROWS.formatted("").replace("\"label\":\"Food preference popup\"}",
+            "\"label\":\"Food preference popup\",\"wait\":false}")) : n);
+    EngineHarness h = harness(new WorkflowGraph(nodes, g.edges()));
+    h.deviceOutputs.put("browser.fillRows", Json.read("""
+        {"rows":2,"paths":[{"id":"p1","row":0,"field":"food","steps":{},"async":true,
+          "error":"Path \\"Food preference popup\\": No OK button","failedStep":"ok"}]}"""));
+    h.deviceOutputs.put("browser.clickOneOf", Json.obj().put("clicked", "No insurance"));
+
+    var run = h.engine.start(h.workflow.getId(), 1, Json.obj().put("addOn", "No insurance")
+        .put("answer", "OK").set("passengers", passengers()), "manual");
+
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+    assertThat(h.deviceRequests.get(0).input().path("paths").get(0).path("wait").asBoolean(true))
+        .isFalse();
+    assertThat(h.step(run.id(), "ok").orElseThrow().getStatus()).isEqualTo(RunStepStatus.FAILED);
+    assertThat(h.raised).anyMatch(n -> n.kind() == com.jizza.engine.api.enums.NotificationKind.INFO
+        && n.body().contains("Async side path 'Food preference popup'"));
+  }
+
   // ---- what the validator refuses ------------------------------------------------------------
 
   private static void refused(WorkflowGraph graph, String message) {

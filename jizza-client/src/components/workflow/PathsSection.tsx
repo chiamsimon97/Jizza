@@ -5,8 +5,8 @@ import { fieldClass } from '@/components/ui/SlideOver'
 import {
   DEFAULT_PATH_WAIT, MAX_PATH_WAIT, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncExit, asyncPathChain, asyncPathLabel, asyncPathsOf,
   canHaveAsyncPaths, choiceExit, choicePathsOf, choicesOf, isBrowserStep, isChoiceStep, pathExit, pathFieldsOf, pathsOf, removeAsyncPath,
-  removeChoicePath, removeSidePath, setSubWireMode, sidePathChain, sidePathLabel, subWireModeBlock, subWireOf, updateNode, updateSidePath,
-  wireKindOf, type AsyncPath, type CanvasGraph, type CanvasNode, type ExitKey, type SidePath,
+  removeChoicePath, removeSidePath, setSubWireMode, sidePathChain, sidePathLabel, subWireModeBlock, subWireModeNote, subWireOf, updateNode, updateSidePath,
+  wireKindIn, type AsyncPath, type CanvasGraph, type CanvasNode, type ExitKey, type SidePath,
 } from './canvasModel'
 
 /**
@@ -44,7 +44,7 @@ export function PathsSection({ node, graph, readOnly, onGraph, onRecord, picked,
     const r = setSubWireMode(graph, node.id, exit, mode)
     if (r.error) return
     onGraph(r.graph)
-    if (editing && exit.endsWith(`:${editing}`)) setEditing(null)
+    if (editing && r.exit !== exit && exit.endsWith(`:${editing}`)) setEditing(null)
     onPick?.(r.exit)
   }
   const addAsync = (choice?: string) => {
@@ -194,13 +194,16 @@ function SidePathRow({ node, graph, path, options, readOnly, picked, onPick, onM
   const steps = sidePathChain(graph, node.id, path.id).map(id => graph.nodes.find(n => n.id === id)?.label ?? id)
   const wait = path.waitMs ?? DEFAULT_PATH_WAIT
   const fields = pathFieldsOf(node)
+  const pill = path.wait === false
+    ? { text: 'Async sub wire', tone: 'border-dotted border-[rgb(var(--wire-async))] bg-[rgb(var(--wire-async-soft))] text-[rgb(var(--wire-async))]' }
+    : { text: 'Side path', tone: 'border-dashed border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' }
   return (
     <div className={`mt-1.5 rounded-md p-2 ${picked ? 'bg-[rgb(var(--wire-sync-soft))] ring-1 ring-[rgb(var(--wire-sync))]' : 'bg-amber-50/60 dark:bg-amber-500/5'}`} data-testid="side-path">
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         {onPick
           ? <button type="button" aria-pressed={!!picked} aria-label={`Pick the wire of ${name}`} onClick={onPick}
-              className="rounded-full border border-dashed border-amber-400 bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 hover:underline dark:bg-amber-500/10 dark:text-amber-300">Side path</button>
-          : <span className="rounded-full border border-dashed border-amber-400 bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">Side path</span>}
+              className={`rounded-full border px-2 py-0.5 font-semibold hover:underline ${pill.tone}`}>{pill.text}</button>
+          : <span className={`rounded-full border px-2 py-0.5 font-semibold ${pill.tone}`}>{pill.text}</span>}
         <span className="text-gray-600 dark:text-gray-300">When: {path.on === 'always' ? 'always' : 'a popup shows'} · value: {path.value ?? 'any'}</span>
         <span className="flex-1" />
         {!readOnly && <>
@@ -328,7 +331,8 @@ function AsyncPaths({ node, graph, paths, readOnly, picked, onPick, editing, set
 export function SubWireSwitch({ graph, from, branch, readOnly, onMode, label }: {
   graph: CanvasGraph; from: string; branch: string; readOnly?: boolean; onMode: (mode: 'sync' | 'async') => void; label?: string
 }) {
-  const now = wireKindOf(branch)
+  const now = wireKindIn(graph.nodes.find(n => n.id === from), branch)
+  const note = now === 'async' ? subWireModeNote(graph, from, branch, 'async') : null
   const why = { sync: subWireModeBlock(graph, from, branch, 'sync'), async: subWireModeBlock(graph, from, branch, 'async') }
   const options = [['sync', '⏸ Sync · waits', 'rgb(var(--wire-sync))'], ['async', '↯ Async · doesn’t wait', 'rgb(var(--wire-async))']] as const
   const reason = now === 'sync' ? why.async : now === 'async' ? why.sync : null
@@ -349,6 +353,7 @@ export function SubWireSwitch({ graph, from, branch, readOnly, onMode, label }: 
         })}
       </div>
       {!readOnly && reason && <p className="text-[11px] text-gray-500 dark:text-gray-400" data-testid="mode-reason">{now === 'sync' ? 'Can’t be async: ' : 'Can’t be sync: '}{reason}</p>}
+      {!readOnly && note && <p className="text-[11px] text-gray-500 dark:text-gray-400" data-testid="mode-note">{note}</p>}
     </div>
   )
 }

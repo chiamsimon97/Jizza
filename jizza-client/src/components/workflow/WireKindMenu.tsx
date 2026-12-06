@@ -1,5 +1,5 @@
 import { ArrowDown, Check, IterationCcw, Split, Zap, type LucideIcon } from 'lucide-react'
-import { WIRE_KINDS, wireKindBlock, wireKindOf, type CanvasGraph, type ExitKey, type WireKind } from './canvasModel'
+import { WIRE_KINDS, subWireModeNote, wireKindBlock, wireKindIn, type CanvasGraph, type ExitKey, type WireKind } from './canvasModel'
 
 /** Each wire kind's icon, colour and one line on who waits for it: the same in the menu and on the toolbar. */
 export const WIRE_KIND_LOOK: Record<WireKind, { icon: LucideIcon; name: string; line: string; color: string }> = {
@@ -23,7 +23,8 @@ export function WireKindIcon({ kind, className = 'h-4 w-4' }: { kind: WireKind; 
 export function WireKindMenu({ graph, from, branch, readOnly, onPick }: {
   graph: CanvasGraph; from: string; branch: ExitKey; readOnly?: boolean; onPick: (kind: WireKind) => void
 }) {
-  const now = wireKindOf(branch)
+  const now = wireKindIn(graph.nodes.find(n => n.id === from), branch)
+  const note = typeof branch === 'string' ? subWireModeNote(graph, from, branch, 'async') : null
   return (
     <div role="menu" aria-label="Wire behaviour" data-testid="wire-kind-menu" className="flex w-full flex-col gap-0.5">
       {WIRE_KINDS.map(kind => {
@@ -45,6 +46,7 @@ export function WireKindMenu({ graph, from, branch, readOnly, onPick }: {
                 {kind === 'main' && now !== 'main' ? 'Its steps move onto the main line, right after this step.' : look.line}
               </span>
               {why && !readOnly && <span data-testid="wire-kind-reason" className="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">{why}</span>}
+              {kind === 'async' && !why && note && <span data-testid="wire-kind-note" className="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">{note}</span>}
             </span>
           </button>
         )

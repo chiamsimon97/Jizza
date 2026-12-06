@@ -538,6 +538,8 @@ export interface SidePath {
   /** How long to wait for the popup, 0 to 10000 ms. */
   waitMs?: number
   label?: string
+  /** false: its steps run in the background while the step goes on (an async sub wire in the builder). Absent: true. */
+  wait?: boolean
 }
 
 export const PATH_ID = /^[a-z][a-z0-9_-]{0,39}$/
@@ -574,6 +576,16 @@ export function wireKindOf(b: ExitKey): WireKind {
   return !p ? 'main' : p.kind === 'path' ? 'sync' : p.kind
 }
 
+/**
+ * A wire's kind as drawn and listed, knowing its step: a side path that doesn't wait
+ * ({@code wait: false}) is an async sub wire in the builder; otherwise as {@link wireKindOf}.
+ */
+export function wireKindIn(node: Pick<CanvasNode, 'type' | 'config'> | undefined, b: ExitKey): WireKind {
+  const p = parsePathExit(b)
+  if (p?.kind === 'path' && pathsOf(node).find(x => x.id === p.id)?.wait === false) return 'async'
+  return wireKindOf(b)
+}
+
 export function isBrowserStep(node: Pick<CanvasNode, 'type' | 'config'> | undefined): boolean {
   return !!node && node.type === 'DEVICE_ACTION' && typeof node.config.action === 'string' && node.config.action.startsWith('browser.')
 }
@@ -597,6 +609,7 @@ export function pathsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): 
     if (typeof p.value === 'string' && p.value.trim()) path.value = p.value
     if (typeof p.waitMs === 'number' && Number.isFinite(p.waitMs)) path.waitMs = p.waitMs
     if (typeof p.label === 'string' && p.label.trim()) path.label = p.label
+    if (p.wait === false) path.wait = false
     out.push(path)
   }
   return out
@@ -782,6 +795,7 @@ export function updateSidePath(graph: CanvasGraph, stepId: string, pathId: strin
     if (p?.id !== pathId) return p
     const merged: Record<string, unknown> = { ...p, ...patch }
     for (const k of ['field', 'value', 'label'] as const) if (merged[k] === undefined || merged[k] === '') delete merged[k]
+    if (merged.wait !== false) delete merged.wait
     if (typeof merged.waitMs === 'number') merged.waitMs = Math.max(0, Math.min(MAX_PATH_WAIT, Math.round(merged.waitMs)))
     return merged
   })
@@ -925,26 +939,43 @@ export function removeAsyncPath(graph: CanvasGraph, stepId: string, pathId: stri
 
 /** Why a sub wire's steps can't run on their own thread: the browser is the main line's. */
 export const ASYNC_BROWSER_REASON = 'Its steps use the browser, and the main line goes on using it; two threads can’t share a tab.'
-/** Why a side path on a field can't be async. */
-export const ASYNC_FIELD_REASON = 'Its steps answer the popup on the page this step is filling; the step can’t go on while it is open.'
+/** What making a side path async means: it stays a side path that doesn't wait ({@code wait: false}). */
+export const ASYNC_SIDE_NOTE = 'Its steps run in the background in the same tab while the step goes on; they may overlap with the next fields.'
+
+/**
+ * Whether switching side path {@code id} to async turns it into a real async sub wire
+ * (config.asyncPaths), as before: a whole-step path with no browser steps (or none at all). Any
+ * other side path stays one, with {@code wait: false}.
+ */
+function sideBecomesAsyncPath(graph: CanvasGraph, step: CanvasNode, id: string): boolean {
+  const side = pathsOf(step).find(x => x.id === id)
+  if (!side || side.field !== undefined) return false
+  return !sidePathChain(graph, step.id, id).some(n => isBrowserStep(graph.nodes.find(x => x.id === n)))
+}
+
+/**
+ * A note (not a block) on switching a sub wire to {@code mode}: for a side path that becomes, or
+ * is, one that doesn't wait, what that means. Null otherwise.
+ */
+export function subWireModeNote(graph: CanvasGraph, stepId: string, exit: string, mode: 'sync' | 'async'): string | null {
+  const step = graph.nodes.find(n => n.id === stepId)
+  const p = parsePathExit(exit)
+  if (!step || p?.kind !== 'path' || mode !== 'async') return null
+  return sideBecomesAsyncPath(graph, step, p.id) ? null : ASYNC_SIDE_NOTE
+}
 
 /**
  * Why a sub wire can't be switched to {@code mode}, in the person's words, or null when it can.
- * Sync is a side path (browser steps only, the whole step, browser steps on it); async is an async
- * sub wire (no browser steps on it).
+ * A side path can always be either (async: it doesn't wait); an async sub wire becomes a side path
+ * only for the whole step, on a browser step, with browser steps on it.
  */
 export function subWireModeBlock(graph: CanvasGraph, stepId: string, exit: string, mode: 'sync' | 'async'): string | null {
   const step = graph.nodes.find(n => n.id === stepId)
   const p = parsePathExit(exit)
   if (!step || !p || p.kind === 'choice') return 'Only sub wires can wait or not.'
-  if ((p.kind === 'path' ? 'sync' : 'async') === mode) return null
+  // A side path can always wait or not: async keeps it a side path with wait: false.
+  if (p.kind === 'path' || mode === 'async') return null
   const chain = subWireChain(graph, stepId, exit).map(id => graph.nodes.find(n => n.id === id)).filter((n): n is CanvasNode => !!n)
-  if (mode === 'async') {
-    const side = pathsOf(step).find(x => x.id === p.id)
-    if (side?.field !== undefined) return ASYNC_FIELD_REASON
-    if (chain.some(n => isBrowserStep(n))) return ASYNC_BROWSER_REASON
-    return null
-  }
   if (!isBrowserStep(step)) return 'A sync sub wire runs inside a browser step, as part of it; this step isn’t one.'
   const a = asyncPathsOf(step).find(x => x.id === p.id)
   if (a?.choice) return `It fires only when “${a.choice}” is chosen; a sync sub wire runs for the whole step.`
@@ -953,16 +984,21 @@ export function subWireModeBlock(graph: CanvasGraph, stepId: string, exit: strin
 }
 
 /**
- * Switches a whole-step sub wire between sync (a side path: the step waits for it) and async (the
- * step goes on): the entry moves between config.paths and config.asyncPaths, and its wire's exit is
- * renamed, keeping its steps. Refused, with the reason, when {@link subWireModeBlock} says so.
+ * Switches a sub wire between sync (the step waits for it) and async (the step goes on). A side
+ * path stays one and only gets (or loses) {@code wait: false}, keeping its exit; a whole-step side
+ * path with no steps, and an async sub wire, move between config.paths and config.asyncPaths, and
+ * the wire's exit is renamed, keeping its steps. Refused, with the reason, when {@link subWireModeBlock} says so.
  */
 export function setSubWireMode(graph: CanvasGraph, stepId: string, exit: string, mode: 'sync' | 'async'): { graph: CanvasGraph; exit: string; error?: string } {
   const block = subWireModeBlock(graph, stepId, exit, mode)
   if (block) return { graph, exit, error: block }
   const step = graph.nodes.find(n => n.id === stepId)!
   const p = parsePathExit(exit) as { kind: 'path' | 'async'; id: string }
-  if ((p.kind === 'path' ? 'sync' : 'async') === mode) return { graph, exit }
+  if (wireKindIn(step, exit) === mode) return { graph, exit }
+  if (p.kind === 'path' && (mode === 'sync' || !sideBecomesAsyncPath(graph, step, p.id))) {
+    // A side path stays one: async only means it doesn't wait.
+    return { graph: updateSidePath(graph, stepId, p.id, { wait: mode === 'sync' ? undefined : false }), exit }
+  }
   const paths = Array.isArray(step.config.paths) ? step.config.paths as Array<Record<string, unknown>> : []
   const asyncs = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths as Array<Record<string, unknown>> : []
   const { paths: _p, asyncPaths: _a, ...rest } = step.config
@@ -1016,9 +1052,9 @@ function ownLine(graph: CanvasGraph, first: string): { ids: string[]; joins?: st
  * steps, and back again; the main line and the step's usual exit stay as they are.
  */
 export function wireKindBlock(graph: CanvasGraph, stepId: string, exit: ExitKey, to: WireKind): string | null {
-  const now = wireKindOf(exit)
-  if (now === to) return null
   const step = graph.nodes.find(n => n.id === stepId)
+  const now = wireKindIn(step, exit)
+  if (now === to) return null
   if (!step) return 'This wire is no longer on the canvas.'
   if (to === 'main') return toMainLine(graph, stepId, exit).error ?? null
   if (now === 'main') {
@@ -1028,7 +1064,7 @@ export function wireKindBlock(graph: CanvasGraph, stepId: string, exit: ExitKey,
   }
   const p = parsePathExit(exit)!
   if ((now === 'sync' || now === 'async') && (to === 'sync' || to === 'async')) return subWireModeBlock(graph, stepId, exit as string, to)
-  if (now === 'sync') return 'A sync sub wire runs inside the step and comes back to it; a choice wire goes on after one choice.'
+  if (now === 'sync' || p.kind === 'path') return 'A sync sub wire runs inside the step and comes back to it; a choice wire goes on after one choice.'
   if (to === 'sync') return 'A choice wire goes on after the step; a sync sub wire runs inside the step and comes back to it.'
   if (now === 'choice' && to === 'async') {
     if (!canHaveAsyncPaths(step)) return `${step.label || 'This step'} can\u2019t start async sub wires.`
@@ -1088,7 +1124,7 @@ function toMainLine(graph: CanvasGraph, stepId: string, exit: ExitKey): { chain:
 export function setWireKind(graph: CanvasGraph, stepId: string, exit: ExitKey, to: WireKind): { graph: CanvasGraph; exit: ExitKey; error?: string } {
   const block = wireKindBlock(graph, stepId, exit, to)
   if (block) return { graph, exit, error: block }
-  const now = wireKindOf(exit)
+  const now = wireKindIn(graph.nodes.find(n => n.id === stepId), exit)
   if (now === to) return { graph, exit }
   if ((now === 'sync' || now === 'async') && (to === 'sync' || to === 'async')) return setSubWireMode(graph, stepId, exit as string, to)
   const step = graph.nodes.find(n => n.id === stepId)!
