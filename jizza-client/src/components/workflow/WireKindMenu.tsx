@@ -41,7 +41,9 @@ export function WireKindMenu({ graph, from, branch, readOnly, onPick }: {
               <span className={`flex items-center gap-1.5 font-semibold ${off && !on ? 'text-gray-400 dark:text-gray-500' : ''}`} style={off && !on ? undefined : { color: look.color }}>
                 {look.name}{on && <Check className="h-3.5 w-3.5" aria-label="now" />}
               </span>
-              <span className={`block ${off && !on ? 'text-gray-400 dark:text-gray-500' : 'text-gray-600 dark:text-gray-300'}`}>{look.line}</span>
+              <span className={`block ${off && !on ? 'text-gray-400 dark:text-gray-500' : 'text-gray-600 dark:text-gray-300'}`}>
+                {kind === 'main' && now !== 'main' ? 'Its steps move onto the main line, right after this step.' : look.line}
+              </span>
               {why && !readOnly && <span data-testid="wire-kind-reason" className="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">{why}</span>}
             </span>
           </button>

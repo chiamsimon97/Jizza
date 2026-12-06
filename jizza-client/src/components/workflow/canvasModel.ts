@@ -1020,7 +1020,7 @@ export function wireKindBlock(graph: CanvasGraph, stepId: string, exit: ExitKey,
   if (now === to) return null
   const step = graph.nodes.find(n => n.id === stepId)
   if (!step) return 'This wire is no longer on the canvas.'
-  if (to === 'main') return 'A step has one usual exit, its bottom port: wire the next step there.'
+  if (to === 'main') return toMainLine(graph, stepId, exit).error ?? null
   if (now === 'main') {
     return to === 'choice'
       ? 'Choice wires leave from a choice: add one in the step\u2019s Paths section (choice steps only).'
@@ -1061,6 +1061,30 @@ export function wireKindBlock(graph: CanvasGraph, stepId: string, exit: ExitKey,
  * steps: the step's paths, async sub wires or choice paths are rewritten to match and the wire's
  * exit renamed. Refused, with the reason, when {@link wireKindBlock} says so.
  */
+/**
+ * How a path wire's steps would move onto the main line, right after its step: its own steps, and
+ * the step the main line goes on to after them (the step's usual next step). The error says why
+ * they can't: nothing is wired to it yet, or its steps lead somewhere else.
+ */
+function toMainLine(graph: CanvasGraph, stepId: string, exit: ExitKey): { chain: string[]; onward?: string; joined?: boolean; error?: string } {
+  const first = graph.edges.find(e => e.from === stepId && e.branch === exit)?.to
+  if (!first) return { chain: [], error: 'Nothing is wired to it yet: wire a step to it first, or delete it.' }
+  const onward = graph.edges.find(e => e.from === stepId && e.branch === null)?.to
+  const name = (id: string) => graph.nodes.find(n => n.id === id)?.label ?? id
+  if (wireKindOf(exit) === 'choice') {
+    const line = ownLine(graph, first)
+    if (!line.ids.length) return { chain: [], error: `Its first step, \u201c${name(first)}\u201d, is also reached another way, so it is already on the main line.` }
+    if (line.joins && line.ids.includes(line.joins)) return { chain: [], error: `\u201c${name(line.joins)}\u201d on it branches off; give it one way on first.` }
+    if (line.joins && line.joins !== onward) return { chain: [], error: `Its steps lead on to \u201c${name(line.joins)}\u201d, not to where this step goes next; re-wire them first.` }
+    return { chain: line.ids, onward, joined: !!line.joins }
+  }
+  const chain = subWireChain(graph, stepId, exit as string)
+  if (!chain.length) return { chain: [], error: 'Nothing is wired to it yet: wire a step to it first, or delete it.' }
+  const last = chain[chain.length - 1]
+  if (graph.edges.some(e => e.from === last)) return { chain: [], error: `\u201c${name(last)}\u201d at its end leads on elsewhere; re-wire it first.` }
+  return { chain, onward }
+}
+
 export function setWireKind(graph: CanvasGraph, stepId: string, exit: ExitKey, to: WireKind): { graph: CanvasGraph; exit: ExitKey; error?: string } {
   const block = wireKindBlock(graph, stepId, exit, to)
   if (block) return { graph, exit, error: block }
@@ -1069,6 +1093,27 @@ export function setWireKind(graph: CanvasGraph, stepId: string, exit: ExitKey, t
   if ((now === 'sync' || now === 'async') && (to === 'sync' || to === 'async')) return setSubWireMode(graph, stepId, exit as string, to)
   const step = graph.nodes.find(n => n.id === stepId)!
   const p = parsePathExit(exit)!
+  if (to === 'main') {
+    // Its steps move onto the main line, right after the step: the step goes to them, and the
+    // last of them goes where the step used to go next. The step no longer lists the path.
+    const plan = toMainLine(graph, stepId, exit)
+    const config = { ...step.config }
+    const drop = (key: 'paths' | 'asyncPaths' | 'choicePaths', keep: (x: unknown) => boolean) => {
+      const raw = Array.isArray(config[key]) ? (config[key] as unknown[]).filter(keep) : []
+      if (raw.length) config[key] = raw
+      else delete config[key]
+    }
+    if (p.kind === 'path') drop('paths', x => (x as { id?: unknown })?.id !== p.id)
+    if (p.kind === 'async') drop('asyncPaths', x => (x as { id?: unknown })?.id !== p.id)
+    if (p.kind === 'choice') drop('choicePaths', x => x !== p.name)
+    const next = updateNode(graph, stepId, { config })
+    const edges = next.edges
+      .filter(e => !(e.from === stepId && e.branch === null))
+      .map(e => (e.from === stepId && e.branch === exit ? { ...e, branch: null } : e))
+    const last = plan.chain[plan.chain.length - 1]
+    if (plan.onward && !plan.joined && !edges.some(e => e.from === last)) edges.push({ from: last, to: plan.onward, branch: null })
+    return { graph: { ...next, edges }, exit: null }
+  }
   const rename = (g: CanvasGraph, next: string): CanvasGraph => ({ ...g, edges: g.edges.map(e => (e.from === stepId && e.branch === exit ? { ...e, branch: next } : e)) })
   const asyncs = Array.isArray(step.config.asyncPaths) ? step.config.asyncPaths as Array<Record<string, unknown>> : []
   if (now === 'choice' && p.kind === 'choice') {
