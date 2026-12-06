@@ -125,28 +125,34 @@ export function dataSourcesFor(graph: CanvasGraph, id: string, outputs?: Readonl
       continue
     }
     if (n.type === 'PARALLEL') continue
-    // A step that calls something (an MCP tool) knows its fields from what that thing returns.
-    // A script saved with its own code gives the outputs it declares, typed; one that runs a
-    // function gives what the function returns, which comes through declared.
-    const extra = [...(declared?.(n) ?? []), ...(n.type === 'SCRIPT' && !n.config.functionId ? fieldsOf(n.config, 'outputs').filter(f => f.name).map(f => ({ path: f.name, type: f.type })) : [])]
-      .map(d => (typeof d === 'string' ? { path: d } : d))
-    const declaredType = new Map(extra.filter(d => d.type).map(d => [d.path, d.type!]))
-    const known = [...(STEP_OUTPUTS[n.type] ?? []), ...extra.map(d => d.path)]
-    const seen = new Set(known)
-    const ran = pathsOf(outputs?.get(n.id)).filter(p => !seen.has(p.path))
-    const ranType = new Map(pathsOf(outputs?.get(n.id)).map(p => [p.path, p.type]))
-    sources.push({
-      id: n.id, label: n.label || NODE_META[n.type].label, type: n.type,
-      fields: [
-        { expr: `nodes.${n.id}`, label: 'The whole result', type: 'map' },
-        ...known.map(p => ({ expr: `nodes.${n.id}.${p}`, label: p, type: declaredType.get(p) ?? OUTPUT_TYPES[p] ?? ranType.get(p) ?? 'any' })),
-        ...ran.map(p => ({ expr: `nodes.${n.id}.${p.path}`, label: p.path, type: p.type })),
-      ],
-    })
+    sources.push(stepSource(n, outputs, declared))
   }
   const vars = variablesOf(upstream)
   if (vars.length) sources.push({ id: 'vars', label: 'Variables', type: 'VARS', fields: vars.map(v => ({ expr: `vars.${v}`, label: v, type: 'any' as const })) })
   return sources
+}
+
+/** What one step gives later steps: its known fields, the ones it declares, and those its last run returned. */
+export function stepSource(n: CanvasNode, outputs?: ReadonlyMap<string, unknown>,
+  declared?: (node: CanvasNode) => Array<string | DeclaredField>): DataSource {
+  // A step that calls something (an MCP tool) knows its fields from what that thing returns.
+  // A script saved with its own code gives the outputs it declares, typed; one that runs a
+  // function gives what the function returns, which comes through declared.
+  const extra = [...(declared?.(n) ?? []), ...(n.type === 'SCRIPT' && !n.config.functionId ? fieldsOf(n.config, 'outputs').filter(f => f.name).map(f => ({ path: f.name, type: f.type })) : [])]
+    .map(d => (typeof d === 'string' ? { path: d } : d))
+  const declaredType = new Map(extra.filter(d => d.type).map(d => [d.path, d.type!]))
+  const known = [...(STEP_OUTPUTS[n.type] ?? []), ...extra.map(d => d.path)]
+  const seen = new Set(known)
+  const ran = pathsOf(outputs?.get(n.id)).filter(p => !seen.has(p.path))
+  const ranType = new Map(pathsOf(outputs?.get(n.id)).map(p => [p.path, p.type]))
+  return {
+    id: n.id, label: n.label || NODE_META[n.type].label, type: n.type,
+    fields: [
+      { expr: `nodes.${n.id}`, label: 'The whole result', type: 'map' },
+      ...known.map(p => ({ expr: `nodes.${n.id}.${p}`, label: p, type: declaredType.get(p) ?? OUTPUT_TYPES[p] ?? ranType.get(p) ?? 'any' })),
+      ...ran.map(p => ({ expr: `nodes.${n.id}.${p.path}`, label: p.path, type: p.type })),
+    ],
+  }
 }
 
 /** What the formula editor knows about the data in {@code sources}. */

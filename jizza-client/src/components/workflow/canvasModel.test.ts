@@ -72,7 +72,7 @@ describe('canvasModel', () => {
   it('ties problems to their step and finds steps nothing leads to', () => {
     const a = addAfter(emptyGraph(), 'start', null, 'TRANSFORM')
     const loose = addNode({ ...a.graph, edges: [] }, 'END', 900, 900, null)
-    expect(issues(a.graph)).toEqual([{ nodeId: a.id, message: '"Transform" needs an expression.' }])
+    expect(issues(a.graph)).toEqual([{ nodeId: a.id, message: '"Work out a value" needs an expression.' }])
     expect(unreachable({ ...a.graph, edges: [] })).toEqual(new Set([a.id]))
     expect(loose.graph.edges).toHaveLength(1)
     const tidied = tidy(a.graph)

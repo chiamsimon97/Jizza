@@ -33,7 +33,7 @@ describe('Configure using Jizza', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure using Jizza' }))
 
     const top = useContextStore.getState().stack.at(-1)!.ctx
-    expect(top).toMatchObject({ kind: 'step', label: 'Send webhook step', stepType: 'HTTP_REQUEST', screen: 'workflow_step' })
+    expect(top).toMatchObject({ kind: 'step', label: 'Call a web address step', stepType: 'HTTP_REQUEST', screen: 'workflow_step' })
     // Jizza is told a token is set, never what it is.
     expect(JSON.stringify(top.data)).not.toContain('secret-1')
     const intro = useAssistantStore.getState().messages[0]
@@ -80,7 +80,7 @@ describe('slash commands', () => {
   const names = (ctx: Parameters<typeof matchCommands>[0], typed = '') => matchCommands(ctx, typed).map(c => c.name)
 
   it('fit where Jizza is', () => {
-    expect(names({ kind: 'step', label: 'Send webhook step', screen: 'workflow_step', stepType: 'HTTP_REQUEST' })).toEqual(
+    expect(names({ kind: 'step', label: 'Call a web address step', screen: 'workflow_step', stepType: 'HTTP_REQUEST' })).toEqual(
       expect.arrayContaining(['api-docs', 'curl', 'auth', 'configure', 'leave', 'help']))
     expect(names({ kind: 'step', label: 'Branch step', screen: 'workflow_step', stepType: 'BRANCH' })).not.toContain('api-docs')
     expect(names({ kind: 'builder', label: 'Builder', screen: 'workflow_builder' })).toEqual(expect.arrayContaining(['explain', 'check', 'next']))
@@ -88,7 +88,7 @@ describe('slash commands', () => {
   })
 
   it('narrow to what was typed', () => {
-    expect(names({ kind: 'step', label: 'Send webhook step', screen: 'workflow_step', stepType: 'HTTP_REQUEST' }, 'cur')).toEqual(['curl'])
+    expect(names({ kind: 'step', label: 'Call a web address step', screen: 'workflow_step', stepType: 'HTTP_REQUEST' }, 'cur')).toEqual(['curl'])
   })
 })
 

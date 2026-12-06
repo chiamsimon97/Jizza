@@ -37,6 +37,20 @@ import { registerStepTarget, useContextStore, useJizzaContext } from '@/jizza/co
 import { stepContext } from '@/jizza/builderContext'
 import { canConfigureWithJizza, startersFor } from '@/jizza/commands'
 import { confirmAction } from '@/components/ui/confirm'
+import { stepSource } from './dataMapping'
+import { InSection, PanelSection, PanelSlots, SlotHost, usePanelSlots } from './stepPanel/PanelSection'
+import { SECTION_ORDER, type SectionId } from './stepPanel/sections'
+import { categoryOf } from './stepPanel/categories'
+import { riskOf } from './stepPanel/risk'
+import { durationWords, failSummary, moreSummary, stepSummary, timingSummary } from './stepPanel/summary'
+import { ReliabilitySections, StepIdField } from './stepPanel/CommonSections'
+import { RunsOn, StepHeader } from './stepPanel/StepHeader'
+import { GivesBack } from './stepPanel/GivesBack'
+import { FailureFields, TriesFields } from './stepPanel/CommonSections'
+import { SwitchField } from './stepPanel/controls'
+import { Labelled } from './stepPanel/controls'
+
+export { Labelled }
 
 /** A service action the user can pick, with the service it belongs to. */
 export interface ToolOption { id: string; label: string }
@@ -49,6 +63,57 @@ const NARROW_FIELD = fieldClass.replace('w-full', '')
 
 /** Said under every field that takes {{ placeholders }}. */
 const TEMPLATE_HINT = 'Type {{, press Ctrl+E, or use {} to put in data from earlier steps.'
+
+/** Steps the engine tries again when they fail (retry.maxAttempts, retry.backoffMillis). */
+const RETRIED = new Set<string>(['CONNECTOR_TOOL', 'MCP_TOOL', 'HTTP_REQUEST', 'AGENT_STEP', 'NOTIFY', 'ORG_JOB', 'DEVICE_ACTION'])
+
+/** Steps whose failures are permanent (a formula, a condition): they ask you, but trying again can't help. */
+const ASKS_ON_FAILURE = new Set<string>(['TRANSFORM', 'BRANCH', 'FILTER', 'SWITCH', 'SCRIPT', 'SET_VARIABLE', 'STORAGE', 'SUB_WORKFLOW', 'FOR_EACH'])
+
+/** The section a missing field is shown in, so that section can say it needs attention. */
+function sectionOfField(node: CanvasNode, field: string): SectionId | undefined {
+  if (field === 'agentId' || field === 'serverId') return undefined
+  if (node.type === 'DEVICE_ACTION' && node.config.preset === 'web') return field === 'inputs.element' ? 'target' : 'do'
+  if (field.startsWith('arguments') || (field.startsWith('inputs.') && node.type !== 'DEVICE_ACTION')) return 'inputs'
+  if (node.type === 'DEVICE_ACTION' && field.startsWith('inputs.')) return 'inputs'
+  if (field.startsWith('outputs') || field.startsWith('inputs')) return node.type === 'TRIGGER' || node.type === 'END' ? 'out' : 'inputs'
+  return 'do'
+}
+
+/** A config key in words, for fields that have no label of their own: "phoneNumber" → "Phone number". */
+export function fieldWords(key: string): string {
+  const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
+  return words ? words[0].toUpperCase() + words.slice(1) : key
+}
+
+/** How the step did in the last run, above its settings. */
+function LastRunBanner({ step }: { step: RunStepDto }) {
+  const team = teamOf(step.output)
+  const tone = step.status === 'FAILED' ? 'bg-red-50 text-red-800 ring-red-500/20 dark:bg-red-500/10 dark:text-red-200'
+    : step.status === 'DONE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200'
+    : 'bg-gray-100 text-gray-700 ring-gray-500/10 dark:bg-gray-800 dark:text-gray-300'
+  return (
+    <div className={`flex flex-col gap-1 rounded-lg px-3 py-2 text-xs ring-1 ring-inset ${tone}`}>
+      <p className="font-medium">
+        Last run: <span>{step.status.toLowerCase()}</span>{step.attempts > 1 ? ` after ${step.attempts} tries` : ''}
+      </p>
+      {team.length > 0 && (
+        <div>
+          <p className="text-gray-500">Who it handed work to</p>
+          <TeamTrailList steps={team} />
+        </div>
+      )}
+      {step.output !== undefined && step.output !== null && (
+        <details>
+          <summary className="cursor-pointer text-[11px]">What it gave back</summary>
+          <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-white/70 p-2 text-[11px] text-gray-700 dark:bg-gray-950 dark:text-gray-300">
+            {typeof step.output === 'string' ? step.output : JSON.stringify(step.output, null, 2)}
+          </pre>
+        </details>
+      )}
+    </div>
+  )
+}
 
 /** The hand-offs an agent step recorded in its output, when it asked its team for help. */
 function teamOf(output: unknown): TeamStep[] {
@@ -221,30 +286,61 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jizzaOn, node.id])
 
+  // ---- The panel's anatomy --------------------------------------------------------------------
+  const { slots, elements, filled } = usePanelSlots()
+  const category = categoryOf(node)
+  const catalogSpec = node.type === 'DEVICE_ACTION'
+    ? (node.config.preset === 'web'
+      ? deviceCatalog?.find(a => a.action === node.config.action && a.version === (typeof node.config.version === 'number' ? node.config.version : 1))
+      : deviceSpecs.find(a => a.action === node.config.action))
+    : undefined
+  const mcpTool = node.type === 'MCP_TOOL' ? mcpServers?.find(s => s.id === node.config.serverId)?.tools.find(t => t.name === node.config.tool) : undefined
+  const risk = riskOf(node, { actionType: catalogSpec?.actionType ?? mcpTool?.actionType, toolTyped: mcpTool ? Boolean(mcpTool.actionType) : undefined })
+  const summary = stepSummary(node, {
+    agentName: current?.name, toolLabel: tools?.find(t => t.id === str('toolId'))?.label, workflowName: child?.name, functionName: fn?.name,
+    browserName: str('deviceName') || undefined, actionTitle: catalogSpec?.title ?? (str('actionTitle') || undefined),
+  })
+  const givesBack = node.type === 'TRIGGER' || node.type === 'END' ? [] : stepSource(node, outputs,
+    n => [...mcpOutputFields(n, mcpServers), ...deviceOutputFields(n, deviceSpecs), ...moduleOutputFields(n, workflows), ...functionOutputFields(n, functions)]).fields.slice(1)
+  const retries = RETRIED.has(node.type)
+  const failing = retries || ASKS_ON_FAILURE.has(node.type)
+  const web = node.type === 'DEVICE_ACTION' && node.config.preset === 'web'
+  const webInputs = web ? asInputs(node.config.inputs) : {}
+  const timing = timingSummary(node.config, {
+    withTries: retries,
+    timeLimitSeconds: web && typeof webInputs.timeoutMs === 'number' ? webInputs.timeoutMs / 1000
+      : node.type === 'DEVICE_ACTION' && !web && catalogSpec ? (typeof node.config.timeoutSec === 'number' ? node.config.timeoutSec : catalogSpec.defaultTimeoutSec) : undefined,
+    more: node.type === 'JOIN' ? [str('timeout') === 'none' ? 'Waits however long it takes' : `Waits ${durationWords(str('timeout') || 'PT1H')} at most`]
+      : node.type === 'FOR_EACH' ? [`${typeof node.config.concurrency === 'number' ? node.config.concurrency : 1} at a time`] : undefined,
+  })
+  const failure = node.type === 'JOIN' ? (node.config.onTimeout === 'fail' ? 'Stop the run when paths are late' : 'Carry on with the paths that arrived')
+    : `${node.type === 'FOR_EACH' && node.config.continueOnError === true ? 'Keep going past failed items · ' : ''}${failSummary(node.config)}`
+  const sectionSummary: Partial<Record<SectionId, string>> = {
+    timing, fail: failure, more: moreSummary(node.config),
+    out: givesBack.length ? givesBack.slice(0, 4).map(f => f.label).join(', ') + (givesBack.length > 4 ? ` and ${givesBack.length - 4} more` : '') : undefined,
+  }
+  const status = readOnly ? 'You can look at this step but not change it.'
+    : missing.length > 0 ? `${missing.length === 1 ? '1 thing' : `${missing.length} things`} to fill in before you can save: ${missing[0].message}`
+    : dirty ? 'Ready to save.' : 'No changes yet.'
+
   return (
     <aside ref={panel} aria-label="Step settings" style={{ width }}
-      className="absolute inset-y-0 right-0 z-10 flex max-w-full flex-col border-l shadow-xl border-gray-200 bg-white animate-fade-in dark:border-gray-800 dark:bg-gray-900">
+      className="absolute inset-y-0 right-0 z-10 flex max-w-full flex-col border-l shadow-xl border-gray-200 bg-gray-50 animate-fade-in dark:border-gray-800 dark:bg-gray-950">
     <div role="separator" aria-orientation="vertical" aria-label="Resize step settings" tabIndex={0} {...handle}
       className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none hover:bg-brand-500/20 focus-visible:bg-brand-500/30 focus-visible:outline-none" />
+    <PanelSlots slots={slots}>
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden p-4">
-      <div className="flex items-center gap-2">
-        <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold ${NODE_META[node.type].tone}`}>
-          <Icon className="h-3 w-3" />{NODE_META[node.type].label}
-        </span>
-        <code className="truncate text-[11px] text-gray-400" title="This step's id, used to read its result as nodes.<id>">{node.id}</code>
-        <span className="flex-1" />
-        {jizzaAvailable && (
+      <StepHeader category={category} icon={Icon} typeLabel={web ? (catalogSpec?.title ?? (str('actionTitle') || 'Web step')) : NODE_META[node.type].label} name={node.label} readOnly={readOnly}
+        onName={label => onChange(updateNode(graph, node.id, { label }), `${node.id}:label`)} risk={risk} summary={summary} onClose={close}
+        jizza={jizzaAvailable ? (
           <button type="button" onClick={() => (jizzaOn ? useAssistantStore.getState().setDockOpen(true) : setJizzaOn(true))}
             title={jizzaOn ? 'Jizza is working on this step' : 'Configure using Jizza'} aria-label="Configure using Jizza" aria-pressed={jizzaOn}
             className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${jizzaOn
               ? 'bg-brand-500 text-white'
-              : 'text-brand-700 ring-1 ring-inset ring-brand-500/30 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10'}`}>
+              : 'bg-white text-brand-700 ring-1 ring-inset ring-brand-500/30 hover:bg-brand-50 dark:bg-transparent dark:text-brand-300 dark:hover:bg-brand-500/10'}`}>
             <Sparkles className="h-3.5 w-3.5" />{jizzaOn ? 'Jizza is on it' : 'Configure using Jizza'}
           </button>
-        )}
-        <button type="button" onClick={close} aria-label="Close step settings"
-          className="grid h-7 w-7 place-items-center rounded-md text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"><X className="h-4 w-4" /></button>
-      </div>
+        ) : undefined} />
 
       {lockedIn !== undefined && (
         <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
@@ -267,46 +363,32 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
         </ul>
       )}
 
-      <fieldset key={revision} disabled={readOnly} className={`flex min-w-0 flex-col gap-3 ${revision > 0 ? 'rounded-lg animate-jizza-filled' : ''}`}>
-        <Labelled label="Name">
-          <input className={fieldClass} value={node.label} onChange={e => onChange(updateNode(graph, node.id, { label: e.target.value }), `${node.id}:label`)} />
-        </Labelled>
+      {step && <LastRunBanner step={step} />}
+      <SlotHost element={elements.banner} className={filled('banner') ? '' : 'hidden'} />
 
-        {node.type === 'AGENT_STEP' && <>
-          <Labelled label="Agent" required missing={isMissing('agentId')}>
-            <select className={fieldClass} value={str('agentId')} onChange={e => setConfig({ agentId: e.target.value || undefined })}>
-              <option value="">Choose an agent…</option>
-              {current && (current.status === 'archived' || current.status === 'draft') && (
-                <option value={current.id}>{current.name} ({current.status})</option>
-              )}
-              {groupByTeam(agents ?? []).map(g => (
-                <optgroup key={g.label} label={g.label}>
-                  {g.agents.map(a => (
-                    <option key={a.id} value={a.id} disabled={!a.enabled && a.id !== current?.id}>
-                      {a.name}{a.custom ? ' · custom' : a.domain ? ` · ${a.domain}` : ''}{a.enabled ? '' : ' (paused)'}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            {!readOnly && (
-              <Link to="/agents/new" state={{ returnTo: `${location.pathname}${location.search}` }}
-                className="mt-1 inline-block text-xs text-brand-600 hover:underline dark:text-brand-300">+ New agent</Link>
-            )}
-          </Labelled>
-          <Labelled label="What should the agent do?" required missing={isMissing('instruction')}>
+      <fieldset key={revision} disabled={readOnly} className={`flex min-w-0 flex-col gap-3 ${revision > 0 ? 'rounded-lg animate-jizza-filled' : ''}`}>
+        <RunsOn category={category} element={elements.runsOn} filled={filled('runsOn')} />
+        {SECTION_ORDER.map(id => (
+          <PanelSection key={id} id={id} element={elements[id]} shown={filled(id)} summary={sectionSummary[id]}
+            defaultOpen={id === 'out' && (node.type === 'TRIGGER' || node.type === 'END') ? true : undefined}
+            attention={id === 'timing' || id === 'fail' || id === 'more' ? undefined : missing.some(m => sectionOfField(node, m.field) === id)} />
+        ))}
+
+        <InSection id="do">
+        {node.type === 'AGENT_STEP' && (
+          <Labelled label="What should the agent do?" required missing={isMissing('instruction')} hint="Say it as you would to a person, e.g. Summarise the new invoices and flag any over 50,000.">
             <textarea className={fieldClass} rows={4} value={str('instruction')} onChange={e => setConfig({ instruction: e.target.value })} />
           </Labelled>
-        </>}
+        )}
 
         {node.type === 'HUMAN_INTERVENTION' && (
-          <Labelled label="What should it ask you?">
+          <Labelled label="What should it ask you?" hint="e.g. Check the booking details and tell me which seat to pick.">
             <textarea className={fieldClass} rows={3} value={str('prompt')} onChange={e => setConfig({ prompt: e.target.value })} />
           </Labelled>
         )}
 
-        {node.type === 'CONNECTOR_TOOL' && <>
-          <Labelled label="Service action" required missing={isMissing('toolId')} hint={tools && tools.length === 0 ? 'No connected services have actions yet. Add one under Connectors.' : undefined}>
+        {node.type === 'CONNECTOR_TOOL' && (
+          <Labelled label="Service action" required missing={isMissing('toolId')} hint={tools && tools.length === 0 ? 'No connected services have actions yet. Add one under Settings › Connectors.' : undefined}>
             <select className={fieldClass} value={str('toolId')}
               onChange={e => setConfig({ toolId: e.target.value || undefined, toolName: tools?.find(t => t.id === e.target.value)?.label })}>
               <option value="">Choose an action…</option>
@@ -314,33 +396,15 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
               {tools?.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </Labelled>
-          <JsonField key={node.id} label="Arguments (JSON)" value={node.config.arguments} onChange={v => setConfig({ arguments: v })} />
-        </>}
+        )}
 
-        {node.type === 'ORG_JOB' && <>
+        {node.type === 'ORG_JOB' && (
           <Labelled label="Do this to the job" required missing={isMissing('action')} hint="The job that reached you; your guardrails decide it as they would for your agent.">
             <select className={fieldClass} value={str('action')} onChange={e => setConfig({ action: e.target.value || undefined })}>
               <option value="">Choose…</option>
               {Object.entries(ORG_JOB_ACTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Labelled>
-          <JsonField key={node.id} label="Arguments (JSON, optional)" value={node.config.arguments} hint="For example the fields to fill in. Text can use {{ … }}." onChange={v => setConfig({ arguments: v })} />
-        </>}
-
-        {node.type === 'MCP_TOOL' && <McpToolFields node={node} servers={mcpServers} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />}
-        {node.type === 'DEVICE_ACTION' && (node.config.preset === 'web'
-          ? <WebStepFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping}
-              branch={node.config.action === 'browser.clickOneOf' && !readOnly && onBranchByButton
-                ? { existing: buttonPathsAfter(graph, node.id)?.label, disabled: missing.length > 0, onClick: () => onBranchByButton(graph) }
-                : undefined}
-              layer={{ graph, onGraph: g => onChange(g) }} />
-          : <DeviceActionFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />)}
-
-        {/* Every step but Start and End can have async sub wires; browser steps side and choice paths too. */}
-        {node.type !== 'TRIGGER' && node.type !== 'END' && (
-          <PathsSection node={node} graph={graph} readOnly={readOnly} onGraph={g => onChange(g)}
-            onRecord={onRecordPath && !readOnly && node.config.preset === 'web' && isBrowserStep(node) ? (g, branch) => onRecordPath(g, branch) : undefined}
-            picked={pickedPath} onPick={onPickPath} />
         )}
 
         {node.type === 'TRANSFORM' && (
@@ -356,7 +420,6 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
         )}
 
         {node.type === 'PARALLEL' && <p className="text-[11px] text-gray-500">Every connected path runs at the same time. A step that several paths lead to waits for all of them.</p>}
-        {node.type === 'JOIN' && <JoinFields node={node} setConfig={setConfig} />}
 
         {node.type === 'WAIT' && <WaitFields node={node} setConfig={setConfig} />}
 
@@ -369,37 +432,22 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
               {workflows?.map(w => <option key={w.id} value={w.id}>{w.name}{w.status === 'approved' || w.status === 'APPROVED' ? '' : ` (${w.status.toLowerCase().replace(/_/g, ' ')})`}</option>)}
             </select>
           </Labelled>
-          {node.type === 'FOR_EACH' && <>
+          {node.type === 'FOR_EACH' && (
             <Labelled group label="List to go through" required missing={isMissing('items')} hint="Data that is a list, such as an earlier step's invoices.">
               <MappedField aria-label="List to go through" mode="expression" context={mapping} mono invalid={isMissing('items')} value={str('items')} onChange={v => setConfig({ items: v })} />
             </Labelled>
-            <Labelled label="Items at a time">
-              <input type="number" min={1} max={10} className={fieldClass} value={typeof node.config.concurrency === 'number' ? node.config.concurrency : 1}
-                onChange={e => setConfig({ concurrency: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} />
-            </Labelled>
-            <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-              <input type="checkbox" checked={node.config.continueOnError === true} onChange={e => setConfig({ continueOnError: e.target.checked || undefined })} />
-              Keep going when an item fails
-            </label>
-          </>}
-          <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-            <input type="checkbox" checked={node.config.newBrowserSession === true}
-              onChange={e => setConfig({ newBrowserSession: e.target.checked || undefined })} />
-            Start a new browser session
-          </label>
-          {node.type === 'SUB_WORKFLOW' && <ModuleCallFields key={str('workflowId')} node={node} module={child} setConfig={setConfig} isMissing={isMissing} mapping={mapping} str={str} />}
+          )}
         </>}
 
-        {node.type === 'TRIGGER' && <ContractFields kind="inputs" node={node} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />}
+        {node.type === 'TRIGGER' && <p className="text-[11px] text-gray-500">When the workflow runs is set with the trigger button in the workflow's toolbar. Below are the values a run starts with; later steps map them in.</p>}
         {node.type === 'SCRIPT' && (isInlineScript(node.config)
           ? <ScriptFields node={node} setConfig={setConfig} isMissing={isMissing} mapping={mapping} functions={functions} />
           : <FunctionCallFields key={str('functionId')} node={node} functions={functions} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />)}
-        {node.type === 'END' && <ContractFields kind="outputs" node={node} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />}
-        {node.type === 'END' && Array.isArray(node.config.outputs) && node.config.outputs.length > 0 && (
-          <Labelled label="Result message" hint="The one line Jizza replies with when the run finishes, e.g. Booked. PNR {{ result.pnr }}, fare {{ result.fare }}. Each output is result.<its name>.">
-            <textarea className={fieldClass} rows={2} aria-label="Result message" value={str('resultMessage')} onChange={e => setConfig({ resultMessage: e.target.value })} />
-          </Labelled>
-        )}
+        {node.type === 'END' && (Array.isArray(node.config.outputs) && node.config.outputs.length > 0
+          ? <Labelled label="Result message" hint="The one line Jizza replies with when the run finishes, e.g. Booked. PNR {{ result.pnr }}, fare {{ result.fare }}. Each output is result.<its name>.">
+              <textarea className={fieldClass} rows={2} aria-label="Result message" value={str('resultMessage')} onChange={e => setConfig({ resultMessage: e.target.value })} />
+            </Labelled>
+          : <p className="text-[11px] text-gray-500">The run finishes here. Add values under Gives back to hand results to whoever started it.</p>)}
 
         {node.type === 'APPROVAL' && <ApprovalFields node={node} setConfig={setConfig} mapping={mapping} />}
 
@@ -418,7 +466,7 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
         {node.type === 'STORAGE' && <StorageFields node={node} setConfig={setConfig} mapping={mapping} />}
 
         {node.type === 'NOTIFY' && <>
-          <Labelled group label="Title">
+          <Labelled group label="Title" hint="e.g. Train booked">
             <MappedField aria-label="Title" mode="template" context={mapping} value={str('title')} onChange={v => setConfig({ title: v || undefined })} />
           </Labelled>
           <Labelled group label="Message" required missing={isMissing('message')} hint={TEMPLATE_HINT}>
@@ -432,45 +480,121 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
             </select>
           </Labelled>
         </>}
+        </InSection>
 
-        {GOES_BACK.has(node.type) && <GoBackFields node={node} graph={graph} setConfig={setConfig} />}
+        {node.type === 'AGENT_STEP' && (
+          <InSection id="runsOn">
+            <Labelled label="Agent" required missing={isMissing('agentId')}>
+              <select aria-label="Agent" className={fieldClass} value={str('agentId')} onChange={e => setConfig({ agentId: e.target.value || undefined })}>
+                <option value="">Choose an agent…</option>
+                {current && (current.status === 'archived' || current.status === 'draft') && (
+                  <option value={current.id}>{current.name} ({current.status})</option>
+                )}
+                {groupByTeam(agents ?? []).map(g => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.agents.map(a => (
+                      <option key={a.id} value={a.id} disabled={!a.enabled && a.id !== current?.id}>
+                        {a.name}{a.custom ? ' · custom' : a.domain ? ` · ${a.domain}` : ''}{a.enabled ? '' : ' (paused)'}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              {!readOnly && (
+                <Link to="/agents/new" state={{ returnTo: `${location.pathname}${location.search}` }}
+                  className="mt-1 inline-block text-xs text-brand-300 hover:underline">+ New agent</Link>
+              )}
+            </Labelled>
+          </InSection>
+        )}
 
+        {node.type === 'CONNECTOR_TOOL' && (
+          <InSection id="inputs">
+            <JsonField key={node.id} label="Arguments (JSON)" value={node.config.arguments} hint="The values the action needs, as JSON. Text can use {{ … }} for data from earlier steps." onChange={v => setConfig({ arguments: v })} />
+          </InSection>
+        )}
+        {node.type === 'ORG_JOB' && (
+          <InSection id="inputs">
+            <JsonField key={node.id} label="Arguments (JSON, optional)" value={node.config.arguments} hint="For example the fields to fill in. Text can use {{ … }}." onChange={v => setConfig({ arguments: v })} />
+          </InSection>
+        )}
+
+        {node.type === 'MCP_TOOL' && <McpToolFields node={node} servers={mcpServers} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />}
+        {node.type === 'DEVICE_ACTION' && (node.config.preset === 'web'
+          ? <WebStepFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping}
+              branch={node.config.action === 'browser.clickOneOf' && !readOnly && onBranchByButton
+                ? { existing: buttonPathsAfter(graph, node.id)?.label, disabled: missing.length > 0, onClick: () => onBranchByButton(graph) }
+                : undefined}
+              layer={{ graph, onGraph: g => onChange(g) }} />
+          : <DeviceActionFields node={node} catalog={deviceCatalog} setConfig={setConfig} isMissing={isMissing} mapping={mapping} />)}
+
+        {node.type === 'JOIN' && <JoinFields node={node} setConfig={setConfig} />}
+
+        {node.type === 'SUB_WORKFLOW' && (
+          <InSection id="inputs">
+            <ModuleCallFields key={str('workflowId')} node={node} module={child} setConfig={setConfig} isMissing={isMissing} mapping={mapping} str={str} />
+          </InSection>
+        )}
+        {node.type === 'TRIGGER' && <InSection id="out"><ContractFields kind="inputs" node={node} setConfig={setConfig} isMissing={isMissing} mapping={mapping} /></InSection>}
+        {node.type === 'END' && <InSection id="out"><ContractFields kind="outputs" node={node} setConfig={setConfig} isMissing={isMissing} mapping={mapping} /></InSection>}
+
+        {givesBack.length > 0 && (
+          <InSection id="out">
+            <GivesBack nodeId={node.id} fields={givesBack} output={step?.output} />
+          </InSection>
+        )}
+
+        {failing && node.type !== 'DEVICE_ACTION' && (
+          <ReliabilitySections config={node.config} setConfig={setConfig} tries={retries}
+            timing={node.type === 'FOR_EACH' ? (
+              <Labelled label="Items at a time" hint="How many items run at once. 1 runs them one after another.">
+                <input type="number" min={1} max={10} className={`${fieldClass} w-28`} value={typeof node.config.concurrency === 'number' ? node.config.concurrency : 1}
+                  onChange={e => setConfig({ concurrency: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} />
+              </Labelled>
+            ) : undefined}
+            failing={node.type === 'FOR_EACH' ? (
+              <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+                <input type="checkbox" checked={node.config.continueOnError === true} onChange={e => setConfig({ continueOnError: e.target.checked || undefined })} />
+                Keep going when an item fails
+              </label>
+            ) : undefined} />
+        )}
+        {node.type === 'DEVICE_ACTION' && !web && <ReliabilitySections config={node.config} setConfig={setConfig} />}
+
+        {/* Every step but Start and End can have async sub wires; browser steps side and choice paths too. */}
+        {node.type !== 'TRIGGER' && node.type !== 'END' && (
+          <InSection id="paths">
+            <PathsSection node={node} graph={graph} readOnly={readOnly} onGraph={g => onChange(g)}
+              onRecord={onRecordPath && !readOnly && node.config.preset === 'web' && isBrowserStep(node) ? (g, branch) => onRecordPath(g, branch) : undefined}
+              picked={pickedPath} onPick={onPickPath} />
+          </InSection>
+        )}
+
+        <InSection id="more">
+          {(node.type === 'SUB_WORKFLOW' || node.type === 'FOR_EACH') && (
+            <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+              <input type="checkbox" checked={node.config.newBrowserSession === true}
+                onChange={e => setConfig({ newBrowserSession: e.target.checked || undefined })} />
+              Start a new browser session
+            </label>
+          )}
+          {GOES_BACK.has(node.type) && <GoBackFields node={node} graph={graph} setConfig={setConfig} />}
+          {node.type !== 'TRIGGER' && (
+            <Labelled label="Note" hint="Shown on the step when you hover its pencil mark. It does not change what the step does.">
+              <textarea ref={note} className={fieldClass} rows={2} value={str('note')}
+                onChange={e => setConfig({ note: e.target.value || undefined })} />
+            </Labelled>
+          )}
+          <StepIdField id={node.id} />
+        </InSection>
       </fieldset>
-
-
-      {step && (
-        <div>
-          <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-            Last run: <span className={step.status === 'FAILED' ? 'text-red-600' : step.status === 'DONE' ? 'text-emerald-600' : 'text-gray-500'}>
-              {step.status.toLowerCase()}</span>{step.attempts > 1 ? ` after ${step.attempts} tries` : ''}
-          </p>
-          {teamOf(step.output).length > 0 && (
-            <div className="mt-1">
-              <p className="text-xs text-gray-500">Who it handed work to</p>
-              <TeamTrailList steps={teamOf(step.output)} />
-            </div>
-          )}
-          {step.output !== undefined && step.output !== null && (
-            <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-gray-50 p-2 text-[11px] text-gray-700 dark:bg-gray-950 dark:text-gray-300">
-              {typeof step.output === 'string' ? step.output : JSON.stringify(step.output, null, 2)}
-            </pre>
-          )}
-        </div>
-      )}
-
-      {node.type !== 'TRIGGER' && (
-        <Labelled label="Note" hint="Shown on the step when you hover its pencil mark. It does not change what the step does.">
-          <textarea ref={note} className={fieldClass} rows={2} disabled={readOnly} value={str('note')}
-            onChange={e => setConfig({ note: e.target.value || undefined })} />
-        </Labelled>
-      )}
     </div>
 
-      <footer className="flex flex-col gap-1.5 border-t border-gray-200 p-3 dark:border-gray-800">
-        {!readOnly && missing.length > 0 && (
-          <p className="text-[11px] text-gray-500">Fill in the fields marked <span className="text-red-500">*</span> to save.</p>
-        )}
-        <div className="flex justify-end gap-2">
+      <footer className="flex flex-col gap-2 border-t border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+        <p role="status" className={`text-[11px] ${missing.length > 0 && !readOnly ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`}>{status}</p>
+        <div className="flex items-center gap-2">
+          <fieldset disabled={readOnly} className={filled('footer') ? 'contents' : 'hidden'}><SlotHost element={elements.footer} /></fieldset>
+          <span className="flex-1" />
           <Button type="button" variant="secondary" size="sm" onClick={close}>Close</Button>
           {!readOnly && (
             <Button type="button" size="sm" disabled={missing.length > 0}
@@ -479,6 +603,7 @@ export function CanvasInspector({ node: opened, graph: canvas, agents, tools, mc
           )}
         </div>
       </footer>
+    </PanelSlots>
     </aside>
   )
 }
@@ -707,7 +832,10 @@ function JoinFields({ node, setConfig }: { node: CanvasNode; setConfig: SetConfi
   const waitsForever = raw === 'none'
   const timeout = waitsForever || !raw ? 'PT1H' : raw
   return <>
-    <p className="text-[11px] text-gray-500">Carries on once every path leading here has finished (or was skipped by a branch). Later steps read each path's result as nodes.{node.id}.&lt;step id&gt;.</p>
+    <InSection id="do">
+      <p className="text-[11px] text-gray-500">Carries on once every path leading here has finished (or was skipped by a branch). Later steps read each path's result as nodes.{node.id}.&lt;step id&gt;.</p>
+    </InSection>
+    <InSection id="timing">
     <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
       <input type="checkbox" checked={!waitsForever} onChange={e => setConfig({ timeout: e.target.checked ? undefined : 'none' })} />
       Stop waiting after a while
@@ -716,6 +844,9 @@ function JoinFields({ node, setConfig }: { node: CanvasNode; setConfig: SetConfi
       <Labelled group label="Wait at most" hint="The timer starts when the first path gets here. An hour unless you change it.">
         <DurationInput value={timeout} onChange={d => setConfig({ timeout: d === 'PT1H' ? undefined : d })} />
       </Labelled>
+    </>}
+    </InSection>
+    {!waitsForever && <InSection id="fail">
       <Labelled label="If some paths have not arrived by then">
         <select className={fieldClass} value={node.config.onTimeout === 'fail' ? 'fail' : 'continue'}
           onChange={e => setConfig({ onTimeout: e.target.value === 'fail' ? 'fail' : undefined })}>
@@ -724,7 +855,7 @@ function JoinFields({ node, setConfig }: { node: CanvasNode; setConfig: SetConfi
         </select>
       </Labelled>
       {node.config.onTimeout !== 'fail' && <p className="text-[11px] text-gray-500">Steps still running or waiting on the way here are dropped. nodes.{node.id}._timedOut lists the steps it gave up on.</p>}
-    </>}
+    </InSection>}
   </>
 }
 
@@ -1297,6 +1428,7 @@ function McpToolFields({ node, servers, setConfig, isMissing, mapping }: {
   const properties = Object.entries(schema.properties ?? {})
   const required = new Set(schema.required ?? [])
   return <>
+    <InSection id="runsOn">
     <Labelled label="MCP server" required missing={isMissing('serverId')}
       hint={servers && servers.length === 0 ? 'No MCP servers yet. Add one under Connectors.' : undefined}>
       <select className={fieldClass} value={serverId}
@@ -1306,6 +1438,9 @@ function McpToolFields({ node, servers, setConfig, isMissing, mapping }: {
         {servers?.map(s => <option key={s.id} value={s.id}>{s.name}{s.enabled ? '' : ' (off)'}</option>)}
       </select>
     </Labelled>
+    </InSection>
+    <InSection id="do">
+    {!serverId && <p className="text-[11px] text-gray-500">Choose the MCP server above, then the tool to call.</p>}
     {serverId && (
       <Labelled label="Tool" required missing={isMissing('tool')}
         hint={server && server.tools.length === 0 ? 'This server has no tools yet. Open it under Connectors and check its tools.' : undefined}>
@@ -1329,8 +1464,10 @@ function McpToolFields({ node, servers, setConfig, isMissing, mapping }: {
       </p>
     )}
     {tool && !tool.actionType && <p className="text-[11px] text-amber-700 dark:text-amber-300">This tool doesn't say what it does yet, so it is treated as moving money. Choose what it does on the server's page under Connectors.</p>}
-    {tool && properties.length > 0 && properties.map(([key, p]) => (
-      <Labelled group key={key} label={key} required={required.has(key)} hint={[p.description, p.enum ? `One of: ${p.enum.join(', ')}` : ''].filter(Boolean).join(' ') || TEMPLATE_HINT}>
+    </InSection>
+    {tool && <InSection id="inputs">
+    {properties.length > 0 && properties.map(([key, p]) => (
+      <Labelled group key={key} label={fieldWords(key)} required={required.has(key)} hint={[p.description, p.enum ? `One of: ${p.enum.join(', ')}` : ''].filter(Boolean).join(' ') || TEMPLATE_HINT}>
         <MappedField aria-label={key} mode="template" context={mapping} mono={p.type !== 'string'}
           value={args[key] === undefined || args[key] === null ? '' : typeof args[key] === 'string' ? args[key] as string : JSON.stringify(args[key])}
           onChange={v => {
@@ -1342,9 +1479,10 @@ function McpToolFields({ node, servers, setConfig, isMissing, mapping }: {
           }} />
       </Labelled>
     ))}
-    {tool && properties.length === 0 && (
+    {properties.length === 0 && (
       <JsonField key={`${node.id}:${toolName}`} label="Arguments (JSON)" value={node.config.arguments} hint="Text values can use {{ … }} to put in data from earlier steps." onChange={v => setConfig({ arguments: v })} />
     )}
+    </InSection>}
   </>
 }
 
@@ -1521,126 +1659,9 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
       ? { action: 'browser.clickItem', version: 1, actionTitle: 'Choose from a list', inputs: { element: inputs.element, item: recordedItem(inputs.element) } }
       : { action: 'browser.click', version: 2, actionTitle: 'Click', inputs: inputs.element === undefined ? undefined : { element: inputs.element } })
   }
-  const retry = asInputs(node.config.retry)
-  const setRetry = (patch: Record<string, unknown>) => {
-    const next = { ...retry, ...patch }
-    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
-    setConfig({ retry: Object.keys(next).length ? next : undefined })
-  }
   const hasHighlight = Boolean(schema.properties?.highlight)
   const hasTrusted = Boolean(schema.properties?.trusted)
-
-  return <>
-    <Labelled label="Browser" hint="Same browser continues the browser used by the previous web step.">
-      <select aria-label="Browser" className={fieldClass} value={target}
-        onChange={e => {
-          const browser = browsers?.find(b => b.id === e.target.value)
-          setConfig({
-            target: e.target.value, deviceName: browser?.name,
-            workspaceId: browser?.workspaceId ?? undefined,
-          })
-        }}>
-        <option value="sameBrowser">Same browser as earlier steps</option>
-        <option value="any">Any browser</option>
-        {target !== 'sameBrowser' && target !== 'any' && !concrete && <option value={target}>{String(node.config.deviceName ?? 'Current browser')}</option>}
-        {browsers?.map(b => <option key={b.id} value={b.id}>{b.name}{b.online ? ' (online)' : ' (offline)'}</option>)}
-      </select>
-    </Labelled>
-
-    <Labelled label="Step">
-      <select aria-label="Step" className={fieldClass} value={action} onChange={e => switchAction(e.target.value)}>
-        {WEB_PALETTE.map(e => <option key={String(e.config?.action)} value={String(e.config?.action)}>{e.label}</option>)}
-      </select>
-    </Labelled>
-    {spec?.description && <p className="text-[11px] text-gray-500">{spec.description}</p>}
-
-    {checks && <AssertCheckField inputs={inputs} missing={isMissing('inputs.check')} setInputs={setInputs} />}
-
-    {elementAction && (
-      <ElementField label={choosesAtRunTime || action === 'browser.listItems' ? 'One item of the list' : undefined}
-        value={inputs.element} deviceId={concrete?.id} browsers={browsers}
-        hasEarlierOpen={mapping.graph.nodes.some(n => n.id !== node.id && n.config.action === 'browser.open')} mapping={mapping}
-        required={webStepNeedsElement(action, inputs)} missing={isMissing('inputs.element')} onChange={value => setInput('element', value)} />
-    )}
-
-    {checks && <AssertFields inputs={inputs} mapping={mapping} isMissing={isMissing} setInputs={setInputs} />}
-
-    {action === 'browser.download' && (
-      <p className="text-[11px] text-gray-500">Pick the link or button that downloads the file, or give the file's address below. The file is kept with the run; later steps can use it as file.</p>
-    )}
-
-    {action === 'browser.tapPoints' && (
-      <p className="text-[11px] text-gray-500">Pick the area to tap on, such as a seat map. Each run shows you a picture of it, and the browser clicks where you tap.</p>
-    )}
-
-    {action === 'browser.waitFor' && (
-      <WaitForFields inputs={inputs} rules={node.config.onOutcome} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
-        missing={isMissing('inputs.outcomes')}
-        onChange={(outcomes, onOutcome) => setConfig({ inputs: { ...inputs, outcomes }, onOutcome })} />
-    )}
-
-    {pickable && (
-      <div className="space-y-1">
-        <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={choosesAtRunTime} onChange={e => toggleRunTimeChoice(e.target.checked)} />
-          Choose the item at run time
-        </label>
-        <p className="text-[11px] text-gray-500">
-          {choosesAtRunTime
-            ? 'The step finds the list this item belongs to as the page shows it when the run gets here, then clicks the item named below (such as a movie or a date). Map it from earlier steps. With Ask me, your approval lists what the page shows then; with Let Jizza decide, Jizza clicks it when the page lists it and asks you when it does not.'
-            : 'For a card or row that changes from day to day, such as a movie or a date: the step picks it from the list on the page when it runs.'}
-        </p>
-      </div>
-    )}
-
-    {(choosesAtRunTime || action === 'browser.listItems') && (
-      <ListChoiceOptions inputs={inputs} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
-        list={listNames} setInput={setInput} setInputs={setInputs} withItem={choosesAtRunTime}
-        earlierLists={earlierLists(mapping.graph, node.id)}
-        onFollows={dependsOn => setConfig({ list: { ...asInputs(node.config.list), dependsOn } })}
-        itemRequired={required.has('item')} itemMissing={isMissing('inputs.item')}
-        pictures={choosesAtRunTime ? node.config.screenshots : undefined}
-        onPictures={choosesAtRunTime ? screenshots => setConfig({ screenshots }) : undefined} />
-    )}
-
-    {action === 'browser.fillForm' && (
-      <FillFormFields value={inputs.fields} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
-        missing={isMissing('inputs.fields')} onChange={value => setInput('fields', value)} />
-    )}
-
-    {action === 'browser.fillLayer' && layer && (
-      <LayerFields node={node} graph={layer.graph} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
-        isMissing={isMissing} onGraph={layer.onGraph} />
-    )}
-
-    {action === 'browser.clickOneOf' && (
-      <p className="text-xs text-gray-600 dark:text-gray-300">
-        Buttons in this group: {groupButtons.length > 0 ? groupButtons.join(', ') : 'none'}. Record the group again to change them.
-      </p>
-    )}
-
-    {dropdown && (
-      <DropdownItems inputs={inputs} deviceId={concrete?.id} setInputs={setInputs} />
-    )}
-
-    {branch && groupButtons.length > 0 && (
-      <div className="space-y-1 rounded-lg border border-gray-200 p-2 dark:border-gray-700">
-        <p className="text-xs font-medium text-gray-800 dark:text-gray-200">Different steps for each button</p>
-        {branch.existing
-          ? <p className="text-[11px] text-gray-500">The paths step "{branch.existing}" after this step picks the path by the button clicked. Open it to add or remove a button's path.</p>
-          : <>
-              <p className="text-[11px] text-gray-500">Adds a paths step after this one with a path per button. Every path carries on as now until you put steps on it, so buttons that need nothing different just continue.</p>
-              <Button type="button" size="sm" variant="secondary" disabled={branch.disabled} onClick={branch.onClick}>Branch by button clicked</Button>
-            </>}
-      </div>
-    )}
-
-    <FoldSection title="Ask on the approval card" summary={countOf(Array.isArray((node.config.details as { blocks?: unknown } | undefined)?.blocks) ? (node.config.details as { blocks: unknown[] }).blocks.length : 0, 'note or question', 'notes and questions')}>
-      <StepDetailsEditor nodeId={node.id} value={node.config.details} mapping={mapping}
-        onChange={details => setConfig({ details })} />
-    </FoldSection>
-
-    {ordinary.map(([key, property]) => key === 'item' && action === 'browser.clickOneOf'
+  const ordinaryFields = ordinary.map(([key, property]) => key === 'item' && action === 'browser.clickOneOf'
       ? <WebSchemaField key={key} name={key} required={required.has(key)}
           property={{ ...property, enum: groupButtons, description: 'Choose… leaves it to the page: whichever of the buttons is there is clicked.' }}
           value={inputs[key]} label={listNames.named && listNames.title ? listNames.title : 'Button to click'}
@@ -1703,71 +1724,164 @@ export function WebStepFields({ node, catalog, setConfig, isMissing, mapping, br
           label={key === 'item' && choosesAtRunTime && listNames.named && listNames.title ? listNames.title
             : action === 'browser.scroll' && key === 'to' ? 'Scroll to' : undefined}
           mapping={mapping} onChange={value => setInput(key, value)} />
+    )
+
+  return <>
+    <InSection id="runsOn">
+    <Labelled label="Browser" hint="Same browser carries on in the browser the previous web step used.">
+      <select aria-label="Browser" className={fieldClass} value={target}
+        onChange={e => {
+          const browser = browsers?.find(b => b.id === e.target.value)
+          setConfig({
+            target: e.target.value, deviceName: browser?.name,
+            workspaceId: browser?.workspaceId ?? undefined,
+          })
+        }}>
+        <option value="sameBrowser">Same browser as earlier steps</option>
+        <option value="any">Any browser</option>
+        {target !== 'sameBrowser' && target !== 'any' && !concrete && <option value={target}>{String(node.config.deviceName ?? 'Current browser')}</option>}
+        {browsers?.map(b => <option key={b.id} value={b.id}>{b.name}{b.online ? ' (online)' : ' (offline)'}</option>)}
+      </select>
+    </Labelled>
+    </InSection>
+
+    <InSection id="more">
+    <Labelled label="Change step type" hint="Keeps the picked element when the new type uses one; other settings start again.">
+      <select aria-label="Change step type" className={fieldClass} value={action} onChange={e => switchAction(e.target.value)}>
+        {WEB_PALETTE.map(e => <option key={String(e.config?.action)} value={String(e.config?.action)}>{e.label}</option>)}
+      </select>
+    </Labelled>
+    <FoldSection title="Ask on the approval card" summary={countOf(Array.isArray((node.config.details as { blocks?: unknown } | undefined)?.blocks) ? (node.config.details as { blocks: unknown[] }).blocks.length : 0, 'note or question', 'notes and questions')}>
+      <StepDetailsEditor nodeId={node.id} value={node.config.details} mapping={mapping}
+        onChange={details => setConfig({ details })} />
+    </FoldSection>
+    </InSection>
+
+    {elementAction && (
+      <InSection id="target">
+      <ElementField label={choosesAtRunTime || action === 'browser.listItems' ? 'One item of the list' : undefined}
+        value={inputs.element} deviceId={concrete?.id} browsers={browsers}
+        hasEarlierOpen={mapping.graph.nodes.some(n => n.id !== node.id && n.config.action === 'browser.open')} mapping={mapping}
+        required={webStepNeedsElement(action, inputs)} missing={isMissing('inputs.element')} onChange={value => setInput('element', value)} />
+      </InSection>
     )}
 
-    <FoldSection title="Advanced options" summary="timeout, retries, what happens on failure">
-      {<>
-        {hasHighlight && <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={inputs.highlight === true} onChange={e => setInput('highlight', e.target.checked || undefined)} /> Highlight the element while the step runs
-        </label>}
-        {hasTrusted && <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={inputs.trusted === true} onChange={e => setInput('trusted', e.target.checked || undefined)} /> Trusted input
-        </label>}
-        {hasTrusted && <p className="text-[11px] text-gray-500">Trusted input types and clicks like a real keyboard and mouse. Use it when a site ignores the step otherwise; Chrome shows a debugging bar while it runs.</p>}
-        {!checks && <Labelled group label="Timeout (milliseconds)">
-          <MappedField aria-label="Timeout (milliseconds)" mode="template" context={mapping} mono
-            value={inputs.timeoutMs == null ? '' : String(inputs.timeoutMs)}
-            onChange={v => setInput('timeoutMs', v && !v.includes('{{') && !Number.isNaN(Number(v)) ? Number(v) : v)} />
-        </Labelled>}
-        <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={inputs.screenshotOnError !== false} onChange={e => setInput('screenshotOnError', e.target.checked)} /> Screenshot on error
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <Labelled label="Tries before giving up" hint="1 means no retry.">
-            <input type="number" aria-label="Tries before giving up" min={1} max={10} className={fieldClass}
-              value={typeof retry.maxAttempts === 'number' ? retry.maxAttempts : 3}
-              onChange={e => setRetry({ maxAttempts: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} />
-          </Labelled>
-          <Labelled label="Seconds between tries" hint="Doubles after each try.">
-            <input type="number" aria-label="Seconds between tries" min={0} max={600} className={fieldClass}
-              value={typeof retry.backoffMillis === 'number' ? retry.backoffMillis / 1000 : 1}
-              onChange={e => setRetry({ backoffMillis: Math.round(Math.max(0, Math.min(600, Number(e.target.value) || 0)) * 1000) })} />
-          </Labelled>
-        </div>
-        <Labelled label="When it still fails">
-          <select aria-label="When it still fails" className={fieldClass} value={node.config.onFailure === 'dead_letter' ? 'dead_letter' : 'intervene'}
-            onChange={e => setConfig({ onFailure: e.target.value === 'dead_letter' ? 'dead_letter' : undefined })}>
-            <option value="intervene">Ask me what to do</option>
-            <option value="dead_letter">Stop the run</option>
-          </select>
-        </Labelled>
-        {node.config.onFailure !== 'dead_letter' && (
-          <Labelled label="If I don't answer in time" hint="Applied when the question in your inbox expires unanswered.">
-            <select aria-label="If I don't answer in time" className={fieldClass}
-              value={node.config.ifNoAnswer === 'skip' || node.config.ifNoAnswer === 'retry' ? node.config.ifNoAnswer : 'stop'}
-              onChange={e => setConfig({ ifNoAnswer: e.target.value === 'stop' ? undefined : e.target.value })}>
-              <option value="stop">Stop the run</option>
-              <option value="skip">Skip this step</option>
-              <option value="retry">Try again</option>
-            </select>
-          </Labelled>
-        )}
-      </>}
-    </FoldSection>
+    <InSection id="do">
+    {spec?.description && <p className="text-[11px] text-gray-500">{spec.description}</p>}
 
-    <Section title="Test step">
-      <p className="text-[11px] text-gray-500">Test step uses the values as written.</p>
-      {!concrete && <p className="text-xs text-amber-700 dark:text-amber-300">Choose a specific browser above to test this step.</p>}
-      <Button type="button" variant="secondary" size="sm" disabled={!concrete || testing} onClick={test}>
+    {checks && <AssertCheckField inputs={inputs} missing={isMissing('inputs.check')} setInputs={setInputs} />}
+
+    {checks && <AssertFields inputs={inputs} mapping={mapping} isMissing={isMissing} setInputs={setInputs} />}
+
+    {action === 'browser.download' && (
+      <p className="text-[11px] text-gray-500">Pick the link or button that downloads the file, or give the file's address below. The file is kept with the run; later steps can use it as file.</p>
+    )}
+
+    {action === 'browser.tapPoints' && (
+      <p className="text-[11px] text-gray-500">Pick the area to tap on, such as a seat map. Each run shows you a picture of it, and the browser clicks where you tap.</p>
+    )}
+
+    {action === 'browser.waitFor' && (
+      <WaitForFields inputs={inputs} rules={node.config.onOutcome} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
+        missing={isMissing('inputs.outcomes')}
+        onChange={(outcomes, onOutcome) => setConfig({ inputs: { ...inputs, outcomes }, onOutcome })} />
+    )}
+
+    {pickable && (
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+          <input type="checkbox" checked={choosesAtRunTime} onChange={e => toggleRunTimeChoice(e.target.checked)} />
+          Choose the item at run time
+        </label>
+        <p className="text-[11px] text-gray-500">
+          {choosesAtRunTime
+            ? 'The step finds the list this item belongs to as the page shows it when the run gets here, then clicks the item named below (such as a movie or a date). Map it from earlier steps. With Ask me, your approval lists what the page shows then; with Let Jizza decide, Jizza clicks it when the page lists it and asks you when it does not.'
+            : 'For a card or row that changes from day to day, such as a movie or a date: the step picks it from the list on the page when it runs.'}
+        </p>
+      </div>
+    )}
+
+    {(choosesAtRunTime || action === 'browser.listItems') && (
+      <ListChoiceOptions inputs={inputs} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
+        list={listNames} setInput={setInput} setInputs={setInputs} withItem={choosesAtRunTime}
+        earlierLists={earlierLists(mapping.graph, node.id)}
+        onFollows={dependsOn => setConfig({ list: { ...asInputs(node.config.list), dependsOn } })}
+        itemRequired={required.has('item')} itemMissing={isMissing('inputs.item')}
+        pictures={choosesAtRunTime ? node.config.screenshots : undefined}
+        onPictures={choosesAtRunTime ? screenshots => setConfig({ screenshots }) : undefined} />
+    )}
+
+    {action === 'browser.fillForm' && (
+      <FillFormFields value={inputs.fields} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
+        missing={isMissing('inputs.fields')} onChange={value => setInput('fields', value)} />
+    )}
+
+    {action === 'browser.fillLayer' && layer && (
+      <LayerFields node={node} graph={layer.graph} browsers={browsers} deviceId={concrete?.id} mapping={mapping}
+        isMissing={isMissing} onGraph={layer.onGraph} />
+    )}
+
+    {action === 'browser.clickOneOf' && (
+      <p className="text-xs text-gray-600 dark:text-gray-300">
+        Buttons in this group: {groupButtons.length > 0 ? groupButtons.join(', ') : 'none'}. Record the group again to change them.
+      </p>
+    )}
+
+    {dropdown && (
+      <DropdownItems inputs={inputs} deviceId={concrete?.id} setInputs={setInputs} />
+    )}
+
+    {ordinaryFields}
+    {ordinary.length === 0 && !elementAction && !checks && !spec?.description && <p className="text-[11px] text-gray-500">Nothing to set for this step.</p>}
+    </InSection>
+
+    {branch && groupButtons.length > 0 && (
+      <InSection id="paths">
+      <div className="space-y-1 rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+        <p className="text-xs font-medium text-gray-800 dark:text-gray-200">Different steps for each button</p>
+        {branch.existing
+          ? <p className="text-[11px] text-gray-500">The paths step "{branch.existing}" after this step picks the path by the button clicked. Open it to add or remove a button's path.</p>
+          : <>
+              <p className="text-[11px] text-gray-500">Adds a paths step after this one with a path per button. Every path carries on as now until you put steps on it, so buttons that need nothing different just continue.</p>
+              <Button type="button" size="sm" variant="secondary" disabled={branch.disabled} onClick={branch.onClick}>Branch by button clicked</Button>
+            </>}
+      </div>
+      </InSection>
+    )}
+
+    <InSection id="timing">
+      {!checks && <Labelled group label="Time limit (seconds)" hint="How long to keep looking for the element. Empty: the step's own default. A mapped value is read as milliseconds.">
+        <MappedField aria-label="Time limit (seconds)" mode="template" context={mapping} mono
+          value={inputs.timeoutMs == null ? '' : typeof inputs.timeoutMs === 'number' ? String(inputs.timeoutMs / 1000) : String(inputs.timeoutMs)}
+          onChange={v => setInput('timeoutMs', v && !v.includes('{{') && !Number.isNaN(Number(v)) ? Math.round(Number(v) * 1000) : v)} />
+      </Labelled>}
+      <TriesFields config={node.config} setConfig={setConfig} />
+      {hasHighlight && <SwitchField label="Highlight the element while the step runs" checked={inputs.highlight === true} onChange={on => setInput('highlight', on || undefined)} />}
+      {hasTrusted && <SwitchField label="Use a real keyboard and mouse" checked={inputs.trusted === true} onChange={on => setInput('trusted', on || undefined)}
+        hint="Types and clicks like a real keyboard and mouse. Use it when a site ignores the step otherwise; Chrome shows a debugging bar while it runs." />}
+    </InSection>
+
+    <InSection id="fail">
+      <SwitchField label="Take a picture of the page when it fails" checked={inputs.screenshotOnError !== false} onChange={on => setInput('screenshotOnError', on)} />
+      <FailureFields config={node.config} setConfig={setConfig} />
+    </InSection>
+
+    <InSection id="footer">
+      <Button type="button" variant="secondary" size="sm" disabled={!concrete || testing} onClick={test}
+        title={concrete ? 'Runs this step once in the browser, with the values as written' : 'Choose a specific browser under Runs on to test this step'}>
         {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Test step
       </Button>
-      {testError && <p className="text-xs text-red-600">{testError}</p>}
-      {testResult && <WebTestResultView result={testResult} deviceId={concrete?.id} />}
-    </Section>
+    </InSection>
+    {(testError || testResult) && (
+      <InSection id="banner">
+        {testError && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">Test failed: {testError}</p>}
+        {testResult && <WebTestResultView result={testResult} deviceId={concrete?.id} />}
+      </InSection>
+    )}
   </>
 }
 
-/** Inputs shown under Advanced options instead of with the step's own fields. */
+/** Inputs shown under Timing & reliability or If it fails instead of with the step's own fields. */
 const ADVANCED_WEB_INPUTS = new Set(['session', 'element', 'trusted', 'timeoutMs', 'screenshotOnError', 'highlight'])
 
 /** Which of Wait's inputs matter for what it waits for; other steps show every input. */
@@ -1800,6 +1914,26 @@ const WEB_INPUT_LABELS: Record<string, string> = {
   successUrl: 'Done when the address contains', successText: 'Done when the page shows',
   failureUrl: 'Failed when the address contains', failureText: 'Failed when the page shows',
   expectOrigin: 'Only on this site',
+  // Every other input the browser steps take, in words, so no label is made from a code name.
+  add: 'Add-row button', answer: 'Answer', answers: 'Answers', appearMs: 'Wait for the window to open (milliseconds)',
+  as: 'Read it as', at: 'Time', attribute: 'Read this attribute instead of the text', browser: 'Browser',
+  button: 'Mouse button', by: 'Choose by', captureItems: 'Take a picture of each item', check: 'What to check',
+  clear: 'Clear it first', clearFirst: 'Clear the box first', clickCount: 'Click count', clock: 'Clock',
+  closeMs: 'Wait for the window to close (milliseconds)', column: 'Column', columns: 'Columns', compare: 'Compare',
+  day: 'Day', delayMs: 'Pause between keys (milliseconds)', dx: 'Scroll across (pixels)', dy: 'Scroll down (pixels)',
+  expect: 'What the site fills in', format: 'Date format', from: 'From', fullPage: 'The whole page, not just what shows',
+  group: 'Group', hard: 'Skip the cache', headerRow: 'The first row holds the column names', holdMs: 'Point at it for (milliseconds)',
+  ignoreCase: 'Ignore case', in: 'Open in', include: 'Include', items: 'Items', keys: 'Keys to press', label: 'Name',
+  leadMs: 'Start early by (milliseconds)', link: 'Sign-in link', linkContains: 'The link contains', match: 'Match',
+  max: 'At most this many items', maxPages: 'At most this many pages', maxRows: 'At most this many rows',
+  maxScrolls: 'At most this many scrolls', modifiers: 'Keys held while clicking', ms: 'Wait for (milliseconds)',
+  multiple: 'Choose several', number: 'Number to compare with', offset: 'Where on the element', only: 'Tick only these',
+  press: 'What to do on the row', pressEnter: 'Press Enter afterwards', prompt: 'What to ask', row: 'Row', rows: 'Rows',
+  selector: 'Selector', soft: 'Note the failure and carry on', state: 'Tick it or untick it', text: 'Text', time: 'Time',
+  timeZone: 'Time zone', times: 'How many times', toElement: 'Box for the end date', toName: 'What it is dropped onto',
+  typed: 'Type the dates instead of picking them', until: 'Until', url: 'Web address', value: 'Value',
+  visibleOnly: 'Only when it can be seen', waitAfter: 'Wait afterwards', waitMs: 'Wait for (milliseconds)',
+  waitUntil: 'Wait until the page', want: 'Make it', what: 'What to read',
 }
 
 /** What a recorded list choice kept about its list (config.list): the names the person gave its
@@ -2687,6 +2821,7 @@ function DeviceActionFields({ node, catalog, setConfig, isMissing, mapping }: {
   const offered = (d: Device) => d.actions.some(a => a === action || a.startsWith(`${action}@`)) || action === 'system.ping'
   const groups = [...new Set((catalog ?? []).map(a => a.capability))]
   return <>
+    <InSection id="runsOn">
     <Labelled label="Device" hint={devices && devices.length === 0 ? 'No devices yet. Pair one under Settings › Devices.'
       : device && action && !offered(device) ? `${device.name} has not offered this action. Update its Jizza Agent app or choose another device.` : 'Any device picks one of yours that can do it, online first.'}>
       <select className={fieldClass} value={target}
@@ -2697,6 +2832,8 @@ function DeviceActionFields({ node, catalog, setConfig, isMissing, mapping }: {
         {devices?.map(d => <option key={d.id} value={d.id}>{d.name}{d.online ? '' : ' (offline)'}</option>)}
       </select>
     </Labelled>
+    </InSection>
+    <InSection id="do">
     <Labelled label="Action" required missing={isMissing('action')}>
       <select className={fieldClass} value={action}
         onChange={e => {
@@ -2720,7 +2857,8 @@ function DeviceActionFields({ node, catalog, setConfig, isMissing, mapping }: {
     {spec?.description && <p className="text-[11px] text-gray-500">{spec.description}</p>}
     {spec && extra && spec.actionType === 'MONEY' && <p className="text-[11px] text-amber-700 dark:text-amber-300">The device's app added this tool itself. Until you say what it does under Settings › Devices, it counts as moving money, so your guardrails won't let it run on its own.</p>}
     {spec && !(extra && spec.actionType === 'MONEY') && spec.actionType !== 'READ' && <p className="text-[11px] text-amber-700 dark:text-amber-300">This action changes things on the device, so your guardrails may ask you before it runs.</p>}
-    {spec && properties.map(([key, p]) => p['x-items'] && itemsOf(p['x-items']).length > 0 ? (
+    </InSection>
+    {spec && properties.length > 0 && <InSection id="inputs">{properties.map(([key, p]) => p['x-items'] && itemsOf(p['x-items']).length > 0 ? (
       <DeviceItemField key={`${node.id}:${key}`} label={key} required={required.has(key)} hint={p.description ?? `Saved on the device as ${p['x-items']}.`}
         value={typeof inputs[key] === 'string' ? inputs[key] as string : ''} options={itemsOf(p['x-items'])} mapping={mapping}
         onChange={v => {
@@ -2730,7 +2868,7 @@ function DeviceActionFields({ node, catalog, setConfig, isMissing, mapping }: {
           setConfig({ inputs: next })
         }} />
     ) : (
-      <Labelled group key={key} label={key} required={required.has(key)} hint={[p.description, p.enum ? `One of: ${p.enum.join(', ')}` : ''].filter(Boolean).join(' ') || TEMPLATE_HINT}>
+      <Labelled group key={key} label={fieldWords(key)} required={required.has(key)} hint={[p.description, p.enum ? `One of: ${p.enum.join(', ')}` : ''].filter(Boolean).join(' ') || TEMPLATE_HINT}>
         <MappedField aria-label={key} mode="template" context={mapping} mono={p.type !== 'string'}
           value={inputs[key] === undefined || inputs[key] === null ? '' : typeof inputs[key] === 'string' ? inputs[key] as string : JSON.stringify(inputs[key])}
           onChange={v => {
@@ -2741,14 +2879,14 @@ function DeviceActionFields({ node, catalog, setConfig, isMissing, mapping }: {
             setConfig({ inputs: next })
           }} />
       </Labelled>
-    ))}
+    ))}</InSection>}
     {spec && (
-      <MoreOptions summary={typeof node.config.timeoutSec === 'number' ? `time limit ${node.config.timeoutSec} s` : `time limit ${spec.defaultTimeoutSec} s`}>
-      <Labelled label="Time limit (seconds)" hint={`How long the device has to finish, including waiting for it to come online. Default ${spec.defaultTimeoutSec} s.`}>
-        <input className={fieldClass} type="number" min={1} value={typeof node.config.timeoutSec === 'number' ? node.config.timeoutSec : ''}
-          onChange={e => setConfig({ timeoutSec: e.target.value === '' ? undefined : Number(e.target.value) })} />
-      </Labelled>
-      </MoreOptions>
+      <InSection id="timing">
+        <Labelled label="Time limit (seconds)" hint={`How long the device has to finish, including waiting for it to come online. Empty: ${spec.defaultTimeoutSec} seconds.`}>
+          <input aria-label="Time limit (seconds)" className={`${fieldClass} w-28`} type="number" min={1} placeholder={String(spec.defaultTimeoutSec)} value={typeof node.config.timeoutSec === 'number' ? node.config.timeoutSec : ''}
+            onChange={e => setConfig({ timeoutSec: e.target.value === '' ? undefined : Number(e.target.value) })} />
+        </Labelled>
+      </InSection>
     )}
   </>
 }
@@ -2768,27 +2906,4 @@ function JsonField({ label, value, hint, onChange }: { label: string; value: unk
   )
 }
 
-export function Labelled({ label, hint, required, missing, group, children }: {
-  label: string; hint?: string
-  /** Wraps a mapped field: not a <label>, whose clicks would go to the field's insert button. */
-  group?: boolean
-  /** A mandatory field: marked with *, and Save waits for it. */
-  required?: boolean
-  /** Whether a mandatory field is still empty or unusable. */
-  missing?: boolean
-  children: ReactNode
-}) {
-  const Wrapper = group ? 'div' : 'label'
-  return (
-    <Wrapper className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
-        {label}{required && <span className="ml-0.5 text-red-500" aria-hidden>*</span>}
-        {required && <span className="sr-only"> (required)</span>}
-      </span>
-      {children}
-      {hint && <span className="text-[11px] text-gray-400">{hint}</span>}
-      {missing && <span className="text-[11px] text-red-500">Required</span>}
-    </Wrapper>
-  )
-}
 

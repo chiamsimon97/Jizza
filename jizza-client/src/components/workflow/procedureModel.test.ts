@@ -27,7 +27,7 @@ describe('stepsOf', () => {
   it('lists the steps in run order with plain names and the way a branch leads', () => {
     const steps = stepsOf(graph)
     expect(steps.map(s => s.id)).toEqual(['start', 'fetch', 'check', 'tell', 'done'])
-    expect(steps[1]).toMatchObject({ kind: 'Service action', label: 'Get invoices', detail: 'List invoices' })
+    expect(steps[1]).toMatchObject({ kind: 'Run a service action', label: 'Get invoices', detail: 'List invoices' })
     expect(steps[2].detail).toBe('nodes.fetch.count > 0')
     expect(steps[3].when).toBe('If yes')
     expect(steps[4].when).toBe('If no')
@@ -61,8 +61,8 @@ describe('changesBetween', () => {
       edges: [],
     }
     const changes = changesBetween(graph, next)
-    expect(changes.added).toEqual(['Wait: Wait a day'])
-    expect(changes.changed).toEqual(['Branch: Any unpaid?'])
-    expect(changes.removed).toEqual(['Notify me: Tell me', 'End'])
+    expect(changes.added).toEqual(['Wait a while: Wait a day'])
+    expect(changes.changed).toEqual(['Split yes or no: Any unpaid?'])
+    expect(changes.removed).toEqual(['Notify me: Tell me', 'End the run: End'])
   })
 })

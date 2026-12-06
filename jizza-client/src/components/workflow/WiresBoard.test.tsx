@@ -60,7 +60,7 @@ describe('WiresBoard', () => {
 
   it('shows every step with its exits, and says it is ready to save', () => {
     show()
-    expect(screen.getByRole('button', { name: 'Approval: OK these seats?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask for approval: OK these seats?' })).toBeInTheDocument()
     expect(screen.getByText('approved')).toBeInTheDocument()
     expect(screen.getByText('rejected')).toBeInTheDocument()
     expect(screen.getByText('Ready to save')).toBeInTheDocument()
@@ -304,7 +304,7 @@ describe('WiresBoard', () => {
       const { last } = show()
       expect(screen.getByRole('button', { name: /^Group$/ })).toBeDisabled()
       fireEvent.click(screen.getByRole('button', { name: 'Notify me: Open the site' }), { shiftKey: true })
-      fireEvent.click(screen.getByRole('button', { name: 'Approval: OK these seats?' }), { shiftKey: true })
+      fireEvent.click(screen.getByRole('button', { name: 'Ask for approval: OK these seats?' }), { shiftKey: true })
       fireEvent.click(screen.getByRole('button', { name: /^Group 2$/ }))
       expect(last().groups).toEqual([expect.objectContaining({ title: 'Group 1', nodes: ['open', 'ok'], locked: false })])
     })
@@ -315,7 +315,7 @@ describe('WiresBoard', () => {
       expect(screen.getByRole('button', { name: /Exit of Open the site/ })).toBeDisabled()
       // The wire from Open the site into OK these seats? takes no hover; the one into the group still does.
       expect(document.querySelectorAll('[data-testid="wire-hit"]:not([data-fixed])')).toHaveLength(3)
-      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Approval: OK these seats?' }))
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Ask for approval: OK these seats?' }))
       expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Ungroup/ })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Unlock group' }))
@@ -376,7 +376,7 @@ describe('WiresBoard', () => {
 
     it('offers step actions on a right-click on a step, and keeps a locked step from being deleted', () => {
       show(grouped(true))
-      fireEvent.contextMenu(screen.getByRole('button', { name: 'Approval: OK these seats?' }), { clientX: 10, clientY: 10 })
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Ask for approval: OK these seats?' }), { clientX: 10, clientY: 10 })
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: /Delete/ })).toBeDisabled()
       expect(within(menu).getByRole('menuitem', { name: /Unlock group/ })).toBeInTheDocument()

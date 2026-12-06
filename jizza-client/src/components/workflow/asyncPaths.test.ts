@@ -106,7 +106,7 @@ describe('async sub wires', () => {
     g = { ...flow(), nodes: flow().nodes.map(n => (n.id === 'pay' ? { ...n, config: { ...n.config, asyncPaths: [{ id: 'a1', choice: 'Insurance' }] } } : n)) }
     expect(issues(g).map(i => i.message)).toContainEqual(expect.stringContaining('is for a choice, but the step doesn\'t choose one'))
     g = { ...flow(), nodes: flow().nodes.map(n => (n.id === 'end' ? { ...n, config: { asyncPaths: [{ id: 'a1' }] } } : n)) }
-    expect(issues(g).map(i => i.message)).toContainEqual('"End" can\'t start async sub wires.')
+    expect(issues(g).map(i => i.message)).toContainEqual('"End the run" can\'t start async sub wires.')
   })
 
   it('switches a whole-step sub wire between sync and async, keeping its steps', () => {

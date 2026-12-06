@@ -48,7 +48,7 @@ The run carries on by itself when the page shows the result:
 - **Failed when…**: the same, for a failure page.
 - Or press **Done** on the card or in the side panel.
 
-Its output says which happened (`success`, `failure` or `done`), so a **Paths** step can branch on it.
+Its output says which happened (`success`, `failure` or `done`), so a **Choose a path** step can branch on it.
 
 Jizza never fills payment details. A step that would type into a card number, security code, expiry, or UPI or ATM PIN box stops with "Jizza does not fill in payment details".
 

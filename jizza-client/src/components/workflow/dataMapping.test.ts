@@ -43,7 +43,7 @@ describe('dataMapping', () => {
 
   it('labels a chip with the step name and field, or as a formula', () => {
     const { graph, id } = addAfter(emptyGraph(), 'start', null, 'HTTP_REQUEST')
-    expect(chipLabel(`nodes.${id}.body.price`, graph)).toEqual({ source: 'Send webhook', field: 'body.price', formula: false })
+    expect(chipLabel(`nodes.${id}.body.price`, graph)).toEqual({ source: 'Call a web address', field: 'body.price', formula: false })
     expect(chipLabel('input.email', graph)).toEqual({ source: 'Start', field: 'email', formula: false })
     expect(chipLabel('fmt:upper(input.name)', graph).formula).toBe(true)
   })
