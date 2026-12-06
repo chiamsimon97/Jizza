@@ -53,8 +53,12 @@ public final class PathSteps {
   private PathSteps() {}
 
   /** One side path as the step lists it. */
+  /**
+   * @param waits false for an async side path: the browser runs its steps in the background, in
+   *              the same tab, and the step goes on (config {@code "wait": false})
+   */
   public record SidePath(String id, String field, String value, String on, int waitMs,
-                         String label) {
+                         String label, boolean waits) {
     public boolean always() { return "always".equals(on); }
 
     /** What the person calls it: its label, else its field, else "the step". */
@@ -142,7 +146,8 @@ public final class PathSteps {
       String on = "always".equals(p.path("on").asText("")) ? "always" : "popup";
       int wait = p.path("waitMs").canConvertToInt()
           ? Math.max(0, Math.min(MAX_WAIT_MS, p.path("waitMs").asInt())) : DEFAULT_WAIT_MS;
-      out.add(new SidePath(id, field, value, on, wait, text(p.get("label"))));
+      boolean waits = !p.path("wait").isBoolean() || p.get("wait").asBoolean();
+      out.add(new SidePath(id, field, value, on, wait, text(p.get("label")), waits));
     }
     return out;
   }

@@ -60,8 +60,8 @@ describe('changing a wire\'s kind', () => {
   })
 
   it('moves a popup path\'s steps onto the main line, right after its step', () => {
-    // The IRCTC case: a sync sub wire on a fillRows column can't be async or a choice, but its
-    // steps can run on the main line after the step.
+    // The IRCTC case: a sync sub wire on a fillRows column can't be a choice (it can be async, by
+    // not waiting), and its steps can run on the main line after the step.
     const rows = fromGraph({
       nodes: [
         { id: 'start', type: 'TRIGGER', config: {} },
@@ -74,7 +74,7 @@ describe('changing a wire\'s kind', () => {
       edges: [{ from: 'start', to: 'fill' }, { from: 'fill', to: 'next' }],
     })
     const side = addSidePath(rows, 'fill', { field: 'food' }, POPUP_CLICK)
-    expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'async')).toBeTruthy()
+    expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'async')).toBeNull()
     expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'choice')).toBeTruthy()
     expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'main')).toBeNull()
     const r = setWireKind(side.graph, 'fill', 'path:p1', 'main')
@@ -102,7 +102,16 @@ describe('changing a wire\'s kind', () => {
 
   it('swaps a whole-step sub wire between sync and async as before', () => {
     const side = addSidePath(flow(), 'pick', {}, POPUP_CLICK)
-    expect(wireKindBlock(side.graph, 'pick', 'path:p1', 'async')).toBe(ASYNC_BROWSER_REASON)
+    expect(wireKindBlock(side.graph, 'pick', 'path:p1', 'async')).toBeNull()
+    // A side path with browser steps stays one and doesn't wait; Main and Choice still go as for a side path.
+    const noWait = setWireKind(side.graph, 'pick', 'path:p1', 'async')
+    expect(noWait.exit).toBe('path:p1')
+    expect(wireKindBlock(noWait.graph, 'pick', 'path:p1', 'async')).toBeNull()
+    expect(wireKindBlock(noWait.graph, 'pick', 'path:p1', 'choice')).toBeTruthy()
+    expect(setWireKind(noWait.graph, 'pick', 'path:p1', 'sync').graph.nodes.find(n => n.id === 'pick')!.config.paths).toEqual([{ id: 'p1', on: 'popup', waitMs: 2000 }])
+    const main = setWireKind(noWait.graph, 'pick', 'path:p1', 'main')
+    expect(main.exit).toBeNull()
+    expect(main.graph.nodes.find(n => n.id === 'pick')!.config.paths).toBeUndefined()
     const tell = addSidePath(flow(), 'pick', {}, { type: 'NOTIFY', label: 'Tell me', group: '', config: { message: 'x' } })
     const r = setWireKind(tell.graph, 'pick', 'path:p1', 'async')
     expect(r.exit).toBe('async:a1')

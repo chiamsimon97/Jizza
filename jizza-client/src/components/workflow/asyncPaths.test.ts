@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ASYNC_BROWSER_REASON, ASYNC_FIELD_REASON, POPUP_CLICK, addAsyncPath, addNode, addSidePath, applyStepEdit, asyncPathChain, asyncPathsOf, exitsOf,
-  fromGraph, isSidePathStep, issues, mainExitsOf, pathsOf, removeAsyncPath, setSubWireMode, subWireModeBlock, subWireOf, wireKindOf,
+  ASYNC_BROWSER_REASON, ASYNC_SIDE_NOTE, POPUP_CLICK, addAsyncPath, addNode, addSidePath, applyStepEdit, asyncPathChain, asyncPathsOf, exitsOf,
+  fromGraph, isSidePathStep, issues, mainExitsOf, pathsOf, removeAsyncPath, setSubWireMode, subWireModeBlock, subWireModeNote, subWireOf, wireKindIn, wireKindOf,
   type CanvasGraph, type PaletteEntry,
 } from './canvasModel'
 import { exitLabel } from './canvasParts'
@@ -133,11 +133,53 @@ describe('async sub wires', () => {
     expect(pathsOf(pick)).toEqual([{ id: 'p2', on: 'popup', waitMs: 2000, label: 'Note it' }])
     expect(asyncPathsOf(pick)).toEqual([])
     expect(back.graph.edges).toContainEqual({ from: 'pick', to: side.nodeId, branch: 'path:p2' })
-    // ...and while it holds a browser step, it can't be async again.
-    expect(setSubWireMode(back.graph, 'pick', 'path:p2', 'async').error).toBe(ASYNC_BROWSER_REASON)
+    // ...and while it holds a browser step, async keeps it a side path that doesn't wait.
+    const again = setSubWireMode(back.graph, 'pick', 'path:p2', 'async')
+    expect(again.error).toBeUndefined()
+    expect(again.exit).toBe('path:p2')
+    expect(pathsOf(again.graph.nodes.find(n => n.id === 'pick'))[0].wait).toBe(false)
   })
 
-  it('refuses async for a side path on a field, and sync for a non-browser step or a choice', () => {
+  it('makes a popup path on a field async by not waiting for it, and back, keeping its exit', () => {
+    const g = fromGraph({
+      nodes: [
+        { id: 'start', type: 'TRIGGER', config: {} },
+        { id: 'fill', type: 'DEVICE_ACTION', label: 'Fill', config: { preset: 'web', action: 'browser.fillRows', inputs: { columns: [{ key: 'food', label: 'Food' }], rows: [] } } },
+      ],
+      edges: [{ from: 'start', to: 'fill' }],
+    })
+    const side = addSidePath(g, 'fill', { field: 'food' }, POPUP_CLICK)
+    expect(subWireModeBlock(side.graph, 'fill', 'path:p1', 'async')).toBeNull()
+    expect(subWireModeNote(side.graph, 'fill', 'path:p1', 'async')).toBe(ASYNC_SIDE_NOTE)
+    const r = setSubWireMode(side.graph, 'fill', 'path:p1', 'async')
+    expect(r.error).toBeUndefined()
+    expect(r.exit).toBe('path:p1')
+    const fill = r.graph.nodes.find(n => n.id === 'fill')!
+    expect((fill.config.paths as Array<Record<string, unknown>>)[0].wait).toBe(false)
+    expect(asyncPathsOf(fill)).toEqual([])
+    expect(r.graph.edges).toContainEqual({ from: 'fill', to: side.nodeId, branch: 'path:p1' })
+    expect(wireKindIn(fill, 'path:p1')).toBe('async')
+    expect(wireKindOf('path:p1')).toBe('sync')
+    expect(issues(r.graph).map(i => i.message).filter(m => m.includes('side path') || m.includes('async'))).toEqual([])
+    // Back to sync: wait is dropped.
+    const back = setSubWireMode(r.graph, 'fill', 'path:p1', 'sync')
+    expect(back.exit).toBe('path:p1')
+    const raw = (back.graph.nodes.find(n => n.id === 'fill')!.config.paths as Array<Record<string, unknown>>)[0]
+    expect('wait' in raw).toBe(false)
+    expect(wireKindIn(back.graph.nodes.find(n => n.id === 'fill'), 'path:p1')).toBe('sync')
+  })
+
+  it('still turns a whole-step side path with no steps into a real async sub wire', () => {
+    const side = addSidePath(flow(), 'pick', { label: 'Later' })
+    expect(subWireModeNote(side.graph, 'pick', 'path:p1', 'async')).toBeNull()
+    const r = setSubWireMode(side.graph, 'pick', 'path:p1', 'async')
+    expect(r.exit).toBe('async:a1')
+    const pick = r.graph.nodes.find(n => n.id === 'pick')!
+    expect(pathsOf(pick)).toEqual([])
+    expect(asyncPathsOf(pick)).toEqual([{ id: 'a1', label: 'Later' }])
+  })
+
+  it('allows async for a side path on a field, and refuses sync for a non-browser step or a choice', () => {
     const g = fromGraph({
       nodes: [
         { id: 'start', type: 'TRIGGER', config: {} },
@@ -146,8 +188,7 @@ describe('async sub wires', () => {
       edges: [{ from: 'start', to: 'fill' }],
     })
     const field = addSidePath(g, 'fill', { field: 'food' }, NOTE).graph
-    expect(subWireModeBlock(field, 'fill', 'path:p1', 'async')).toBe(ASYNC_FIELD_REASON)
-    expect(setSubWireMode(field, 'fill', 'path:p1', 'async').graph).toBe(field)
+    expect(subWireModeBlock(field, 'fill', 'path:p1', 'async')).toBeNull()
 
     const nonBrowser = addAsyncPath(flow(), 'pay', {}, NOTE).graph
     expect(subWireModeBlock(nonBrowser, 'pay', 'async:a1', 'sync')).toMatch(/runs inside a browser step/)

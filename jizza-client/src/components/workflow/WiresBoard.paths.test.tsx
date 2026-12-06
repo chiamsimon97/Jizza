@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { WiresBoard } from './WiresBoard'
-import { ASYNC_FIELD_REASON, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, fromGraph, pathsOf, type CanvasGraph } from './canvasModel'
+import { ASYNC_SIDE_NOTE, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, fromGraph, pathsOf, type CanvasGraph } from './canvasModel'
 import { CARD_H, CARD_W, PORT_ROW, wiresLayout } from './wiresModel'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/queryClient'
@@ -130,15 +130,50 @@ describe('WiresBoard branch paths', () => {
     const info = screen.getByRole('dialog', { name: 'Wire details' })
     expect(info).toHaveTextContent('Sync sub wire')
     expect(info).toHaveTextContent('The step waits for it')
-    // It is on a field: its steps answer the popup the step is waiting on, so it can't be async.
+    // It is on a field: it can be async, by not waiting for it; the menu says what that means.
     const asAsync = within(info).getByRole('menuitemradio', { name: /Async sub wire/ })
-    expect(asAsync).toBeDisabled()
-    expect(within(asAsync).getByTestId('wire-kind-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+    expect(asAsync).toBeEnabled()
+    expect(within(asAsync).queryByTestId('wire-kind-reason')).toBeNull()
+    expect(within(asAsync).getByTestId('wire-kind-note')).toHaveTextContent(ASYNC_SIDE_NOTE)
     expect(within(info).getByRole('menuitemradio', { name: /Sync sub wire/ })).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(flowing()).toHaveLength(0)
     expect(screen.queryByRole('dialog', { name: 'Wire details' })).not.toBeInTheDocument()
+  })
+
+  it('draws a popup path that doesn\'t wait as an async sub wire: violet, dotted, open end, no way back', () => {
+    const { graph } = passengers()
+    const fill = graph.nodes.find(n => n.id === 'fill')!
+    fill.config = { ...fill.config, paths: (fill.config.paths as Array<Record<string, unknown>>).map(p => ({ ...p, wait: false })) }
+    const { view } = show(graph)
+    const wire = view.container.querySelector('[data-testid="wire"][data-wire-kind="async"]')!
+    expect(wire).toBeTruthy()
+    const p = wire.querySelector('path')!
+    expect([p.getAttribute('stroke'), p.getAttribute('stroke-dasharray')]).toEqual(['rgb(var(--wire-async))', '1 6'])
+    expect(screen.queryAllByTestId('side-path-return')).toHaveLength(0)
+    expect(screen.getAllByTestId('async-open-end')).toHaveLength(1)
+    const port = screen.getByTestId('side-port')
+    expect(port).toHaveAttribute('data-wire-kind', 'async')
+    expect(port).toHaveTextContent('↯ no wait')
+    expect(screen.getAllByTestId('port-row').map(r => r.getAttribute('data-kind'))).toEqual(['async', 'choice'])
+    fireEvent.click(wire.querySelector('[data-testid="wire-hit"]')!)
+    const info = screen.getByRole('dialog', { name: 'Wire details' })
+    expect(info).toHaveAttribute('data-wire-kind', 'async')
+    expect(info).toHaveTextContent('Async sub wire')
+    expect(within(info).getByRole('menuitemradio', { name: /Async sub wire/ })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('lets a fillRows popup path be made async from the wire\'s details: it stops waiting, same exit', () => {
+    const { graph, click } = passengers()
+    const { onChange, view } = show(graph)
+    fireEvent.click(view.container.querySelector('[data-testid="wire"][data-wire-kind="sync"] [data-testid="wire-hit"]')!)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Wire details' })).getByRole('menuitemradio', { name: /Async sub wire/ }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    const fill = next.nodes.find(n => n.id === 'fill')!
+    expect(fill.config.paths).toEqual([expect.objectContaining({ id: 'p1', field: 'food', wait: false })])
+    expect(asyncPathsOf(fill)).toEqual([])
+    expect(next.edges).toContainEqual({ from: 'fill', to: click, branch: 'path:p1' })
   })
 
   it('switches a whole-step sub wire to async from the wire\'s details, keeping its steps', () => {

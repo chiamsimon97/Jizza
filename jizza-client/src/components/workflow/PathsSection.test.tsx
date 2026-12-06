@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { CanvasInspector } from './CanvasInspector'
 import { PathsSection } from './PathsSection'
-import { ASYNC_FIELD_REASON, addAsyncPath, addSidePath, asyncPathsOf, pathsOf, type CanvasGraph } from './canvasModel'
+import { ASYNC_SIDE_NOTE, addAsyncPath, addSidePath, asyncPathsOf, pathsOf, type CanvasGraph } from './canvasModel'
 import { api } from '@/lib/api'
 import { devicesApi } from '@/api/devices'
 import { queryClient } from '@/lib/queryClient'
@@ -171,9 +171,9 @@ describe('PathsSection', () => {
     const whole = addSidePath(field, 'fill', {}, 'NOTIFY').graph
     render(<PathsSection node={whole.nodes[1]} graph={whole} onGraph={onGraph} onPick={onPick} picked="path:p2" />)
     const [onField, onStep] = screen.getAllByTestId('side-path')
-    // A popup path on a field can't be async: the step is waiting on that popup.
-    expect(within(onField).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
-    expect(within(onField).getByTestId('mode-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+    // A popup path on a field can be async too: it stays a side path that doesn't wait.
+    expect(within(onField).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeEnabled()
+    expect(within(onField).queryByTestId('mode-reason')).toBeNull()
     expect(within(onField).getByRole('button', { name: '⏸ Sync · waits' })).toHaveAttribute('aria-pressed', 'true')
     // The whole step's can: its entry moves to asyncPaths, its steps stay, and its wire stays picked.
     expect(within(onStep).getByRole('button', { name: /Pick the wire of/ })).toHaveAttribute('aria-pressed', 'true')
@@ -185,14 +185,21 @@ describe('PathsSection', () => {
     expect(onPick).toHaveBeenLastCalledWith('async:a1')
   })
 
-  it('refuses async while the sub wire holds a browser step', () => {
+  it('makes a side path holding a browser step async by not waiting for it', () => {
+    const onGraph = vi.fn()
     const g = addAsyncPath(graph(), 'fill', {}).graph
     const side = addSidePath(g, 'fill', {}, 'DEVICE_ACTION')
     side.graph.nodes = side.graph.nodes.map(n => (n.id === side.nodeId ? { ...n, config: { preset: 'web', action: 'browser.click' } } : n))
-    render(<PathsSection node={side.graph.nodes[1]} graph={side.graph} onGraph={vi.fn()} />)
+    const { rerender } = render(<PathsSection node={side.graph.nodes[1]} graph={side.graph} onGraph={onGraph} />)
     const row = screen.getByTestId('side-path')
-    expect(within(row).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
-    expect(within(row).getByTestId('mode-reason')).toHaveTextContent('two threads can’t share a tab')
-    expect(screen.getAllByTestId('async-path')).toHaveLength(1)
+    fireEvent.click(within(row).getByRole('button', { name: '↯ Async · doesn’t wait' }))
+    const next = onGraph.mock.calls[0][0] as CanvasGraph
+    expect(pathsOf(next.nodes[1])).toEqual([expect.objectContaining({ id: 'p1', wait: false })])
+    expect(asyncPathsOf(next.nodes[1])).toHaveLength(1)
+    rerender(<PathsSection node={next.nodes[1]} graph={next} onGraph={onGraph} />)
+    const after = screen.getByTestId('side-path')
+    expect(within(after).getByRole('button', { name: '↯ Async · doesn’t wait' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(after).getByTestId('mode-note')).toHaveTextContent(ASYNC_SIDE_NOTE)
+    expect(within(after).getByText('Async sub wire')).toBeInTheDocument()
   })
 })

@@ -1,7 +1,7 @@
 import { api } from '@/lib/api'
 import type { ConnectionDto, GeneratedToolDto, RunDto, RunStepDto } from '@/types'
 import type { StepRun } from './canvasParts'
-import { subWireOf, type CanvasGraph } from './canvasModel'
+import { pathExit, subWireOf, wireKindIn, type CanvasGraph } from './canvasModel'
 import type { ToolOption } from './CanvasInspector'
 
 export const RUN_LABEL: Record<string, string> = {
@@ -24,7 +24,8 @@ export function runState(run: RunDto, startId?: string, graph?: CanvasGraph) {
   for (const n of graph?.nodes ?? []) {
     const on = subWireOf(graph!, n.id)
     if (!on) continue
-    if (on.kind === 'async' && steps.get(n.id)?.status === 'FAILED') subFailed.add(n.id)
+    const background = on.kind === 'async' || wireKindIn(graph!.nodes.find(x => x.id === on.parent), pathExit(on.pathId)) === 'async'
+    if (background && steps.get(n.id)?.status === 'FAILED') subFailed.add(n.id)
     if (nodes.has(n.id)) continue
     const parent = steps.get(on.parent)
     if (!parent) continue
