@@ -58,7 +58,7 @@ public final class PathSteps {
    *              the same tab, and the step goes on (config {@code "wait": false})
    */
   public record SidePath(String id, String field, String value, String on, int waitMs,
-                         String label, boolean waits) {
+                         String label, boolean waits, boolean before) {
     public boolean always() { return "always".equals(on); }
 
     /** What the person calls it: its label, else its field, else "the step". */
@@ -147,7 +147,10 @@ public final class PathSteps {
       int wait = p.path("waitMs").canConvertToInt()
           ? Math.max(0, Math.min(MAX_WAIT_MS, p.path("waitMs").asInt())) : DEFAULT_WAIT_MS;
       boolean waits = !p.path("wait").isBoolean() || p.get("wait").asBoolean();
-      out.add(new SidePath(id, field, value, on, wait, text(p.get("label")), waits));
+      boolean before = "before".equals(p.path("when").asText(""));
+      // Before its field is set there is no pop-up to watch for: it runs every time (for its value).
+      if (before) on = "always";
+      out.add(new SidePath(id, field, value, on, wait, text(p.get("label")), waits, before));
     }
     return out;
   }

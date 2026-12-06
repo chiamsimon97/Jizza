@@ -44,6 +44,7 @@ public final class SidePaths {
       if (side.value() != null) path.put("value", side.value());
       if (side.label() != null) path.put("label", side.label());
       if (!side.waits()) path.put("wait", false);
+      if (side.before()) path.put("when", "before");
       ArrayNode steps = path.putArray("steps");
       for (WorkflowNode step : chain) {
         JsonNode config = step.config();
