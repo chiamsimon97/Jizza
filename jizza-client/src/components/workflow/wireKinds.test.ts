@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ASYNC_BROWSER_REASON, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, choicePathsOf, fromGraph, setWireKind, wireKindBlock,
+  type CanvasGraph,
+} from './canvasModel'
+
+const element = { strategies: [{ by: 'css', value: '#x' }] }
+
+/** start → pick (Insurance | No insurance) → pay; Insurance → nominee. */
+function flow(nomineeJoins = false): CanvasGraph {
+  const g = fromGraph({
+    nodes: [
+      { id: 'start', type: 'TRIGGER', config: {} },
+      { id: 'pick', type: 'DEVICE_ACTION', label: 'Choose add-on', config: {
+        preset: 'web', action: 'browser.clickOneOf', version: 1, target: 'sameBrowser',
+        inputs: { options: [{ name: 'Insurance', element }, { name: 'No insurance', element }] },
+      } },
+      { id: 'nominee', type: 'NOTIFY', label: 'Note the nominee', config: { message: 'x' } },
+      { id: 'pay', type: 'NOTIFY', label: 'Go to payment', config: { message: 'pay' } },
+    ],
+    edges: [{ from: 'start', to: 'pick' }, { from: 'pick', to: 'pay' }, ...(nomineeJoins ? [{ from: 'nominee', to: 'pay' }] : [])],
+  })
+  const c = addChoicePath(g, 'pick', 'Insurance').graph
+  return { ...c, edges: [...c.edges, { from: 'pick', to: 'nominee', branch: 'choice:Insurance' }] }
+}
+
+describe('changing a wire\'s kind', () => {
+  it('turns a choice wire into an async sub wire for that choice, and back', () => {
+    const a = setWireKind(flow(), 'pick', 'choice:Insurance', 'async')
+    expect(a.error).toBeUndefined()
+    expect(a.exit).toBe('async:a1')
+    let pick = a.graph.nodes.find(n => n.id === 'pick')!
+    expect(asyncPathsOf(pick)).toEqual([{ id: 'a1', choice: 'Insurance' }])
+    expect(choicePathsOf(pick)).toEqual([])
+    expect(a.graph.edges).toContainEqual({ from: 'pick', to: 'nominee', branch: 'async:a1' })
+
+    const b = setWireKind(a.graph, 'pick', 'async:a1', 'choice')
+    expect(b.exit).toBe('choice:Insurance')
+    pick = b.graph.nodes.find(n => n.id === 'pick')!
+    expect(choicePathsOf(pick)).toEqual(['Insurance'])
+    expect(asyncPathsOf(pick)).toEqual([])
+    // A removed id is never given out again.
+    expect(setWireKind(b.graph, 'pick', 'choice:Insurance', 'async').exit).toBe('async:a2')
+  })
+
+  it('refuses, with the reason, what a wire can\'t become', () => {
+    // Its steps join the main line again: an async sub wire ends by itself.
+    expect(wireKindBlock(flow(true), 'pick', 'choice:Insurance', 'async')).toContain('join the rest of the flow at “Go to payment”')
+    expect(setWireKind(flow(true), 'pick', 'choice:Insurance', 'async').error).toContain('Go to payment')
+    // Browser steps stay with the main line.
+    const browser = flow()
+    browser.nodes = browser.nodes.map(n => n.id === 'nominee' ? { ...n, type: 'DEVICE_ACTION', config: { preset: 'web', action: 'browser.click', version: 2, inputs: { element } } } : n)
+    expect(wireKindBlock(browser, 'pick', 'choice:Insurance', 'async')).toBe(ASYNC_BROWSER_REASON)
+    // The usual exit and the main line stay what they are; sync and choice don't swap.
+    expect(wireKindBlock(flow(), 'pick', null, 'async')).toContain('Paths section')
+    expect(wireKindBlock(flow(), 'pick', 'choice:Insurance', 'main')).toContain('usual exit')
+    expect(wireKindBlock(flow(), 'pick', 'choice:Insurance', 'sync')).toContain('comes back')
+    // An async sub wire that runs whatever is chosen has no choice to become.
+    const any = addAsyncPath(flow(), 'pick', {}, { type: 'NOTIFY', label: 'Log it', group: '', config: { message: 'x' } }).graph
+    expect(wireKindBlock(any, 'pick', 'async:a1', 'choice')).toContain('whatever is chosen')
+  })
+
+  it('swaps a whole-step sub wire between sync and async as before', () => {
+    const side = addSidePath(flow(), 'pick', {}, POPUP_CLICK)
+    expect(wireKindBlock(side.graph, 'pick', 'path:p1', 'async')).toBe(ASYNC_BROWSER_REASON)
+    const tell = addSidePath(flow(), 'pick', {}, { type: 'NOTIFY', label: 'Tell me', group: '', config: { message: 'x' } })
+    const r = setWireKind(tell.graph, 'pick', 'path:p1', 'async')
+    expect(r.exit).toBe('async:a1')
+  })
+})

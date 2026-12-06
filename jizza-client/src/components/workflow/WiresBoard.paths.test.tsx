@@ -131,8 +131,10 @@ describe('WiresBoard branch paths', () => {
     expect(info).toHaveTextContent('Sync sub wire')
     expect(info).toHaveTextContent('The step waits for it')
     // It is on a field: its steps answer the popup the step is waiting on, so it can't be async.
-    expect(within(info).getByRole('button', { name: '↯ Async · doesn’t wait' })).toBeDisabled()
-    expect(within(info).getByTestId('mode-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+    const asAsync = within(info).getByRole('menuitemradio', { name: /Async sub wire/ })
+    expect(asAsync).toBeDisabled()
+    expect(within(asAsync).getByTestId('wire-kind-reason')).toHaveTextContent(ASYNC_FIELD_REASON)
+    expect(within(info).getByRole('menuitemradio', { name: /Sync sub wire/ })).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(flowing()).toHaveLength(0)
@@ -146,12 +148,34 @@ describe('WiresBoard branch paths', () => {
     const wire = [...view.container.querySelectorAll('[data-testid="wire"][data-wire-kind="sync"]')]
       .find(w => w.querySelector('[data-testid="wire-hit"]')!.getAttribute('aria-label') === 'Sync sub wire from Choose passenger add-on')!
     fireEvent.click(wire.querySelector('[data-testid="wire-hit"]')!)
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Wire details' })).getByRole('button', { name: '↯ Async · doesn’t wait' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Wire details' })).getByRole('menuitemradio', { name: /Async sub wire/ }))
     const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
     const pick = next.nodes.find(n => n.id === 'pick')!
     expect(pathsOf(pick)).toEqual([])
     expect(asyncPathsOf(pick)).toEqual([{ id: 'a1' }])
     expect(next.edges).toContainEqual({ from: 'pick', to: r.nodeId, branch: 'async:a1' })
+  })
+
+  it('keeps a hovered wire in its own colour, and its toolbar can change what it does', () => {
+    const { graph } = passengers()
+    const { onChange, view } = show(graph)
+    const choice = view.container.querySelector('[data-testid="wire"][data-wire-kind="choice"]')!
+    fireEvent.mouseEnter(choice.querySelector('[data-testid="wire-hit"]')!)
+    // Hovered, the choice wire stays teal: a halo in its colour, not the blue it used to turn.
+    const hot = choice.querySelector('[data-testid="wire-hot"]')!
+    expect([...hot.querySelectorAll('path')].map(p => p.getAttribute('stroke'))).toEqual(['rgb(var(--wire-choice))', 'rgb(var(--wire-choice))'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change behaviour (now choice wire)' }))
+    const info = screen.getByRole('dialog', { name: 'Wire details' })
+    const items = within(info).getAllByRole('menuitemradio')
+    expect(items.map(i => [i.getAttribute('data-kind'), i.getAttribute('aria-checked'), (i as HTMLButtonElement).disabled]))
+      .toEqual([['main', 'false', true], ['sync', 'false', true], ['async', 'false', false], ['choice', 'true', false]])
+    fireEvent.click(items[2])
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    const pick = next.nodes.find(n => n.id === 'pick')!
+    expect(asyncPathsOf(pick)).toEqual([{ id: 'a1', choice: 'Insurance' }])
+    expect(pick.config.choicePaths).toBeUndefined()
+    expect(next.edges).toContainEqual({ from: 'pick', to: 'nominee', branch: 'async:a1' })
   })
 
   it('wires a path port by hand, from its port or the step menu', () => {
