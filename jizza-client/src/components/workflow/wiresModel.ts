@@ -71,8 +71,10 @@ export function placeStep<G extends BoardGraph>(graph: G, id: string, at: Box): 
 /**
  * Keeps every step where it is on the board after an edit, so wiring, re-wiring, adding or deleting
  * never moves the other steps: only dragging a step or Auto align does. {@code at} is where each step
- * is drawn now. A step the edit added goes where the automatic layout would put it, or, if that
- * spot is taken, the nearest free spot beside or below it.
+ * is drawn now. A step the edit added onto a wire goes where the automatic layout would put it in
+ * the flow; one wired to nothing yet goes below the last step (the automatic layout would put it in
+ * the top row, as if it started a flow). Either way, if that spot is taken, the nearest free spot
+ * beside or below it.
  */
 export function keepPlaces<N extends BoardNode, G extends BoardGraph<N>>(
   before: G, after: G, at: Map<string, Box>, rules: BoardRules<N> = workflowRules as unknown as BoardRules<N>,
@@ -89,8 +91,13 @@ export function keepPlaces<N extends BoardNode, G extends BoardGraph<N>>(
   if (added.length) {
     const auto = wiresLayout({ ...after, nodes }, rules).at
     const taken = (b: Box) => [...pinned.values()].some(o => Math.abs(o.x - b.x) < CARD_W + 16 && Math.abs(o.y - b.y) < CARD_H + 24)
+    const boxes = [...pinned.values()]
+    const below = boxes.length
+      ? { x: Math.min(...boxes.map(b => b.x)), y: Math.max(...boxes.map(b => b.y)) + ROW }
+      : undefined
     for (const n of added) {
-      const base = auto.get(n.id)
+      const loose = !after.edges.some(e => e.to === n.id || e.from === n.id)
+      const base = loose && below ? below : auto.get(n.id)
       if (!base) continue
       let spot = base
       search: for (let row = 0; row < 40; row++) {

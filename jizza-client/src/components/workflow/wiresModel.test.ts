@@ -187,4 +187,22 @@ describe('wiresModel', () => {
     }
     expect(placedAt(inserted.nodes.find(n => n.id === 'tell')!.config)).toEqual(at.get('tell'))
   })
+
+  it('puts a new step wired to nothing below the last step, not in the top row', () => {
+    const g = fromGraph({
+      nodes: [
+        { id: 'start', type: 'TRIGGER', config: {} },
+        { id: 'a', type: 'NOTIFY', label: 'A', config: { message: 'a' } },
+        { id: 'b', type: 'NOTIFY', label: 'B', config: { message: 'b' } },
+      ],
+      edges: [{ from: 'start', to: 'a' }, { from: 'a', to: 'b' }],
+    })
+    const at = wiresLayout(g).at
+    const added = { ...g, nodes: [...g.nodes, { id: 'loose', type: 'NOTIFY' as const, label: 'Loose', x: 0, y: 0, config: { message: 'x' } }] }
+    const kept = keepPlaces(g, added, at)
+    const spot = placedAt(kept.nodes.find(n => n.id === 'loose')!.config)!
+    expect(spot.y).toBeGreaterThan(at.get('b')!.y)
+    // Nothing else moved.
+    for (const id of ['start', 'a', 'b']) expect(placedAt(kept.nodes.find(n => n.id === id)!.config)).toEqual(at.get(id))
+  })
 })
