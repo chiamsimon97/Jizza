@@ -486,9 +486,11 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
     }
     const at = looseSpot()
     const node = newNode(entry, at.x, at.y)
-    commit({ ...graph, nodes: [...graph.nodes, node] })
+    // Dropped on empty canvas: it stays exactly where it was dropped, centred on the pointer.
+    const added = { ...graph, nodes: [...graph.nodes, node] }
+    commit(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? placeStep(added, node.id, { x: p.x - CARD_W / 2, y: p.y - CARD_H / 2 }) : added)
     setSelected(node.id)
-    flash('Added. Click an exit dot, then this step, to wire it in.')
+    flash('Added where you dropped it. Click an exit dot, then this step, to wire it in.')
   }
 
   const addFromPalette = (entry: NodeType | PaletteEntry, agent?: AgentDto) => {

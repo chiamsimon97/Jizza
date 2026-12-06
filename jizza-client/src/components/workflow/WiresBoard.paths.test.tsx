@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { WiresBoard } from './WiresBoard'
 import { ASYNC_SIDE_NOTE, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, fromGraph, pathsOf, type CanvasGraph } from './canvasModel'
-import { CARD_H, CARD_W, PORT_ROW, wiresLayout } from './wiresModel'
+import { CARD_H, CARD_W, PORT_ROW, placedAt, wiresLayout } from './wiresModel'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/queryClient'
 
@@ -246,6 +246,20 @@ describe('WiresBoard branch paths', () => {
     fireEvent.click(within(bar).getByRole('button', { name: /Delete the way back/ }))
     const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
     expect(pathsOf(next.nodes.find(n => n.id === 'fill')!)[0].wait).toBe(false)
+  })
+
+  it('keeps a step dropped on empty canvas exactly where it was dropped', () => {
+    const { graph } = passengers()
+    const { onChange } = show(graph)
+    const board = screen.getByRole('region', { name: 'Workflow wires' })
+    const drop = createEvent.drop(board, { dataTransfer: { getData: (t: string) => (t === 'application/x-jizza-node' ? 'NOTIFY' : '') } })
+    Object.defineProperty(drop, 'clientX', { value: 900 })
+    Object.defineProperty(drop, 'clientY', { value: 1400 })
+    fireEvent(board, drop)
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    const added = next.nodes.find(n => !graph.nodes.some(o => o.id === n.id))!
+    // Centred on the pointer, on the 8px grid; the board measures 0×0 here, so the point is the client point.
+    expect(placedAt(added.config)).toEqual({ x: 776, y: 1360 })
   })
 
   it('wires a path port by hand, from its port or the step menu', () => {
