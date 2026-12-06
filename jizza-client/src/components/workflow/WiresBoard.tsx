@@ -17,7 +17,7 @@ import {
 } from './canvasModel'
 import { ContextMenu, NODE_ICON, StepPicker, exitLabel, summarise, type MenuAt, type MenuItem, type StepRun } from './canvasParts'
 import { CanvasInspector, type WorkflowOption } from './CanvasInspector'
-import { WireKindIcon, WireKindMenu, WIRE_KIND_LOOK } from './WireKindMenu'
+import { WireKindFlyout, WireKindIcon, WireKindMenu, WIRE_KIND_LOOK, nextWireKind } from './WireKindMenu'
 import { RUN_LABEL, groupRun, loadTools, runState } from './runState'
 import { useHistory } from './history'
 import { RecordFlow } from '@/components/web/RecordFlow'
@@ -177,6 +177,8 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   const unsaved = useRef(false)
   const onDirty = useCallback((d: boolean) => { unsaved.current = d }, [])
   const [hoverWire, setHoverWire] = useState<string | null>(null)
+  /** The behaviour icon on a hovered wire's toolbar is hovered: its list of kinds shows. */
+  const [kindFly, setKindFly] = useState(false)
   /** A sync sub wire's way back, picked: its own small toolbar. */
   const [pickedReturn, setPickedReturn] = useState<string | null>(null)
   const [hoverStep, setHoverStep] = useState<string | null>(null)
@@ -1372,11 +1374,27 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 <div className="flex items-center gap-0.5 rounded-lg border-[1.5px] border-dashed bg-white p-0.5 shadow-md dark:bg-gray-900" style={{ borderColor: WIRE_TONE(hoveredRoute.edge.branch, byId.get(hoveredRoute.edge.from)).line }}>
                   {(() => {
                     const kind = into.has(hoveredRoute.edge.from) ? 'main' : wireKindIn(byId.get(hoveredRoute.edge.from), hoveredRoute.edge.branch)
+                    const { from, branch } = hoveredRoute.edge
+                    // Hovering the icon lists the kinds; a click on one, or on the icon (the next
+                    // kind it can become), changes the wire there and then.
+                    const change = (to: WireKind) => {
+                      const r = setWireKind(graph, from, branch, to)
+                      if (r.error) { flash(r.error); return }
+                      if (commit(r.graph)) { setKindFly(false); setHoverWire(null); flash(`Now a ${WIRE_KIND_LOOK[to].name.toLowerCase()}: ${WIRE_KIND_LOOK[to].line.charAt(0).toLowerCase()}${WIRE_KIND_LOOK[to].line.slice(1)}`) }
+                    }
+                    const next = nextWireKind(graph, from, branch)
                     return (
-                      <BarButton label={`Change behaviour (now ${WIRE_KIND_LOOK[kind].name.toLowerCase()})`}
-                        onClick={() => { setPickedWire({ from: hoveredRoute.edge.from, branch: hoveredRoute.edge.branch }); setSelected(null); setHoverWire(null) }}>
-                        <WireKindIcon kind={kind} />
-                      </BarButton>
+                      <span className="relative" onMouseEnter={() => setKindFly(true)} onMouseLeave={() => setKindFly(false)}>
+                        <BarButton label={next ? `Change behaviour: make it a ${WIRE_KIND_LOOK[next].name.toLowerCase()}` : `It stays a ${WIRE_KIND_LOOK[kind].name.toLowerCase()}`}
+                          onClick={() => { if (next) change(next); else flash('This wire can’t become another kind: hover the icon to see why.') }}>
+                          <WireKindIcon kind={kind} />
+                        </BarButton>
+                        {kindFly && (
+                          <span className="absolute left-0 top-full z-40 pt-1.5">
+                            <WireKindFlyout graph={graph} from={from} branch={branch} onPick={change} />
+                          </span>
+                        )}
+                      </span>
                     )
                   })()}
                   <Divider />

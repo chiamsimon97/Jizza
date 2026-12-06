@@ -200,17 +200,32 @@ describe('WiresBoard branch paths', () => {
     const hot = choice.querySelector('[data-testid="wire-hot"]')!
     expect([...hot.querySelectorAll('path')].map(p => p.getAttribute('stroke'))).toEqual(['rgb(var(--wire-choice))', 'rgb(var(--wire-choice))'])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Change behaviour (now choice wire)' }))
-    const info = screen.getByRole('dialog', { name: 'Wire details' })
-    const items = within(info).getAllByRole('menuitemradio')
+    // Hovering the behaviour icon lists the kinds right there; a click on one changes the wire.
+    const icon = screen.getByRole('button', { name: 'Change behaviour: make it a main wire' })
+    expect(screen.queryByTestId('wire-kind-flyout')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(icon.parentElement!)
+    const items = within(screen.getByTestId('wire-kind-flyout')).getAllByRole('menuitemradio')
     expect(items.map(i => [i.getAttribute('data-kind'), i.getAttribute('aria-checked'), (i as HTMLButtonElement).disabled]))
       .toEqual([['main', 'false', false], ['sync', 'false', true], ['async', 'false', false], ['choice', 'true', false]])
+    // A kind it can't become says why on hover.
+    expect(items[1].getAttribute('title')).toContain('comes back')
     fireEvent.click(items[2])
+    expect(screen.queryByRole('dialog', { name: 'Wire details' })).not.toBeInTheDocument()
     const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
     const pick = next.nodes.find(n => n.id === 'pick')!
     expect(asyncPathsOf(pick)).toEqual([{ id: 'a1', choice: 'Insurance' }])
     expect(pick.config.choicePaths).toBeUndefined()
     expect(next.edges).toContainEqual({ from: 'pick', to: 'nominee', branch: 'async:a1' })
+  })
+
+  it('changes a wire to the next kind it can be with a click on the behaviour icon', () => {
+    const { graph } = passengers()
+    const { onChange, view } = show(graph)
+    fireEvent.mouseEnter(view.container.querySelector('[data-testid="wire"][data-wire-kind="choice"] [data-testid="wire-hit"]')!)
+    // A choice wire can't be sync; after choice comes main, which it can be.
+    fireEvent.click(screen.getByRole('button', { name: 'Change behaviour: make it a main wire' }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    expect(next.edges.filter(e => e.from === 'pick')).toEqual([{ from: 'pick', to: 'nominee', branch: null }])
   })
 
   it('draws every wire of a sub thread in its colour, and its way back can be picked and removed', () => {
