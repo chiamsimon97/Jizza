@@ -53,11 +53,51 @@ describe('changing a wire\'s kind', () => {
     expect(wireKindBlock(browser, 'pick', 'choice:Insurance', 'async')).toBe(ASYNC_BROWSER_REASON)
     // The usual exit and the main line stay what they are; sync and choice don't swap.
     expect(wireKindBlock(flow(), 'pick', null, 'async')).toContain('Paths section')
-    expect(wireKindBlock(flow(), 'pick', 'choice:Insurance', 'main')).toContain('usual exit')
     expect(wireKindBlock(flow(), 'pick', 'choice:Insurance', 'sync')).toContain('comes back')
     // An async sub wire that runs whatever is chosen has no choice to become.
     const any = addAsyncPath(flow(), 'pick', {}, { type: 'NOTIFY', label: 'Log it', group: '', config: { message: 'x' } }).graph
     expect(wireKindBlock(any, 'pick', 'async:a1', 'choice')).toContain('whatever is chosen')
+  })
+
+  it('moves a popup path\'s steps onto the main line, right after its step', () => {
+    // The IRCTC case: a sync sub wire on a fillRows column can't be async or a choice, but its
+    // steps can run on the main line after the step.
+    const rows = fromGraph({
+      nodes: [
+        { id: 'start', type: 'TRIGGER', config: {} },
+        { id: 'fill', type: 'DEVICE_ACTION', label: 'Fill a row for each passenger', config: {
+          preset: 'web', action: 'browser.fillRows', version: 1, target: 'sameBrowser',
+          inputs: { columns: [{ key: 'food', label: 'Food preference', kind: 'select', css: '.f' }], rows: [] },
+        } },
+        { id: 'next', type: 'NOTIFY', label: 'Choose add-on', config: { message: 'x' } },
+      ],
+      edges: [{ from: 'start', to: 'fill' }, { from: 'fill', to: 'next' }],
+    })
+    const side = addSidePath(rows, 'fill', { field: 'food' }, POPUP_CLICK)
+    expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'async')).toBeTruthy()
+    expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'choice')).toBeTruthy()
+    expect(wireKindBlock(side.graph, 'fill', 'path:p1', 'main')).toBeNull()
+    const r = setWireKind(side.graph, 'fill', 'path:p1', 'main')
+    expect(r.exit).toBeNull()
+    expect(r.graph.nodes.find(n => n.id === 'fill')!.config.paths).toBeUndefined()
+    expect(r.graph.edges).toEqual(expect.arrayContaining([
+      { from: 'fill', to: side.nodeId, branch: null }, { from: side.nodeId, to: 'next', branch: null },
+    ]))
+    expect(r.graph.edges.filter(e => e.from === 'fill')).toHaveLength(1)
+  })
+
+  it('moves a choice wire\'s steps onto the main line, where they rejoin it or not', () => {
+    // Insurance → nominee, nominee ends: nominee now runs after the step, then the usual next step.
+    const a = setWireKind(flow(), 'pick', 'choice:Insurance', 'main')
+    expect(a.graph.edges.filter(e => e.from === 'pick')).toEqual([{ from: 'pick', to: 'nominee', branch: null }])
+    expect(a.graph.edges).toContainEqual({ from: 'nominee', to: 'pay', branch: null })
+    expect(choicePathsOf(a.graph.nodes.find(n => n.id === 'pick')!)).toEqual([])
+    // nominee → pay already: it simply stays wired there.
+    const b = setWireKind(flow(true), 'pick', 'choice:Insurance', 'main')
+    expect(b.graph.edges.filter(e => e.to === 'pay')).toEqual([{ from: 'nominee', to: 'pay', branch: null }])
+    // Nothing wired to it yet: nothing to move.
+    const empty = addChoicePath(flow(), 'pick', 'No insurance').graph
+    expect(wireKindBlock(empty, 'pick', 'choice:No insurance', 'main')).toContain('Nothing is wired to it yet')
   })
 
   it('swaps a whole-step sub wire between sync and async as before', () => {

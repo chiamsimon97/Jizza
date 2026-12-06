@@ -169,7 +169,7 @@ describe('WiresBoard branch paths', () => {
     const info = screen.getByRole('dialog', { name: 'Wire details' })
     const items = within(info).getAllByRole('menuitemradio')
     expect(items.map(i => [i.getAttribute('data-kind'), i.getAttribute('aria-checked'), (i as HTMLButtonElement).disabled]))
-      .toEqual([['main', 'false', true], ['sync', 'false', true], ['async', 'false', false], ['choice', 'true', false]])
+      .toEqual([['main', 'false', false], ['sync', 'false', true], ['async', 'false', false], ['choice', 'true', false]])
     fireEvent.click(items[2])
     const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
     const pick = next.nodes.find(n => n.id === 'pick')!
