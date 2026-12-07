@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, GripVertical, MousePointerClick, Sparkles, Trash2, Workflow as WorkflowIcon, X } from 'lucide-react'
 import { FieldBlock } from './FieldInput'
-import { labelOf } from './stepFields'
+import { cardFact } from './summary'
 import { DRAG_FIELD, DRAG_MOVE, DRAG_STEP, SPEC_BY_TYPE, type FieldType, type FormField } from './formModel'
 
 interface Props {
@@ -84,7 +84,7 @@ export function FormCanvas(p: Props) {
           <div>
             <MousePointerClick className="mx-auto h-8 w-8 text-gray-400" />
             <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Drag fields here</p>
-            <p className="mt-1 text-xs text-gray-500">Pick from Basic or Advanced, or drop a step from the Workflow tab to make its fields for you.</p>
+            <p className="mt-1 text-xs text-gray-500">Pick a field on the left, or drop a step from “From a workflow” and Jizza suggests the questions it needs.</p>
           </div>
         </div>
       )}
@@ -101,8 +101,8 @@ export function FormCanvas(p: Props) {
   )
 }
 
-function FieldCard({ field, index, layout, selected, problems, onSelect, onRemove, onDuplicate, onAccept, onOver }: Props & {
-  field: FormField; index: number; layout?: string; onOver: (e: React.DragEvent, index: number, layout?: string) => void
+function FieldCard({ field, index, layout, stepLabel, selected, problems, onSelect, onRemove, onDuplicate, onAccept, onOver }: Props & {
+  field: FormField; index: number; layout?: string; stepLabel?: string; onOver: (e: React.DragEvent, index: number, layout?: string) => void
 }) {
   const active = selected === field.id
   const problem = problems.get(field.id)
@@ -125,16 +125,17 @@ function FieldCard({ field, index, layout, selected, problems, onSelect, onRemov
         <FieldBlock field={field} value={undefined} onChange={() => {}} preview />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
-        {field.name && <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono dark:bg-gray-900">{field.name}</code>}
-        {field.binding && <span className="inline-flex items-center gap-1"><WorkflowIcon className="h-3 w-3" />fills {field.binding.mode === 'input' ? `the start input ${field.name}` : `“${labelOf(String(field.binding.path[field.binding.path.length - 1] === 'value' && field.binding.path.length > 2 ? field.label : field.binding.path[field.binding.path.length - 1]))}” of the step`}</span>}
-        {problem && <span className="text-red-600">{problem}</span>}
+        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-900 dark:text-gray-300">{SPEC_BY_TYPE[field.type]?.label ?? field.type}</span>
+        {problem
+          ? <span className="text-red-600">{problem}</span>
+          : <span className={`inline-flex items-center gap-1 ${pending ? 'text-amber-800 dark:text-amber-300' : ''}`}>{field.binding && <WorkflowIcon className="h-3 w-3" aria-hidden />}{cardFact(field, stepLabel)}</span>}
       </div>
       <div className={`absolute right-2 top-2 flex gap-1 ${pending ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'} ${active ? 'opacity-100' : ''}`}>
         {pending && (
-          <button type="button" aria-label={`Accept ${field.label}`} title="Accept"
+          <button type="button" aria-label={`Keep ${field.label}`} title="Keep it on the form"
             onClick={e => { e.stopPropagation(); onAccept(field.id) }}
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700">
-            <Check className="h-3.5 w-3.5" />Accept
+            <Check className="h-3.5 w-3.5" />Keep
           </button>
         )}
         {!pending && !layout && (
@@ -165,25 +166,25 @@ function StepLayout(props: Props & {
       onClick={e => e.stopPropagation()}>
       <div className="absolute -top-3.5 left-4 flex max-w-[calc(100%-19rem)] items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs text-gray-700 shadow-sm dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
         <WorkflowIcon className="h-3.5 w-3.5 shrink-0 text-brand-500" />
-        <span className="truncate"><span className="text-gray-500">{field.workflowName} › </span>{field.stepLabel}</span>
+        <span className="truncate"><span className="text-gray-500">From {field.workflowName} › </span>{field.stepLabel}</span>
       </div>
       <div className="absolute -top-4 right-4 flex gap-1.5">
         {pending > 0 && (
           <button type="button" onClick={() => onAcceptAll(field.id)}
             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700">
-            <Sparkles className="h-3.5 w-3.5" />Accept all {pending}
+            <Sparkles className="h-3.5 w-3.5" />Keep all {pending}
           </button>
         )}
         <button type="button" onClick={() => onRemove(field.id)} aria-label={`Remove the fields from ${field.stepLabel}`}
           className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-600 shadow-sm hover:text-red-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-          <Trash2 className="h-3.5 w-3.5" />Remove layout
+          <Trash2 className="h-3.5 w-3.5" />Remove these
         </button>
       </div>
-      {pending > 0 && <p className="mb-2 px-1 text-xs text-amber-700 dark:text-amber-300">Jizza made these from the step. Accept the ones to keep; suggested fields are not on the published form until you do.</p>}
+      {pending > 0 && <p className="mb-2 px-1 text-xs text-amber-700 dark:text-amber-300">Jizza suggested {pending === 1 ? 'this question' : `these ${pending} questions`} from the step. People won’t see {pending === 1 ? 'it' : 'them'} until you keep {pending === 1 ? 'it' : 'them'}.</p>}
       {children.map((c, i) => (
         <div key={c.id}>
           {line(field.id, i)}
-          <FieldCard {...props} field={c} index={i} layout={field.id} />
+          <FieldCard {...props} field={c} index={i} layout={field.id} stepLabel={field.stepLabel} />
         </div>
       ))}
       {line(field.id, children.length)}

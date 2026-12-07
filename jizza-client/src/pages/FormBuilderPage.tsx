@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ClipboardList, Copy, Eye, Globe, Inbox, PenSquare, Save } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, ClipboardList, Copy, Eye, Globe, Inbox, PenSquare, Save } from 'lucide-react'
 import { formsApi, publicFormUrl, type FormDto } from '@/api/forms'
 import { workflowsApi } from '@/api/workflows'
 import { Button } from '@/components/ui/Button'
-import { Badge } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Spinner'
-import { Switch } from '@/components/ui/Switch'
 import { FieldPalette, type PaletteTab } from '@/components/formbuilder/FieldPalette'
 import { FormCanvas } from '@/components/formbuilder/FormCanvas'
 import { FieldSettings, FormSettingsPanel } from '@/components/formbuilder/FieldSettings'
+import { StatusText } from '@/components/formbuilder/panelParts'
+import { formStatus } from '@/components/formbuilder/summary'
 import { FieldBlock } from '@/components/formbuilder/FieldInput'
 import { FormSubmissions } from '@/components/formbuilder/FormSubmissions'
 import {
@@ -23,9 +23,9 @@ import type { WorkflowDto } from '@/types'
 type View = 'build' | 'preview' | 'submissions'
 
 /**
- * The form builder: fields from the left panel's Basic and Advanced tabs, or made from a
- * workflow's steps on its Workflow tab; the form in the middle; the selected field's settings,
- * or the form's own and the workflows it starts, on the right.
+ * The form builder: fields from the left panel's Fields tab, or suggested from a workflow's steps
+ * on its From a workflow tab; the form in the middle; on the right, the selected field's panel or,
+ * with nothing selected, the form's own panel (with the workflows it starts).
  */
 export function FormBuilderPage() {
   const { formId } = useParams()
@@ -46,7 +46,7 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
   const [settings, setSettings] = useState<FormSettings>(form.settings ?? {})
   const [dirty, setDirty] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<PaletteTab>(params.get('tab') === 'workflow' || form.sourceWorkflowId ? 'workflow' : 'basic')
+  const [tab, setTab] = useState<PaletteTab>(params.get('tab') === 'workflow' || form.sourceWorkflowId ? 'workflow' : 'fields')
   const [view, setView] = useState<View>((params.get('view') as View) || 'build')
   const [notice, setNotice] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -70,9 +70,14 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
     mutationFn: async () => {
       if (dirty) onSaved(await formsApi.update(form.id, { name: name.trim() || 'Untitled form', description, fields: cleanFields(fields), settings }))
       setDirty(false)
-      return form.status === 'published' && !dirty ? formsApi.unpublish(form.id) : formsApi.publish(form.id)
+      return formsApi.publish(form.id)
     },
-    onSuccess: saved => { onSaved(saved); setNotice(saved.status === 'published' ? 'Published. Anyone with the link can fill it in.' : 'Unpublished. The link shows nothing until you publish again.') },
+    onSuccess: saved => { onSaved(saved); setNotice('Published. Anyone with the link can fill it in.') },
+    onError: e => setNotice((e as Error).message),
+  })
+  const unpublish = useMutation({
+    mutationFn: () => formsApi.unpublish(form.id),
+    onSuccess: saved => { onSaved(saved); setNotice('Taken offline. The link shows nothing until you publish again.') },
     onError: e => setNotice((e as Error).message),
   })
   const link = useMutation({
@@ -142,6 +147,11 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
   const current = findField(fields, selected)
   const url = form.publicToken ? publicFormUrl(form.publicToken) : null
   const published = form.status === 'published'
+  const status = formStatus(published, dirty)
+  const firstProblem = problems.keys().next().value as string | undefined
+  const copyLink = () => { if (url) { void navigator.clipboard?.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) } }
+  const inLayout = (id: string) => fields.some(f => f.type === 'step_layout' && f.children?.some(c => c.id === id))
+  const removeSelected = (id: string) => { edit(f => removeField(f, id)); if (selected === id) setSelected(null) }
   const setView2 = (v: View) => { setView(v); setParams(p => { const n = new URLSearchParams(p); if (v === 'build') n.delete('view'); else n.set('view', v); n.delete('tab'); return n }, { replace: true }) }
 
   return (
@@ -151,10 +161,15 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
         <ClipboardList className="h-4 w-4 text-gray-500" />
         <input aria-label="Form name" value={name} onChange={e => { setName(e.target.value); setDirty(true) }}
           className="min-w-[10rem] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-base font-semibold text-gray-900 hover:border-gray-200 focus:border-brand-500 focus:outline-none dark:text-gray-100 dark:hover:border-gray-700 sm:flex-none sm:w-72" />
-        <Badge variant={published ? 'success' : 'default'}>{published ? 'Published' : 'Draft'}</Badge>
-        {dirty && <span className="text-xs text-gray-500">Unsaved changes</span>}
+        <span className="rounded-full bg-gray-50 px-2.5 py-1 dark:bg-gray-900" data-testid="form-status"><StatusText {...status} /></span>
+        {problems.size > 0 && (
+          <button type="button" onClick={() => { setView2('build'); setSelected(firstProblem ?? null) }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300">
+            <AlertCircle className="h-3.5 w-3.5" aria-hidden />{problems.size} field{problems.size === 1 ? ' needs' : 's need'} attention
+          </button>
+        )}
         <div role="tablist" aria-label="View" className="ml-auto flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-900">
-          {([['build', 'Build', PenSquare], ['preview', 'Preview', Eye], ['submissions', `Submissions${form.submissionCount ? ` (${form.submissionCount})` : ''}`, Inbox]] as const).map(([v, label, Icon]) => (
+          {([['build', 'Build', PenSquare], ['preview', 'Preview', Eye], ['submissions', `Responses${form.submissionCount ? ` (${form.submissionCount})` : ''}`, Inbox]] as const).map(([v, label, Icon]) => (
             <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView2(v)}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${view === v ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-400'}`}>
               <Icon className="h-3.5 w-3.5" />{label}
@@ -162,27 +177,28 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
           ))}
         </div>
         {url && published && (
-          <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
+          <Button size="sm" variant="secondary" onClick={copyLink}>
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copied ? 'Copied' : 'Copy link'}
           </Button>
         )}
         <Button size="sm" variant="secondary" disabled={!canSave} loading={save.isPending} onClick={() => save.mutate()}
-          title={problems.size ? 'Fix the fields marked in red first' : undefined}><Save className="h-4 w-4" />Save</Button>
-        <Button size="sm" variant={published && !dirty ? 'secondary' : 'primary'} loading={publish.isPending} disabled={problems.size > 0}
+          title={problems.size ? 'Fix the fields that need attention first' : undefined}><Save className="h-4 w-4" />Save</Button>
+        <Button size="sm" loading={publish.isPending} disabled={problems.size > 0 || (published && !dirty)}
+          title={problems.size ? 'Fix the fields that need attention first' : published && !dirty ? 'Everything is published' : undefined}
           onClick={() => publish.mutate()}>
-          <Globe className="h-4 w-4" />{published ? (dirty ? 'Save and publish' : 'Unpublish') : 'Publish'}
+          <Globe className="h-4 w-4" />{published ? (dirty ? 'Publish changes' : 'Published') : 'Publish'}
         </Button>
       </header>
       {(notice || (pending > 0 && view === 'build')) && (
         <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
           {notice && <span>{notice}</span>}
-          {pending > 0 && view === 'build' && <span className="text-amber-700 dark:text-amber-300">{pending} suggested field{pending === 1 ? '' : 's'} waiting to be accepted.</span>}
+          {pending > 0 && view === 'build' && <span className="text-amber-700 dark:text-amber-300">{pending} suggested question{pending === 1 ? '' : 's'} not on the form yet. Keep or remove {pending === 1 ? 'it' : 'each one'}.</span>}
           {notice && <button type="button" className="ml-auto text-gray-500 underline" onClick={() => setNotice(null)}>Dismiss</button>}
         </div>
       )}
 
       {view === 'build' && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_380px]">
           <div className="hidden min-h-0 md:block">
             <FieldPalette tab={tab} onTab={setTab} workflows={workflows} focusWorkflowId={form.sourceWorkflowId}
               onAddField={t => addField(t)} onAddStep={(w, s) => addStep(w, s)} />
@@ -196,7 +212,7 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
               <FormCanvas fields={fields} selected={selected} problems={problems} onSelect={setSelected}
                 onInsertField={(t, i) => addField(t, i)} onInsertStep={insertStep}
                 onMove={(id, i) => edit(f => moveField(f, id, i))} onMoveWithin={(l, id, i) => edit(f => moveWithin(f, l, id, i))}
-                onRemove={id => { edit(f => removeField(f, id)); if (selected === id) setSelected(null) }}
+                onRemove={removeSelected}
                 onDuplicate={duplicate}
                 onAccept={id => edit(f => updateField(f, id, { pending: undefined }))}
                 onAcceptAll={id => edit(f => acceptAll(f, id))} />
@@ -205,19 +221,24 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
           </div>
           <aside aria-label="Settings" className="min-h-0 overflow-y-auto border-l border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950 md:col-span-2 xl:col-span-1">
             {current && current.type !== 'step_layout'
-              ? <FieldSettings field={current} fields={fields} forms={allForms} currentFormId={form.id} problem={problems.get(current.id)}
-                  onChange={patch => edit(f => updateField(f, current.id, patch))} />
-              : <>
-                  <FormSettingsPanel name={name} description={description} submitLabel={settings.submitLabel ?? ''} successMessage={settings.successMessage ?? ''}
-                    onChange={p => {
-                      if (p.name !== undefined) setName(p.name)
-                      if (p.description !== undefined) setDescription(p.description)
-                      if (p.submitLabel !== undefined || p.successMessage !== undefined) setSettings(s => ({ ...s, ...(p.submitLabel !== undefined ? { submitLabel: p.submitLabel || undefined } : {}), ...(p.successMessage !== undefined ? { successMessage: p.successMessage || undefined } : {}) }))
-                      setDirty(true)
-                    }} />
-                  <StartsWorkflows form={form} workflows={workflows} busy={link.isPending || toggle.isPending}
-                    onLink={ids => link.mutate(ids)} onToggle={(id, on) => toggle.mutate({ id, on })} />
-                </>}
+              ? <FieldSettings key={current.id} field={current} fields={fields} forms={allForms} currentFormId={form.id} problem={problems.get(current.id)}
+                  linked={form.workflows}
+                  onChange={patch => edit(f => updateField(f, current.id, patch))}
+                  onClose={() => setSelected(null)}
+                  onKeep={current.pending ? () => edit(f => updateField(f, current.id, { pending: undefined })) : undefined}
+                  onRemove={() => removeSelected(current.id)}
+                  onDuplicate={inLayout(current.id) ? undefined : () => duplicate(current.id)} />
+              : <FormSettingsPanel form={form} name={name} description={description} settings={settings} fields={fields}
+                  url={url} published={published} status={status} workflows={workflows} busy={link.isPending || toggle.isPending}
+                  copied={copied} onCopy={copyLink} onUnpublish={() => unpublish.mutate()}
+                  onLink={ids => link.mutate(ids)} onToggle={(id, on) => toggle.mutate({ id, on })}
+                  footer={<Button size="sm" disabled={!canSave} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
+                  onChange={p => {
+                    if (p.name !== undefined) setName(p.name)
+                    if (p.description !== undefined) setDescription(p.description)
+                    if (p.submitLabel !== undefined || p.successMessage !== undefined) setSettings(s => ({ ...s, ...(p.submitLabel !== undefined ? { submitLabel: p.submitLabel || undefined } : {}), ...(p.successMessage !== undefined ? { successMessage: p.successMessage || undefined } : {}) }))
+                    setDirty(true)
+                  }} />}
           </aside>
         </div>
       )}
@@ -234,44 +255,6 @@ function Builder({ form, onSaved }: { form: FormDto; onSaved: (f: FormDto) => vo
         </div>
       )}
     </div>
-  )
-}
-
-/** The workflows a submission starts, each with its on/off switch. */
-function StartsWorkflows({ form, workflows, busy, onLink, onToggle }: {
-  form: FormDto; workflows?: WorkflowDto[]; busy: boolean; onLink: (ids: string[]) => void; onToggle: (id: string, on: boolean) => void
-}) {
-  const linked = new Set(form.workflows.map(w => w.id))
-  return (
-    <section className="mt-6 border-t border-gray-200 pt-4 dark:border-gray-800">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">When someone sends this form</h2>
-      <p className="mt-1 text-xs text-gray-500">Start these workflows with the answers as their input. A workflow runs only while it is on.</p>
-      {!workflows?.length && <p className="mt-3 text-xs text-gray-500">You have no workflows yet.</p>}
-      <ul className="mt-3 space-y-2">
-        {workflows?.map(w => {
-          const on = linked.has(w.id)
-          const elsewhere = !on && w.formId && w.formId !== form.id
-          return (
-            <li key={w.id} className="flex items-center gap-2">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
-                <input type="checkbox" disabled={busy} checked={on}
-                  onChange={e => onLink(e.target.checked ? [...linked, w.id] : [...linked].filter(x => x !== w.id))} />
-                <span className="min-w-0">
-                  <span className="block truncate">{w.name}</span>
-                  {elsewhere && <span className="block text-[11px] text-gray-500">Starts from another form now</span>}
-                </span>
-              </label>
-              {on && (
-                <span className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                  {w.enabled ? 'On' : 'Off'}
-                  <Switch checked={!!w.enabled} disabled={busy} label={`Turn ${w.name} ${w.enabled ? 'off' : 'on'}`} onChange={v => onToggle(w.id, v)} />
-                </span>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </section>
   )
 }
 
