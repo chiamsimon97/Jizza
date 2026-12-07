@@ -540,6 +540,8 @@ export interface SidePath {
   label?: string
   /** false: its steps run in the background while the step goes on (an async sub wire in the builder). Absent: true. */
   wait?: boolean
+  /** before: it runs just before its field is set (for its value, or always), with nothing to watch for yet. Absent: after. */
+  when?: 'before'
 }
 
 export const PATH_ID = /^[a-z][a-z0-9_-]{0,39}$/
@@ -610,6 +612,7 @@ export function pathsOf(node: Pick<CanvasNode, 'type' | 'config'> | undefined): 
     if (typeof p.waitMs === 'number' && Number.isFinite(p.waitMs)) path.waitMs = p.waitMs
     if (typeof p.label === 'string' && p.label.trim()) path.label = p.label
     if (p.wait === false) path.wait = false
+    if (p.when === 'before') { path.when = 'before'; path.on = 'always' }
     out.push(path)
   }
   return out
@@ -695,6 +698,7 @@ export function pathFieldLabel(node: Pick<CanvasNode, 'type' | 'config'> | undef
 export function sidePathLabel(node: Pick<CanvasNode, 'type' | 'config'> | undefined, path: SidePath): string {
   if (path.label?.trim()) return path.label.trim()
   const on = pathFieldLabel(node, path.field)
+  if (path.when === 'before') return path.value?.trim() ? `before ${on} = ${path.value.trim()}` : `${on} · before it is set`
   if (path.value?.trim()) return `${on} = ${path.value.trim()}`
   return path.on === 'always' ? `${on} · always` : `${on} · if a popup shows`
 }
@@ -744,6 +748,34 @@ export function subWireOf(graph: CanvasGraph, id: string): { parent: string; pat
     at = e.from
   }
   return null
+}
+
+/**
+ * The sub thread a step is on: whether its step waits for it (sync) or not (async), and how deep it
+ * is (1 for a sub thread of the main line, 2 for one started from inside a sub thread, and so on).
+ */
+export function threadOf(graph: CanvasGraph, id: string, seen: Set<string> = new Set()): { kind: 'sync' | 'async'; depth: number; parent: string; exit: string } | null {
+  if (seen.has(id)) return null
+  seen.add(id)
+  const on = subWireOf(graph, id)
+  if (!on) return null
+  const exit = on.kind === 'path' ? pathExit(on.pathId) : asyncExit(on.pathId)
+  const kind = wireKindIn(graph.nodes.find(n => n.id === on.parent), exit) === 'async' ? 'async' : 'sync'
+  return { kind, depth: (threadOf(graph, on.parent, seen)?.depth ?? 0) + 1, parent: on.parent, exit }
+}
+
+/**
+ * The sub thread a wire belongs to, if any: a sub wire's own port wire, or a wire between two
+ * steps of a sub thread. Wires of the main line (and choice wires) belong to none.
+ */
+export function wireThread(graph: CanvasGraph, edge: Pick<CanvasEdge, 'from' | 'branch'>): { kind: 'sync' | 'async'; depth: number } | null {
+  const p = parsePathExit(edge.branch)
+  const up = threadOf(graph, edge.from)
+  if (p && p.kind !== 'choice') {
+    const kind = wireKindIn(graph.nodes.find(n => n.id === edge.from), edge.branch) === 'async' ? 'async' : 'sync'
+    return { kind, depth: (up?.depth ?? 0) + 1 }
+  }
+  return up ? { kind: up.kind, depth: up.depth } : null
 }
 
 /** The step and side path a step is on, if it is on one. */
@@ -796,6 +828,8 @@ export function updateSidePath(graph: CanvasGraph, stepId: string, pathId: strin
     const merged: Record<string, unknown> = { ...p, ...patch }
     for (const k of ['field', 'value', 'label'] as const) if (merged[k] === undefined || merged[k] === '') delete merged[k]
     if (merged.wait !== false) delete merged.wait
+    if (merged.when !== 'before') delete merged.when
+    else merged.on = 'always'
     if (typeof merged.waitMs === 'number') merged.waitMs = Math.max(0, Math.min(MAX_PATH_WAIT, Math.round(merged.waitMs)))
     return merged
   })
@@ -1208,7 +1242,7 @@ function pathIssues(graph: CanvasGraph, n: CanvasNode, name: string): string[] {
   for (const p of paths) {
     const what = sidePathLabel(n, p)
     if (p.field !== undefined && fields.size > 0 && !fields.has(p.field)) out.push(`${name} has a side path on a field it no longer has ("${what}").`)
-    if (p.on === 'always' && p.field !== undefined && !p.value) out.push(`${name}: the side path "${what}" runs always, so it needs the value it runs for.`)
+    if (p.on === 'always' && p.when !== 'before' && p.field !== undefined && !p.value) out.push(`${name}: the side path "${what}" runs always, so it needs the value it runs for.`)
     const chain = sidePathChain(graph, n.id, p.id)
     for (const id of chain) {
       const s = graph.nodes.find(x => x.id === id)

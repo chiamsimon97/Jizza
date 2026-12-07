@@ -178,3 +178,25 @@ describe('branch paths', () => {
     expect(runState(ran, 'start', r.graph).nodes.get(r.nodeId!)).toBe('done')
   })
 })
+
+describe('side paths that run before their field is set', () => {
+  it('reads, keeps and names a before path, and needs no value for it', async () => {
+    const { fromGraph, addSidePath, updateSidePath, pathsOf, sidePathLabel, issues } = await import('./canvasModel')
+    const g = fromGraph({
+      nodes: [
+        { id: 'start', type: 'TRIGGER', config: {} },
+        { id: 'fill', type: 'DEVICE_ACTION', label: 'Fill rows', config: { preset: 'web', action: 'browser.fillRows', version: 1, target: 'sameBrowser',
+          inputs: { columns: [{ key: 'food', label: 'Food preference', kind: 'select', css: '.f' }], rows: [] } } },
+      ],
+      edges: [{ from: 'start', to: 'fill' }],
+    })
+    const added = addSidePath(g, 'fill', { field: 'food', on: 'popup' }).graph
+    const before = updateSidePath(added, 'fill', 'p1', { when: 'before', on: 'always' })
+    const path = pathsOf(before.nodes.find(n => n.id === 'fill'))[0]
+    expect(path).toMatchObject({ when: 'before', on: 'always', field: 'food' })
+    expect(sidePathLabel(before.nodes.find(n => n.id === 'fill'), path)).toBe('Food preference · before it is set')
+    expect(issues(before).some(i => i.message.includes('needs the value'))).toBe(false)
+    const back = updateSidePath(before, 'fill', 'p1', { when: undefined, on: 'popup' })
+    expect(pathsOf(back.nodes.find(n => n.id === 'fill'))[0].when).toBeUndefined()
+  })
+})

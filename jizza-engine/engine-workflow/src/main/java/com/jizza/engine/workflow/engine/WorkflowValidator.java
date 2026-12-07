@@ -172,7 +172,7 @@ public class WorkflowValidator {
         throw new ValidationException("Step '" + node.id() + "' has two side paths called '"
             + p.id() + "'");
       }
-      if (p.always() && p.field() != null && p.value() == null) {
+      if (p.always() && !p.before() && p.field() != null && p.value() == null) {
         throw new ValidationException("Side path '" + p.name() + "' of step '" + node.id()
             + "' runs always, so it needs the value it runs for");
       }

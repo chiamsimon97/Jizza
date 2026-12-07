@@ -213,11 +213,25 @@ function SidePathRow({ node, graph, path, options, readOnly, picked, onPick, onM
         <CornerDownLeft className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
         <span>
           {steps.length ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}: ${steps.join(', ')}` : 'No steps yet: record them, or wire its port on the canvas'}
-          {path.on === 'popup' && ` · waits up to ${wait / 1000} s for the popup${path.field !== undefined ? ' after the field is set' : ''}`}
+          {path.when === 'before' && ` · runs just before ${path.field !== undefined ? 'the field is set' : 'the step'}`}
+          {path.when !== 'before' && path.on === 'popup' && ` · waits up to ${wait / 1000} s for the popup${path.field !== undefined ? ' after the field is set' : ''}`}
         </span>
       </p>
-      <div className="mt-1.5">
+      <div className="mt-1.5 flex flex-wrap items-start gap-3">
         <SubWireSwitch graph={graph} from={node.id} branch={pathExit(path.id)} readOnly={readOnly} onMode={onMode} label={`Wire behaviour of ${name}`} />
+        {/* Most paths run after their field is set (what it sets off); some need to run just before it. */}
+        <div role="group" aria-label={`When ${name} runs`} className="flex flex-wrap gap-1.5">
+          {([['after', path.field !== undefined ? 'After the field is set' : 'After the step'], ['before', path.field !== undefined ? 'Before it is set' : 'Before the step']] as const).map(([when, text]) => {
+            const on = (path.when === 'before' ? 'before' : 'after') === when
+            return (
+              <button key={when} type="button" aria-pressed={on} disabled={readOnly}
+                onClick={() => { if (!on) onChange(when === 'before' ? { when: 'before', on: 'always' } : { when: undefined, on: 'popup' }) }}
+                className={`rounded-md border px-2 py-0.5 text-[11px] ${on ? 'border-gray-500 font-semibold text-gray-900 dark:text-gray-100' : 'border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300'}`}>
+                {text}
+              </button>
+            )
+          })}
+        </div>
       </div>
       {open && !readOnly && (
         <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label={`Settings of ${name}`}>
@@ -239,7 +253,7 @@ function SidePathRow({ node, graph, path, options, readOnly, picked, onPick, onM
           </label>
           <fieldset className="flex flex-col gap-1 text-[11px] font-medium text-gray-700 dark:text-gray-300">
             <legend className="mb-1">Runs when</legend>
-            <label className="flex items-center gap-1.5 font-normal"><input type="radio" name={`on-${path.id}`} checked={path.on === 'popup'} onChange={() => onChange({ on: 'popup' })} />A popup shows</label>
+            <label className="flex items-center gap-1.5 font-normal"><input type="radio" name={`on-${path.id}`} checked={path.on === 'popup'} disabled={path.when === 'before'} onChange={() => onChange({ on: 'popup' })} />A popup shows</label>
             <label className="flex items-center gap-1.5 font-normal"><input type="radio" name={`on-${path.id}`} checked={path.on === 'always'} onChange={() => onChange({ on: 'always' })} />Always{path.field !== undefined ? ' (for the value)' : ''}</label>
           </fieldset>
           <label className="flex flex-col gap-1 text-[11px] font-medium text-gray-700 dark:text-gray-300">Wait for the popup (ms)
@@ -249,7 +263,7 @@ function SidePathRow({ node, graph, path, options, readOnly, picked, onPick, onM
           <label className="flex flex-col gap-1 text-[11px] font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Name (optional)
             <input className={fieldClass} aria-label="Path name" placeholder={name} value={path.label ?? ''} maxLength={120} onChange={e => onChange({ label: e.target.value || undefined })} />
           </label>
-          {path.on === 'always' && path.field !== undefined && !path.value && (
+          {path.on === 'always' && path.when !== 'before' && path.field !== undefined && !path.value && (
             <p className="text-[11px] text-red-600 sm:col-span-2">Always on a field needs the value it runs for.</p>
           )}
         </div>

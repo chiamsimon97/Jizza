@@ -194,6 +194,8 @@ export function WorkflowForm() {
         : 'Drag steps onto a step or a wire and they wire themselves in. Steps run top to bottom. A draft does nothing until you run it.'}
       onClose={close}
       wide
+      // The builder gets most of the screen: 80% of its width (all of it on a small screen).
+      maxWidth="max-w-[80vw]"
       footer={<>
         {/* Jizza works on whatever is open here: the workflow, or a step's settings. */}
         <button type="button" onClick={() => setDockOpen(true)} title="Ask Jizza about this workflow (Ctrl+K)"

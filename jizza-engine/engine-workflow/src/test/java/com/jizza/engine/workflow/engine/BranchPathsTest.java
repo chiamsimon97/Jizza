@@ -198,6 +198,25 @@ class BranchPathsTest {
         && n.body().contains("Async side path 'Food preference popup'"));
   }
 
+  @Test
+  void aSidePathThatRunsBeforeItsFieldGoesToTheBrowserAsSuch() {
+    WorkflowGraph g = graph();
+    List<WorkflowNode> nodes = new ArrayList<>(g.nodes());
+    nodes.replaceAll(n -> n.id().equals("rows") ? node("rows", NodeType.DEVICE_ACTION,
+        ROWS.formatted("").replace("\"label\":\"Food preference popup\"}",
+            "\"label\":\"Food preference popup\",\"when\":\"before\"}")) : n);
+    EngineHarness h = harness(new WorkflowGraph(nodes, g.edges()));
+    h.deviceOutputs.put("browser.fillRows", Json.obj().put("rows", 2));
+    h.deviceOutputs.put("browser.clickOneOf", Json.obj().put("clicked", "No insurance"));
+    var run = h.engine.start(h.workflow.getId(), 1, Json.obj().put("addOn", "No insurance")
+        .put("answer", "OK").set("passengers", passengers()), "manual");
+    assertThat(run.status()).isEqualTo(RunStatus.DONE);
+    JsonNode sent = h.deviceRequests.get(0).input().path("paths").get(0);
+    assertThat(sent.path("when").asText()).isEqualTo("before");
+    // Nothing to watch for before the field is set: it runs every time.
+    assertThat(sent.path("on").asText()).isEqualTo("always");
+  }
+
   // ---- what the validator refuses ------------------------------------------------------------
 
   private static void refused(WorkflowGraph graph, String message) {

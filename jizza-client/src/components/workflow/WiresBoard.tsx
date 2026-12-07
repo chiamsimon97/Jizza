@@ -13,11 +13,11 @@ import type { AgentDto, McpServer, RunDto, WorkflowDto } from '@/types'
 import {
   NODE_META, PALETTE_GROUPS, addAfter, addNode, applyStepEdit, branchByButton, buttonPathsAfter, cloneNodes, descendantsOf, exitsOf, groupButtonsOf, insertChain, mainExitsOf, freeSpot,
   insertOnEdge, isPathExit, isSidePathStep, issues as findIssues, newNode, parsePathExit, reaches, setNext, unreachable, updateNode,
-  wireKindIn, setWireKind, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry, type WireKind,
+  wireKindIn, setWireKind, subWireOf, threadOf, wireThread, type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type NodeType, type PaletteEntry, type WireKind,
 } from './canvasModel'
 import { ContextMenu, NODE_ICON, StepPicker, exitLabel, summarise, type MenuAt, type MenuItem, type StepRun } from './canvasParts'
 import { CanvasInspector, type WorkflowOption } from './CanvasInspector'
-import { WireKindIcon, WireKindMenu, WIRE_KIND_LOOK } from './WireKindMenu'
+import { WireKindFlyout, WireKindIcon, WireKindMenu, WIRE_KIND_LOOK, nextWireKind } from './WireKindMenu'
 import { RUN_LABEL, groupRun, loadTools, runState } from './runState'
 import { useHistory } from './history'
 import { RecordFlow } from '@/components/web/RecordFlow'
@@ -77,6 +77,16 @@ const WIRE_TONE = (b: ExitKey, node?: Pick<CanvasNode, 'type' | 'config'>): Tone
   if (b === 'true' || b === 'approved') return { ...MAIN_TONE, line: '#7fa3e6', head: '#5f8ad8', text: 'text-blue-700 dark:text-blue-300' }
   if (b === 'false' || b === 'rejected') return { ...MAIN_TONE, line: '#e2a268', head: '#d08544', text: 'text-orange-700 dark:text-orange-300' }
   return MAIN_TONE
+}
+
+/**
+ * A sub thread's colour, the same everywhere: a sub thread of the main line is amber (sync) or
+ * violet (async); one started from inside a sub thread takes the next pair, rose or sky; deeper
+ * ones take turns. Dashes keep saying sync or async.
+ */
+const threadTone = (t: { kind: 'sync' | 'async'; depth: number }): Tone => {
+  const v = `--wire-${t.kind}${t.depth % 2 === 0 ? '-2' : ''}`
+  return { ...(t.kind === 'sync' ? SYNC_TONE : ASYNC_TONE), line: `rgb(var(${v}))`, head: `rgb(var(${v}))` }
 }
 
 /** What each kind of wire is and who waits for it, for the wire's details. */
@@ -167,6 +177,10 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
   const unsaved = useRef(false)
   const onDirty = useCallback((d: boolean) => { unsaved.current = d }, [])
   const [hoverWire, setHoverWire] = useState<string | null>(null)
+  /** The behaviour icon on a hovered wire's toolbar is hovered: its list of kinds shows. */
+  const [kindFly, setKindFly] = useState(false)
+  /** A sync sub wire's way back, picked: its own small toolbar. */
+  const [pickedReturn, setPickedReturn] = useState<string | null>(null)
   const [hoverStep, setHoverStep] = useState<string | null>(null)
   const wireTimer = useRef<number>()
   const stepTimer = useRef<number>()
@@ -472,9 +486,11 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
     }
     const at = looseSpot()
     const node = newNode(entry, at.x, at.y)
-    commit({ ...graph, nodes: [...graph.nodes, node] })
+    // Dropped on empty canvas: it stays exactly where it was dropped, centred on the pointer.
+    const added = { ...graph, nodes: [...graph.nodes, node] }
+    commit(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? placeStep(added, node.id, { x: p.x - CARD_W / 2, y: p.y - CARD_H / 2 }) : added)
     setSelected(node.id)
-    flash('Added. Click an exit dot, then this step, to wire it in.')
+    flash('Added where you dropped it. Click an exit dot, then this step, to wire it in.')
   }
 
   const addFromPalette = (entry: NodeType | PaletteEntry, agent?: AgentDto) => {
@@ -511,6 +527,11 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
       return 'That wire is inside a locked group. Unlock the group to change it.'
     }
     if (reaches(graph, id, d.from)) return 'That would make a loop, which a workflow can’t run.'
+    const sub = parsePathExit(d.branch)
+    if (subWireOf(graph, d.from) || (sub && sub.kind !== 'choice')) {
+      return 'A sub wire can only come back to its own step: wire it to a new step, and it comes back by itself.'
+    }
+    if (subWireOf(graph, id)) return 'That step is on a sub wire; nothing else may lead into it.'
     return 'That step can’t be wired here.'
   }
 
@@ -1085,19 +1106,21 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
 
             <svg width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 overflow-visible">
               {[...routes.entries()].map(([k, r]) => {
-                const tone = WIRE_TONE(r.edge.branch, byId.get(r.edge.from))
+                // A wire inside a sub thread is drawn in that thread's colour, not the main line's.
+                const thread = into.has(r.edge.from) ? null : wireThread(graph, r.edge)
+                const tone = thread ? threadTone(thread) : WIRE_TONE(r.edge.branch, byId.get(r.edge.from))
                 const sugHot = suggest?.kind === 'wire' && wireKey(suggest.edge) === k
                 const hot = sugHot || (quiet && hoverWire === k) || (labelFor && wireKey(labelFor) === k) || (picker?.edge && wireKey(picker.edge) === k)
                 const hotColor = sugHot ? 'rgb(var(--brand-500))' : HOVER_BLUE
                 const skipped = !!view && !view.travelled.has(k) && view.nodes.get(r.edge.from) === 'done'
                 const dim = (focusIds && !sugHot) || (view && !view.travelled.has(k))
                 const lifted = !!wireDrag?.old && wireKey(wireDrag.old) === k
-                const kind = into.has(r.edge.from) ? 'main' : wireKindIn(byId.get(r.edge.from), r.edge.branch)
+                const kind = into.has(r.edge.from) ? 'main' : thread ? thread.kind : wireKindIn(byId.get(r.edge.from), r.edge.branch)
                 const isPicked = !!pickedWire && pickedWire.from === r.edge.from && pickedWire.branch === r.edge.branch
                 const flows = flowing.has(k)
                 const width = tone.width + (isPicked ? 1 : 0)
                 return (
-                  <g key={k} data-testid="wire" data-wire-kind={kind} data-flowing={flows || undefined} className={`jw-wire jw-wire-${kind}`}
+                  <g key={k} data-testid="wire" data-wire-kind={kind} data-thread-depth={thread?.depth} data-flowing={flows || undefined} className={`jw-wire jw-wire-${kind}`}
                     style={{ opacity: lifted ? 0.15 : dim ? 0.4 : 1 }}>
                     {isPicked && <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width + 6} strokeOpacity={0.16} strokeLinecap="round" strokeLinejoin="round" />}
                     <path d={r.d} fill="none" stroke={tone.line} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={skipped ? '4 5' : tone.dash} />
@@ -1131,13 +1154,23 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                   <polygon points={ARROW_HEAD(r.end, true)} fill="rgb(var(--brand-500))" className="jw-head" />
                 </g>
               ))}
-              {returns.map(r => (
-                <g key={`back:${r.key}`} data-testid="side-path-return" data-wire-kind="sync" style={{ opacity: view ? 0.5 : 1 }}>
-                  <title>Back to the step: its next field, then its next row</title>
-                  <path d={r.route.d} fill="none" stroke={SYNC_TONE.line} strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" />
-                  <polygon points={ARROW_LEFT(r.end)} fill={SYNC_TONE.head} />
-                </g>
-              ))}
+              {returns.map(r => {
+                const tone = threadTone({ kind: 'sync', depth: (threadOf(graph, r.from)?.depth ?? 0) + 1 })
+                const on = pickedReturn === r.key
+                return (
+                  <g key={`back:${r.key}`} data-testid="side-path-return" data-wire-kind="sync" style={{ opacity: view ? 0.5 : 1 }}>
+                    <title>Back to the step: its next field, then its next row</title>
+                    {on && <path d={r.route.d} fill="none" stroke={tone.line} strokeWidth={8} strokeOpacity={0.18} strokeLinecap="round" strokeLinejoin="round" />}
+                    <path d={r.route.d} fill="none" stroke={tone.line} strokeOpacity={0.8} strokeWidth={on ? 2.25 : 1.5} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" />
+                    <polygon points={ARROW_LEFT(r.end)} fill={tone.head} />
+                    {!readOnly && (
+                      <path d={r.route.d} fill="none" stroke="transparent" strokeWidth={16} className="cursor-pointer" data-testid="return-hit"
+                        aria-label={`Way back to ${byId.get(r.from)?.label ?? r.from}`} style={{ pointerEvents: 'stroke' }}
+                        onClick={() => { setPickedReturn(on ? null : r.key); setPickedWire(null); setSelected(null) }} />
+                    )}
+                  </g>
+                )
+              })}
               {openEnds.map(o => (
                 <g key={`end:${o.key}`} data-testid="async-open-end" data-wire-kind="async" style={{ opacity: view ? 0.5 : 1 }}>
                   <title>The sub thread ends here; nothing waits for it</title>
@@ -1343,11 +1376,27 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 <div className="flex items-center gap-0.5 rounded-lg border-[1.5px] border-dashed bg-white p-0.5 shadow-md dark:bg-gray-900" style={{ borderColor: WIRE_TONE(hoveredRoute.edge.branch, byId.get(hoveredRoute.edge.from)).line }}>
                   {(() => {
                     const kind = into.has(hoveredRoute.edge.from) ? 'main' : wireKindIn(byId.get(hoveredRoute.edge.from), hoveredRoute.edge.branch)
+                    const { from, branch } = hoveredRoute.edge
+                    // Hovering the icon lists the kinds; a click on one, or on the icon (the next
+                    // kind it can become), changes the wire there and then.
+                    const change = (to: WireKind) => {
+                      const r = setWireKind(graph, from, branch, to)
+                      if (r.error) { flash(r.error); return }
+                      if (commit(r.graph)) { setKindFly(false); setHoverWire(null); flash(`Now a ${WIRE_KIND_LOOK[to].name.toLowerCase()}: ${WIRE_KIND_LOOK[to].line.charAt(0).toLowerCase()}${WIRE_KIND_LOOK[to].line.slice(1)}`) }
+                    }
+                    const next = nextWireKind(graph, from, branch)
                     return (
-                      <BarButton label={`Change behaviour (now ${WIRE_KIND_LOOK[kind].name.toLowerCase()})`}
-                        onClick={() => { setPickedWire({ from: hoveredRoute.edge.from, branch: hoveredRoute.edge.branch }); setSelected(null); setHoverWire(null) }}>
-                        <WireKindIcon kind={kind} />
-                      </BarButton>
+                      <span className="relative" onMouseEnter={() => setKindFly(true)} onMouseLeave={() => setKindFly(false)}>
+                        <BarButton label={next ? `Change behaviour: make it a ${WIRE_KIND_LOOK[next].name.toLowerCase()}` : `It stays a ${WIRE_KIND_LOOK[kind].name.toLowerCase()}`}
+                          onClick={() => { if (next) change(next); else flash('This wire can’t become another kind: hover the icon to see why.') }}>
+                          <WireKindIcon kind={kind} />
+                        </BarButton>
+                        {kindFly && (
+                          <span className="absolute left-0 top-full z-40 pt-1.5">
+                            <WireKindFlyout graph={graph} from={from} branch={branch} onPick={change} />
+                          </span>
+                        )}
+                      </span>
                     )
                   })()}
                   <Divider />
@@ -1375,6 +1424,30 @@ export function WiresBoard({ graph, onChange, readOnly = false, run, focusNode, 
                 )}
               </div>
             )}
+
+            {(() => {
+              const back = pickedReturn ? returns.find(r => r.key === pickedReturn) : undefined
+              if (!back || readOnly) return null
+              const at = back.route.pts[Math.floor(back.route.pts.length / 2)]
+              return (
+                <div data-testid="return-toolbar" className="absolute z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-lg border-[1.5px] border-dashed bg-white p-0.5 shadow-md animate-fade-in dark:bg-gray-900"
+                  style={{ left: at[0], top: at[1], borderColor: SYNC_TONE.line }}>
+                  <BarButton label="Delete the way back (it becomes async: it ends, and the step doesn’t wait)" onClick={() => {
+                    const r = setWireKind(graph, back.from, back.branch, 'async')
+                    if (r.error) { flash(r.error); return }
+                    if (commit(r.graph)) { setPickedReturn(null); flash('Way back removed: the sub wire is async now and simply ends.') }
+                  }}>
+                    <Scissors className="h-4 w-4" />
+                  </BarButton>
+                  <Divider />
+                  <BarButton label="A sub wire can only come back to its own step" onClick={() => flash('A sub wire can only come back to its own step: the way back always goes to where it started.')}>
+                    <Cable className="h-4 w-4 opacity-40" />
+                  </BarButton>
+                  <Divider />
+                  <BarButton label="Close" onClick={() => setPickedReturn(null)}><X className="h-3.5 w-3.5" /></BarButton>
+                </div>
+              )
+            })()}
 
             {pickedRoute && pickedWire && (
               <WireInfo route={pickedRoute} width={layout.width} graph={graph} from={pickedWire.from} branch={pickedWire.branch}

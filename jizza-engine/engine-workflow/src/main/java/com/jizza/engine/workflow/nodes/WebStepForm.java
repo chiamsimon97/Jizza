@@ -40,6 +40,8 @@ final class WebStepForm {
   static final String FILL_FORM = "browser.fillForm";
   /** A section the page repeats, one row per entry (passengers). */
   static final String FILL_ROWS = "browser.fillRows";
+  /** What the page's first row said about each column of a Fill a row for each step. */
+  static final String ROW_COLUMNS = "browser.rowColumns";
   /** Between a column's key and its label in a rows field's options (see {@link Field#toJson}). */
   static final String COLUMN_SEP = "\u001F";
   /** Between a rows column's choices, after its label. */
@@ -299,6 +301,8 @@ final class WebStepForm {
       for (JsonNode column : inputs.path("columns")) {
         String key = column.path("key").asText("");
         if (key.isEmpty()) continue;
+        // A field this page doesn't have (no catering on this train) isn't asked about.
+        if (column.path("absent").asBoolean(false)) continue;
         // A dropdown's choices ride after the label, so the card's table offers them.
         List<String> picks = new ArrayList<>();
         for (JsonNode option : column.path("options")) {
@@ -823,5 +827,60 @@ final class WebStepForm {
     List<String> parts = new ArrayList<>();
     list.forEach(v -> parts.add(v.asText()));
     return String.join(", ", parts);
+  }
+
+  /** What to send to read the page's first row for a Fill a row for each step. */
+  static ObjectNode rowColumnsProbe(ObjectNode inputs) {
+    ObjectNode probe = Json.obj();
+    for (String key : List.of("session", "row", "rowCss")) {
+      if (inputs.hasNonNull(key)) probe.set(key, inputs.get(key).deepCopy());
+    }
+    ArrayNode columns = probe.putArray("columns");
+    for (JsonNode column : inputs.path("columns")) {
+      String key = column.path("key").asText("");
+      String css = column.path("css").asText("");
+      if (!key.isEmpty() && !css.isEmpty()) columns.addObject().put("key", key).put("css", css);
+    }
+    return probe;
+  }
+
+  /**
+   * What the page's first row said, put into the step's columns for this run: a field the page
+   * doesn't have is marked absent (not asked about) and ifPresent (left out when filling); a
+   * dropdown recorded without its choices gets the page's; a label the recorder ran together with
+   * the dropdown's choices ("GenderMaleFemaleTransgender") gets the field's own name.
+   */
+  static void applyRowColumns(ObjectNode inputs, JsonNode found) {
+    if (found == null || !found.isArray()) return;
+    java.util.Map<String, JsonNode> byKey = new java.util.HashMap<>();
+    for (JsonNode each : found) byKey.put(each.path("key").asText(""), each);
+    for (JsonNode raw : inputs.path("columns")) {
+      if (!(raw instanceof ObjectNode column)) continue;
+      JsonNode seen = byKey.get(column.path("key").asText(""));
+      if (seen == null) continue;
+      if (!seen.path("present").asBoolean(true)) {
+        column.put("absent", true).put("ifPresent", true);
+        continue;
+      }
+      JsonNode options = seen.path("options");
+      boolean hasOwn = column.path("options").isArray() && !column.path("options").isEmpty();
+      if (options.isArray() && !options.isEmpty() && !hasOwn) column.set("options", options.deepCopy());
+      String name = seen.path("name").asText("").strip();
+      if (!name.isEmpty() && runTogether(column.path("label").asText(""), options)) {
+        column.put("label", name);
+      }
+    }
+  }
+
+  /** A label that holds a dropdown's first choices run together, as an older recorder wrote it. */
+  static boolean runTogether(String label, JsonNode options) {
+    if (label.isBlank()) return true;
+    if (!options.isArray() || options.isEmpty()) return false;
+    java.util.function.UnaryOperator<String> flat =
+        t -> t.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+    String first = flat.apply(options.get(0).asText(""));
+    String two = options.size() > 1 ? first + flat.apply(options.get(1).asText("")) : first;
+    String text = flat.apply(label);
+    return !two.isEmpty() && text.contains(two) && text.length() > first.length();
   }
 }

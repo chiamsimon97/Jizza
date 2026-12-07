@@ -11,12 +11,14 @@ interface SlideOverProps {
   footer?: ReactNode
   /** Room for a canvas rather than a form. */
   wide?: boolean
+  /** How much of the screen the panel takes on a wide screen, as a Tailwind max width (e.g. 'max-w-[80vw]'); beats `wide`. */
+  maxWidth?: string
   /** Controls shown in the header, beside the close button. */
   headerExtra?: ReactNode
 }
 
 /** A panel that slides in from the right for create and edit forms. */
-export function SlideOver({ open, title, description, onClose, children, footer, wide = false, headerExtra }: SlideOverProps) {
+export function SlideOver({ open, title, description, onClose, children, footer, wide = false, maxWidth, headerExtra }: SlideOverProps) {
   useEffect(() => {
     if (!open) return
     // Something inside the panel (a menu, the canvas) can claim Escape for itself first.
@@ -34,7 +36,7 @@ export function SlideOver({ open, title, description, onClose, children, footer,
       <section
         role="dialog"
         aria-label={title}
-        className={`relative flex h-full w-full ${wide ? 'max-w-7xl' : 'max-w-xl'} flex-col bg-white shadow-2xl animate-slide-in-right transition-[max-width] duration-300 dark:bg-gray-900`}
+        className={`relative flex h-full w-full ${maxWidth ?? (wide ? 'max-w-7xl' : 'max-w-xl')} flex-col bg-white shadow-2xl animate-slide-in-right transition-[max-width] duration-300 dark:bg-gray-900`}
       >
         <header className="flex items-start gap-3 border-b border-gray-200 px-6 py-4 dark:border-gray-800">
           <div className="min-w-0 flex-1">

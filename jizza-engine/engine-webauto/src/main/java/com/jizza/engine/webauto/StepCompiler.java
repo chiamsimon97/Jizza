@@ -1106,6 +1106,7 @@ final class StepCompiler {
     if (label != null) added.put("label", label);
     if (path.path("waitMs").canConvertToInt()) added.put("waitMs", path.get("waitMs").asInt());
     if (path.path("wait").isBoolean() && !path.get("wait").asBoolean()) added.put("wait", false);
+    if ("before".equals(path.path("when").asText(""))) added.put("when", "before");
     return id;
   }
 

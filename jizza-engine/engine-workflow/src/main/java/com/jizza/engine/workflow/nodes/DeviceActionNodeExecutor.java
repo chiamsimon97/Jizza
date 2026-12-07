@@ -443,6 +443,17 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
     if (decision.denied()) {
       return Outcome.permanentFailure("Blocked by your guardrails: " + decision.reason());
     }
+    if (WebStepForm.FILL_ROWS.equals(spec.action())) {
+      // Before asking about the rows, read the page's first row: which fields it has (some
+      // trains have no catering) and what its dropdowns offer. A browser that can't tell is
+      // asked as before.
+      boolean willAsk = !approved && (decision.needsPermission() || decision.needsJizza()
+          || state.path(GoBack.ASK_AGAIN).asBoolean(false));
+      if (willAsk && !state.has(ROWS_SEEN)) {
+        return readRows(execution, broker, state, target, workspaceId, (ObjectNode) inputs);
+      }
+      WebStepForm.applyRowColumns((ObjectNode) inputs, state.get(ROWS_SEEN));
+    }
 
     List<WebStepForm.Field> form = formAction
         ? WebStepForm.fields(spec, config, (ObjectNode) inputs, pick ? labels(choices) : null)
@@ -868,6 +879,46 @@ public class DeviceActionNodeExecutor implements NodeExecutor {
    * Reads the list the step chooses from as the page (or app) shows it now. The listing is a read
    * on the same page and device; its result wakes the step, which then decides or asks.
    */
+  /** Where a Fill a row for each step keeps what the page's first row said. */
+  private static final String ROWS_SEEN = "rowsSeen";
+
+  /**
+   * Reads the page's first row for a Fill a row for each step ({@code browser.rowColumns}), then
+   * goes on with the step. If the browser can't (an older one, or the page moved on), the step
+   * asks as before, without it.
+   */
+  private Outcome readRows(Execution execution, DeviceCommands broker, ObjectNode state,
+                           DeviceTarget target, UUID workspaceId, ObjectNode inputs) {
+    if (state.hasNonNull("rowsCommandId")) {
+      DeviceCommandDto reading = broker.find(UUID.fromString(state.get("rowsCommandId").asText()))
+          .orElse(null);
+      if (reading != null && !reading.status().finished()) {
+        return Outcome.awaitDevice(reading.deadlineAt());
+      }
+      state.remove("rowsCommandId");
+      boolean read = reading != null
+          && reading.status() == com.jizza.engine.api.device.DeviceCommandStatus.SUCCEEDED
+          && reading.output() != null && reading.output().path("columns").isArray();
+      state.set(ROWS_SEEN, read ? reading.output().get("columns").deepCopy()
+          : Json.mapper().createArrayNode());
+      return execute(execution);
+    }
+    DeviceCommandDto reading;
+    try {
+      reading = broker.submit(new DeviceCommandRequest(execution.userId(), workspaceId, target,
+          WebStepForm.ROW_COLUMNS, 1, WebStepForm.rowColumnsProbe(inputs), null,
+          execution.runId(), execution.node().id(), commandKey(execution) + ":rows", false));
+    } catch (RuntimeException e) {
+      state.set(ROWS_SEEN, Json.mapper().createArrayNode());
+      return execute(execution);
+    }
+    state.put("rowsCommandId", reading.id().toString());
+    if (reading.status().finished()) {
+      return readRows(execution, broker, state, target, workspaceId, inputs);
+    }
+    return Outcome.awaitDevice(reading.deadlineAt());
+  }
+
   private Outcome listChoices(Execution execution, DeviceCommands broker, ObjectNode state,
                               DeviceTarget target, UUID workspaceId, String listAction,
                               ObjectNode listInput, String into) {

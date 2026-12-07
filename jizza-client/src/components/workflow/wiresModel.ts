@@ -6,7 +6,7 @@
 
 import { isLockedEdge } from './groupModel'
 import {
-  addAfter, exitsOf, insertOnEdge, isPathExit, mainExitsOf, reaches, removeNode, setNext, updateNode,
+  addAfter, exitsOf, insertOnEdge, isPathExit, mainExitsOf, parsePathExit, reaches, removeNode, setNext, subWireOf, updateNode,
   type CanvasEdge, type CanvasGraph, type CanvasNode, type ExitKey, type PaletteEntry, type NodeType,
 } from './canvasModel'
 
@@ -71,8 +71,10 @@ export function placeStep<G extends BoardGraph>(graph: G, id: string, at: Box): 
 /**
  * Keeps every step where it is on the board after an edit, so wiring, re-wiring, adding or deleting
  * never moves the other steps: only dragging a step or Auto align does. {@code at} is where each step
- * is drawn now. A step the edit added goes where the automatic layout would put it, or, if that
- * spot is taken, the nearest free spot beside or below it.
+ * is drawn now. A step the edit added onto a wire goes where the automatic layout would put it in
+ * the flow; one wired to nothing yet goes below the last step (the automatic layout would put it in
+ * the top row, as if it started a flow). Either way, if that spot is taken, the nearest free spot
+ * beside or below it.
  */
 export function keepPlaces<N extends BoardNode, G extends BoardGraph<N>>(
   before: G, after: G, at: Map<string, Box>, rules: BoardRules<N> = workflowRules as unknown as BoardRules<N>,
@@ -89,8 +91,13 @@ export function keepPlaces<N extends BoardNode, G extends BoardGraph<N>>(
   if (added.length) {
     const auto = wiresLayout({ ...after, nodes }, rules).at
     const taken = (b: Box) => [...pinned.values()].some(o => Math.abs(o.x - b.x) < CARD_W + 16 && Math.abs(o.y - b.y) < CARD_H + 24)
+    const boxes = [...pinned.values()]
+    const below = boxes.length
+      ? { x: Math.min(...boxes.map(b => b.x)), y: Math.max(...boxes.map(b => b.y)) + ROW }
+      : undefined
     for (const n of added) {
-      const base = auto.get(n.id)
+      const loose = !after.edges.some(e => e.to === n.id || e.from === n.id)
+      const base = loose && below ? below : auto.get(n.id)
       if (!base) continue
       let spot = base
       search: for (let row = 0; row < 40; row++) {
@@ -435,10 +442,15 @@ export function rewireTargets(graph: CanvasGraph, from: string, branch: ExitKey,
   // An exit wired inside a locked group stays as it is.
   if (current && isLockedEdge(graph, current)) return out
   if (old && isLockedEdge(graph, old)) return out
+  // A sub thread keeps to itself: its steps lead only to steps on no line yet (it comes back to
+  // its own step by itself), and nothing else leads into a step of it.
+  const sub = parsePathExit(branch)
+  const fromThread = !!subWireOf(without, from) || (!!sub && sub.kind !== 'choice')
   for (const n of graph.nodes) {
     if (n.type === 'TRIGGER' || n.id === from) continue
     if (isLockedEdge(graph, { from, to: n.id })) continue
     if (reaches(without, n.id, from)) continue
+    if (fromThread ? without.edges.some(e => e.to === n.id) : !!subWireOf(without, n.id)) continue
     out.add(n.id)
   }
   return out

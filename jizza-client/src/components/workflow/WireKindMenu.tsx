@@ -54,3 +54,44 @@ export function WireKindMenu({ graph, from, branch, readOnly, onPick }: {
     </div>
   )
 }
+
+/** The next kind the wire can become, in menu order after its own; null when it can become none. */
+export function nextWireKind(graph: CanvasGraph, from: string, branch: ExitKey): WireKind | null {
+  const now = wireKindIn(graph.nodes.find(n => n.id === from), branch)
+  const at = WIRE_KINDS.indexOf(now)
+  for (let i = 1; i < WIRE_KINDS.length; i++) {
+    const kind = WIRE_KINDS[(at + i) % WIRE_KINDS.length]
+    if (!wireKindBlock(graph, from, branch, kind)) return kind
+  }
+  return null
+}
+
+/**
+ * The wire kinds as a small list under the toolbar's behaviour icon, shown while it is hovered:
+ * a click on one changes the wire at once. A kind it can't become is greyed; hovering it says why.
+ */
+export function WireKindFlyout({ graph, from, branch, onPick }: {
+  graph: CanvasGraph; from: string; branch: ExitKey; onPick: (kind: WireKind) => void
+}) {
+  const now = wireKindIn(graph.nodes.find(n => n.id === from), branch)
+  return (
+    <div role="menu" aria-label="Change the wire to" data-testid="wire-kind-flyout"
+      className="flex w-52 flex-col gap-0.5 rounded-lg border border-gray-200 bg-white p-1 text-xs shadow-lg animate-fade-in dark:border-gray-700 dark:bg-gray-900">
+      {WIRE_KINDS.map(kind => {
+        const look = WIRE_KIND_LOOK[kind]
+        const on = kind === now
+        const why = on ? null : wireKindBlock(graph, from, branch, kind)
+        return (
+          <button key={kind} type="button" role="menuitemradio" aria-checked={on} disabled={!on && !!why} data-kind={kind}
+            title={why ?? (on ? `It is a ${look.name.toLowerCase()}` : `${look.name}: ${look.line}`)}
+            onClick={() => { if (!on && !why) onPick(kind) }}
+            className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left ${on ? 'bg-gray-50 font-semibold dark:bg-gray-800/70' : why ? 'cursor-not-allowed opacity-45' : 'hover:bg-gray-50 dark:hover:bg-gray-800/70'}`}>
+            <WireKindIcon kind={kind} className="h-3.5 w-3.5 shrink-0" />
+            <span className="flex-1" style={on || !why ? { color: look.color } : undefined}>{look.name}</span>
+            {on && <Check className="h-3.5 w-3.5" style={{ color: look.color }} aria-label="now" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

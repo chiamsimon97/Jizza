@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { WiresBoard } from './WiresBoard'
 import { ASYNC_SIDE_NOTE, POPUP_CLICK, addAsyncPath, addChoicePath, addSidePath, asyncPathsOf, fromGraph, pathsOf, type CanvasGraph } from './canvasModel'
-import { CARD_H, CARD_W, PORT_ROW, wiresLayout } from './wiresModel'
+import { CARD_H, CARD_W, PORT_ROW, placedAt, wiresLayout } from './wiresModel'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/queryClient'
 
@@ -200,17 +200,66 @@ describe('WiresBoard branch paths', () => {
     const hot = choice.querySelector('[data-testid="wire-hot"]')!
     expect([...hot.querySelectorAll('path')].map(p => p.getAttribute('stroke'))).toEqual(['rgb(var(--wire-choice))', 'rgb(var(--wire-choice))'])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Change behaviour (now choice wire)' }))
-    const info = screen.getByRole('dialog', { name: 'Wire details' })
-    const items = within(info).getAllByRole('menuitemradio')
+    // Hovering the behaviour icon lists the kinds right there; a click on one changes the wire.
+    const icon = screen.getByRole('button', { name: 'Change behaviour: make it a main wire' })
+    expect(screen.queryByTestId('wire-kind-flyout')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(icon.parentElement!)
+    const items = within(screen.getByTestId('wire-kind-flyout')).getAllByRole('menuitemradio')
     expect(items.map(i => [i.getAttribute('data-kind'), i.getAttribute('aria-checked'), (i as HTMLButtonElement).disabled]))
       .toEqual([['main', 'false', false], ['sync', 'false', true], ['async', 'false', false], ['choice', 'true', false]])
+    // A kind it can't become says why on hover.
+    expect(items[1].getAttribute('title')).toContain('comes back')
     fireEvent.click(items[2])
+    expect(screen.queryByRole('dialog', { name: 'Wire details' })).not.toBeInTheDocument()
     const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
     const pick = next.nodes.find(n => n.id === 'pick')!
     expect(asyncPathsOf(pick)).toEqual([{ id: 'a1', choice: 'Insurance' }])
     expect(pick.config.choicePaths).toBeUndefined()
     expect(next.edges).toContainEqual({ from: 'pick', to: 'nominee', branch: 'async:a1' })
+  })
+
+  it('changes a wire to the next kind it can be with a click on the behaviour icon', () => {
+    const { graph } = passengers()
+    const { onChange, view } = show(graph)
+    fireEvent.mouseEnter(view.container.querySelector('[data-testid="wire"][data-wire-kind="choice"] [data-testid="wire-hit"]')!)
+    // A choice wire can't be sync; after choice comes main, which it can be.
+    fireEvent.click(screen.getByRole('button', { name: 'Change behaviour: make it a main wire' }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    expect(next.edges.filter(e => e.from === 'pick')).toEqual([{ from: 'pick', to: 'nominee', branch: null }])
+  })
+
+  it('draws every wire of a sub thread in its colour, and its way back can be picked and removed', () => {
+    const { graph, click } = passengers()
+    graph.nodes.push({ ...graph.nodes.find(n => n.id === 'nominee')!, id: 'more', label: 'Ask me' })
+    graph.edges.push({ from: click, to: 'more', branch: null })
+    const { onChange, view } = show(graph)
+    // The wire between the two steps of the popup path is amber and dashed, like its port wire.
+    const inner = [...view.container.querySelectorAll('[data-testid="wire"]')]
+      .find(w => w.querySelector('[data-testid="wire-hit"]')!.getAttribute('aria-label') === 'Sync sub wire from Click a button in the popup')!
+    expect(inner).toBeTruthy()
+    expect(inner.getAttribute('data-thread-depth')).toBe('1')
+    const line = inner.querySelector('path')!
+    expect([line.getAttribute('stroke'), line.getAttribute('stroke-dasharray')]).toEqual(['rgb(var(--wire-sync))', '6 4'])
+
+    fireEvent.click(view.container.querySelector('[data-testid="return-hit"]')!)
+    const bar = screen.getByTestId('return-toolbar')
+    fireEvent.click(within(bar).getByRole('button', { name: /Delete the way back/ }))
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    expect(pathsOf(next.nodes.find(n => n.id === 'fill')!)[0].wait).toBe(false)
+  })
+
+  it('keeps a step dropped on empty canvas exactly where it was dropped', () => {
+    const { graph } = passengers()
+    const { onChange } = show(graph)
+    const board = screen.getByRole('region', { name: 'Workflow wires' })
+    const drop = createEvent.drop(board, { dataTransfer: { getData: (t: string) => (t === 'application/x-jizza-node' ? 'NOTIFY' : '') } })
+    Object.defineProperty(drop, 'clientX', { value: 900 })
+    Object.defineProperty(drop, 'clientY', { value: 1400 })
+    fireEvent(board, drop)
+    const next = onChange.mock.calls.at(-1)![0] as CanvasGraph
+    const added = next.nodes.find(n => !graph.nodes.some(o => o.id === n.id))!
+    // Centred on the pointer, on the 8px grid; the board measures 0×0 here, so the point is the client point.
+    expect(placedAt(added.config)).toEqual({ x: 776, y: 1360 })
   })
 
   it('wires a path port by hand, from its port or the step menu', () => {
