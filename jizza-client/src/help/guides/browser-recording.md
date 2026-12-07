@@ -348,11 +348,11 @@ In review the step shows "one of 2 buttons: Language", and its choice becomes th
 After the recording is saved, you can make the workflow go a different way depending on which button was clicked:
 
 1. Open the workflow in the builder and select the **Click one of these buttons** step (or right-click it).
-2. Press **Branch by button clicked**. A **Paths** step, "Which Language was clicked", goes right after it, with one path per button and an **otherwise** path.
+2. Press **Branch by button clicked**. A **Choose a path** step, "Which Language was clicked", goes right after it, with one path per button and an **otherwise** path.
 3. Every path starts out connected to the step that came next, so nothing changes yet. To give a button its own steps, hover its path's connection and press **+** to add a step, or **Record** to record them in the browser. The path joins the rest of the workflow again after those steps.
-4. A button that needs nothing different keeps its straight connection, or remove its path in the Paths step: it then carries on with **otherwise**. **Add a path for** brings a button's path back.
+4. A button that needs nothing different keeps its straight connection, or remove its path in the Choose a path step: it then carries on with **otherwise**. **Add a path for** brings a button's path back.
 
-The Paths step reads the button from the step's output, `nodes.<step>.clicked`, so it works whether the button was chosen at run time, mapped, or picked by the page. A workflow with paths can no longer be opened with **Edit recording**; change it in the builder.
+The Choose a path step reads the button from the step's output, `nodes.<step>.clicked`, so it works whether the button was chosen at run time, mapped, or picked by the page. A workflow with paths can no longer be opened with **Edit recording**; change it in the builder.
 
 ### Dropdowns the site built
 
@@ -409,7 +409,7 @@ A saved recording is a workflow with the **Recorded** origin, so it works anywhe
 | Recordings page | **Run now** on the saved recording; the run opens so you can follow its steps | A one-off run while you watch |
 | Chat | Ask for the task in your own words; Jizza offers the matching recording and runs it after you say yes | Doing the task without opening anything |
 | Another workflow | **Run a module** step, passing its inputs | One step of a bigger process |
-| Many items | **For each** over a list, running the module once per item | The same task for every invoice, order or row |
+| Many items | **Repeat for each item** over a list, running the module once per item | The same task for every invoice, order or row |
 | Schedule | First turn on scheduled runs in the workflow's reuse settings | Daily or weekly jobs |
 | Workflow builder | **Open in builder** | Adding steps, conditions or data mapping |
 
@@ -505,7 +505,7 @@ Some sites sign you in with a link they email you (a "magic link") instead of a 
 
 On a run, the step needs the new link:
 
-- **From your email, by itself.** Add your email under [Settings › Connectors](/connectors) (Gmail, for example). Before the sign-in step, add a **Wait** of a minute, then the connector's step that searches your mail for the site's latest sign-in email. In the sign-in step, set **link** to the link in that email, for example `{{ nodes.search_mail.extractLink('example.com') }}`. `extractLink` finds the first web link in any text, or the first one with the part you give.
+- **From your email, by itself.** Add your email under [Settings › Connectors](/connectors) (Gmail, for example). Before the sign-in step, add a **Wait a while** step of a minute, then the connector's step that searches your mail for the site's latest sign-in email. In the sign-in step, set **link** to the link in that email, for example `{{ nodes.search_mail.extractLink('example.com') }}`. `extractLink` finds the first web link in any text, or the first one with the part you give.
 - **From you.** Leave **link** empty, and the run asks you on a card to paste the link from your email.
 
 The link is handled like a password: it is never shown in the run or kept anywhere, and the run only opens it on the site the step was recorded for.
@@ -535,12 +535,12 @@ do more than a recording can:
 | Step or option | What it does |
 | --- | --- |
 | **Handle pop-up dialogs** | Answers the page's OK/Cancel and "type a value" pop-ups for you until the page changes. Put it before the step that makes the pop-up appear, otherwise that step waits for a person. |
-| **Drag this onto that** | Drags one element onto another (**Drop onto**). Turn on **Trusted input** for sites that only react to a real mouse. |
+| **Drag this onto that** | Drags one element onto another (**Drop onto**). Turn on **Timing & reliability › Use a real keyboard and mouse** for sites that only react to a real mouse. |
 | **Wait** for text or an address | Waits until some text shows (or goes away), or until the page address contains a value, for example after a payment page redirects. |
-| **Advanced options › Highlight the element** | Outlines the element for a moment before acting, so you can watch what the run does. |
-| **Advanced options › Tries before giving up** | How many times the step runs before it counts as failed (default 3), and how long to wait between tries. |
-| **Advanced options › When it still fails** | **Ask me what to do** (the default) or **Stop the run**. |
-| **Edit selectors › Inside frames / shadow roots** | For elements inside an iframe or a web component: the iframes or component hosts that lead to it, as CSS selectors. Picking on the page fills these in for you. |
+| **Timing & reliability › Highlight the element** | Outlines the element for a moment before acting, so you can watch what the run does. |
+| **Timing & reliability › Tries before giving up** | How many times the step runs before it counts as failed (default 3), and how long to wait between tries. |
+| **If it fails › When it still fails** | **Ask me what to do** (the default) or **Stop the run**. |
+| **Target › Edit selectors › Inside frames / shadow roots** | For elements inside an iframe or a web component: the iframes or component hosts that lead to it, as CSS selectors. Picking on the page fills these in for you. |
 
 These need the browser extension from 5 Nov 2026 or later.
 

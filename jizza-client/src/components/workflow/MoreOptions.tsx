@@ -10,7 +10,7 @@ import { AlertCircle, ChevronDown, ChevronRight } from 'lucide-react'
  * value is not lost. When something inside needs fixing (`hasError`), it opens by itself; if the
  * person folds it again, the toggle keeps a "Needs attention" badge so the problem never hides.
  */
-function useFold(hasError: boolean | undefined, defaultOpen: boolean | undefined) {
+export function useFold(hasError: boolean | undefined, defaultOpen: boolean | undefined) {
   const [open, setOpen] = useState(Boolean(defaultOpen || hasError))
   const had = useRef(Boolean(hasError))
   useEffect(() => {
@@ -21,7 +21,7 @@ function useFold(hasError: boolean | undefined, defaultOpen: boolean | undefined
   return [open, setOpen] as const
 }
 
-function Attention() {
+export function Attention() {
   return (
     <span className="inline-flex items-center gap-0.5 rounded-full bg-red-50 px-1.5 py-px text-[10px] font-medium text-red-600 dark:bg-red-950/50 dark:text-red-300" data-testid="needs-attention">
       <AlertCircle className="h-3 w-3" aria-hidden /> Needs attention

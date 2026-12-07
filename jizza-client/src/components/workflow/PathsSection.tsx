@@ -173,10 +173,8 @@ export function PathsSection({ node, graph, readOnly, onGraph, onRecord, picked,
 
 function PathsFrame({ children }: { children: React.ReactNode }) {
   return (
-    <section aria-label="Paths" className="flex flex-col gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-        Paths <span className="font-normal normal-case tracking-normal text-gray-400">sync sub wires come back here; async ones don't</span>
-      </p>
+    <section aria-label="Paths" className="flex flex-col gap-2">
+      <p className="text-[11px] text-gray-500">Sync sub wires come back here when they finish; async ones don't.</p>
       {children}
     </section>
   )

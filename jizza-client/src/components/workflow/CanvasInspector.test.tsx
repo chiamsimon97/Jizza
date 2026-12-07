@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { EditorView } from '@codemirror/view'
 import { CanvasInspector, type WorkflowOption } from './CanvasInspector'
@@ -81,7 +81,9 @@ describe('CanvasInspector', () => {
     const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByRole('combobox', { name: 'Function' }), { target: { value: 'fn-1' } })
-    expect(screen.getByText('customer.email')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'What to do' })).getByText('customer.email')).toBeInTheDocument()
+    // Later steps see the function's result fields under Gives back.
+    expect(within(screen.getByRole('region', { name: 'Gives back' })).getAllByText('customer.email').length).toBeGreaterThan(0)
     // lines is required and has no default, so it must be mapped; rate has a default.
     expect(save).toBeDisabled()
     type(screen.getByRole('textbox', { name: 'Input lines' }), '{{ input.lines }}')
@@ -105,7 +107,8 @@ describe('CanvasInspector', () => {
     const { onSave } = open(withModule, id, vi.fn(), vi.fn(), [module])
     const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeDisabled()
-    expect(screen.getByText('doubled')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Inputs' })).getAllByText('doubled').length).toBeGreaterThan(0)
+    expect(within(screen.getByRole('region', { name: 'Gives back' })).getAllByText('doubled').length).toBeGreaterThan(0)
 
     type(screen.getByRole('textbox', { name: 'Input amount' }), '{{ input.total }}')
     expect(save).toBeEnabled()
@@ -181,10 +184,10 @@ describe('CanvasInspector', () => {
     const withMessage = { ...graph, nodes: graph.nodes.map(n => (n.id === id ? { ...n, config: { message: `Status {{ nodes.${first.id}.status }}` } } : n)) }
     const { onSave } = open(withMessage, id)
     const box = screen.getByRole('textbox', { name: 'Message' })
-    expect(box.querySelector('[data-expr]')).toHaveTextContent('Send webhook›status')
+    expect(box.querySelector('[data-expr]')).toHaveTextContent('Call a web address›status')
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Insert data from earlier steps' })[1])
-    fireEvent.click(screen.getByRole('button', { name: 'Send webhook' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Call a web address' }))
     fireEvent.click(screen.getByRole('button', { name: /^body/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const saved = (onSave.mock.calls[0][0] as CanvasGraph).nodes.find(n => n.id === id)!
@@ -207,13 +210,13 @@ describe('CanvasInspector', () => {
     const { onSave } = open(withCondition, id)
     const box = screen.getByRole('textbox', { name: 'Carry on only if' })
     const chip = box.querySelector<HTMLElement>('[data-chip]')!
-    expect(chip).toHaveTextContent('Send webhook›status')
+    expect(chip).toHaveTextContent('Call a web address›status')
     // The function after the chip is script, coloured as a function.
     expect(box.querySelector('.cm-fx-fn')).toHaveTextContent('round')
 
     fireEvent.mouseDown(chip)
     expect(screen.getByText('Point this chip at other data')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Send webhook' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Call a web address' }))
     fireEvent.click(screen.getByRole('button', { name: /^ok/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const saved = (onSave.mock.calls[0][0] as CanvasGraph).nodes.find(n => n.id === id)!
@@ -268,16 +271,16 @@ describe('CanvasInspector', () => {
         ? { ...n, config: { ...n.config, inputs: { element: metadata } } } : n),
     }
     const { onSave } = open(graph, made.id)
-    await screen.findByRole('combobox', { name: 'Button' })
+    await screen.findByRole('combobox', { name: 'Mouse button' })
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    fireEvent.change(screen.getByRole('combobox', { name: 'Button' }), { target: { value: 'right' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Mouse button' }), { target: { value: 'right' } })
     fireEvent.change(screen.getByRole('combobox', { name: /Click count/i }), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Edit selectors' }))
     expect(screen.getByRole('textbox', { name: 'Element label' })).toHaveValue('Go button')
     type(screen.getByRole('textbox', { name: 'Selector value 1' }), '#continue')
     fireEvent.click(screen.getByRole('button', { name: 'Save selectors' }))
-    fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Trusted input' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Timing & reliability/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Use a real keyboard and mouse' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -776,10 +779,11 @@ describe('CanvasInspector', () => {
       }
       const { onSave } = open(graph, made.id)
       expect(await screen.findByText('Drop onto')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }))
+      fireEvent.click(screen.getByRole('button', { name: /^Timing & reliability/ }))
       fireEvent.click(await screen.findByRole('checkbox', { name: /Highlight the element/ }))
       fireEvent.change(screen.getByRole('spinbutton', { name: 'Tries before giving up' }), { target: { value: '5' } })
       fireEvent.change(screen.getByRole('spinbutton', { name: 'Seconds between tries' }), { target: { value: '2' } })
+      fireEvent.click(screen.getByRole('button', { name: /^If it fails/ }))
       fireEvent.change(screen.getByRole('combobox', { name: "If I don't answer in time" }), { target: { value: 'skip' } })
       fireEvent.change(screen.getByRole('combobox', { name: 'When it still fails' }), { target: { value: 'dead_letter' } })
       // Stopping straight away asks nobody, so there is no question to time out.
@@ -906,8 +910,8 @@ describe('CanvasInspector', () => {
       expect(screen.getByText(/passed output is false/)).toBeInTheDocument()
       fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Not on the orders page' } })
       fireEvent.change(screen.getByRole('spinbutton', { name: 'Keep looking for (seconds)' }), { target: { value: '8' } })
-      fireEvent.click(screen.getByRole('button', { name: /^Advanced options/ }))
-      expect(screen.queryByRole('textbox', { name: 'Timeout (milliseconds)' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /^Timing & reliability/ }))
+      expect(screen.queryByRole('textbox', { name: 'Time limit (seconds)' })).toBeNull()
 
       const config = await savedInputs(onSave, id)
       expect(config.inputs).toEqual({ check: 'url', text: '/orders/', match: 'matches', ignoreCase: true, soft: true,

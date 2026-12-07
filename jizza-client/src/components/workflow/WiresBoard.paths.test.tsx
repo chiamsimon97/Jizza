@@ -75,7 +75,7 @@ describe('WiresBoard branch paths', () => {
     } }
     const two = addSidePath(graph, 'fill', { field: 'age', value: '30', on: 'always' }).graph
     show(two)
-    const card = screen.getByRole('button', { name: 'Device action: Fill a row for each passenger' })
+    const card = screen.getByRole('button', { name: 'Do something on a device: Fill a row for each passenger' })
     const rows = within(card).getAllByTestId('port-row')
     // Name and Berth have no path, so they don't show; Food (p1) and Age (p2) do, in path order.
     expect(rows.map(r => r.textContent)).toEqual(['SyncFood preference · if a popup shows', 'SyncAge = 30'])
@@ -109,7 +109,7 @@ describe('WiresBoard branch paths', () => {
     expect(screen.getAllByTestId('async-port')).toHaveLength(1)
     expect(screen.getAllByTestId('side-path-return')).toHaveLength(1)
     expect(screen.getAllByTestId('async-open-end')).toHaveLength(1)
-    expect(within(screen.getByRole('button', { name: 'Device action: Choose passenger add-on' })).getAllByTestId('port-row').map(r => r.getAttribute('data-kind'))).toEqual(['choice', 'async'])
+    expect(within(screen.getByRole('button', { name: 'Do something on a device: Choose passenger add-on' })).getAllByTestId('port-row').map(r => r.getAttribute('data-kind'))).toEqual(['choice', 'async'])
   })
 
   it('moves marks only along what is picked: a step\'s wires, or one wire', () => {
@@ -120,7 +120,7 @@ describe('WiresBoard branch paths', () => {
     expect(flowing()).toHaveLength(0)
     expect(view.container.querySelectorAll('[data-testid="wire-marks"]')).toHaveLength(0)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Device action: Choose passenger add-on' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Do something on a device: Choose passenger add-on' }))
     // fill → pick, pick → nominee (choice), pick → note (async)
     expect(flowing().map(w => w.getAttribute('data-wire-kind')).sort()).toEqual(['async', 'choice', 'main'])
     expect(view.container.querySelectorAll('.jw-marks')).toHaveLength(3)
@@ -217,10 +217,10 @@ describe('WiresBoard branch paths', () => {
     const { graph } = passengers()
     graph.edges = graph.edges.filter(e => e.branch !== 'choice:Insurance')
     const { onChange } = show(graph)
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Device action: Choose passenger add-on' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Do something on a device: Choose passenger add-on' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Wire “Insurance” to a step' }))
     expect(screen.getByText(/Click the step that comes after “Choose passenger add-on” \(Insurance\)/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Device action: Fill a row for each passenger' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Do something on a device: Fill a row for each passenger' }))
     // "fill" leads to "pick", so wiring back to it is refused; "Fill nominee details" is fine.
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Notify me: Fill nominee details' }))

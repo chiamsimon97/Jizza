@@ -19,7 +19,7 @@ If a run reads something that doesn't fit, the step still finishes. The value is
 
 ## The run's answer
 
-When a workflow has outputs, its **End** step can have a **Result message**, such as:
+When a workflow has outputs, its **End the run** step can have a **Result message**, such as:
 
 ```
 Booked. PNR {{ result.pnr }}, fare {{ result.fare }}

@@ -33,6 +33,23 @@ Double-click a step, or hover it and click the pencil, to open its settings. Rig
 - **Pick steps from here**, on a step that splits the flow: picks it and every step after it.
 - **Group this step**, **Remove from group** and **Lock group** (see [Step groups](/help/step-groups)).
 
+### A step's settings
+
+Every step's settings are laid out the same way, so you know where to look whatever the step:
+
+- **At the top**: the kind of step, its name (click it to rename), a sentence that says what the step will do with the values it has now, and what it can do to the world (**Reads only**, **Updates**, **Sends**, **Moves money** and so on, as your guardrails see it).
+- **Runs on**: the browser, device, agent or MCP server the step works on. Steps Jizza runs itself say so.
+- **What to do**: the essentials of the step.
+- **Target**: on web steps, the element on the page. **Edit selectors** holds the technical rules Jizza uses to find it.
+- **Inputs**: values the step uses, typed or put in from earlier steps.
+- **Gives back**: what later steps can put in from this one, with the values from the last run.
+- **Timing & reliability**: time limits, how many times to try and how long to wait between tries.
+- **If it fails**: ask you what to do, or stop the run, and what happens when you don't answer in time.
+- **Paths out**: where the run goes next, including side paths.
+- **More**: a note, going back, the step's ID (to copy into a formula) and, on web steps, **Change step type**.
+
+Sections you rarely change are folded, with a one-line summary beside the title; they open by themselves when something inside needs fixing. The bottom of the panel says in words what is still missing before you can save. Web steps have **Test step** there too.
+
 A step with something to fix has a red dot and a red edge; hover it to see why. That includes an agent step whose agent is paused, archived, still a draft or gone.
 
 ## Pick several steps
