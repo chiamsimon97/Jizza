@@ -35,8 +35,8 @@ agents on the web (browser extension), Windows and Mac.
 | --- | --- | --- |
 | 0 | Switches (`jizza.reach.ladder.enabled`, `jizza.org-mode.enabled`), org menu Work → Jobs, this folder | Done |
 | 1 | Reach ladder: tools told their place per app, pins (V120 `app_reach_pins`), `/api/apps`, agent tool `apps_ways_in`, Settings › Ways into apps | Done |
-| 2 | "Add a kind of work" guided flow (replaces the Get ready checklist) | Next |
-| 3 | Org-owned connections lent to positions (behind `jizza.org-mode.enabled`) | Planned |
+| 2 | "Add a kind of work" page (`/add-work`): work, apps, how often → Jizza plans it in chat with the `add_work` screen guide (apps_ways_in, app_propose_agent, app_propose_workflow); linked from Agents and Get ready | Done |
+| 3 | Org-owned connections lent to positions (behind `jizza.org-mode.enabled`) | Next |
 | 4 | Mac agent (new repo, Swift) | Planned |
 | 5 | Jobs through members' agents: method + evidence on the Job page, Org Home | Planned |
 | 6 | Experience tidy across touched screens | Planned |
@@ -55,3 +55,15 @@ agents on the web (browser extension), Windows and Mac.
   agent tool `apps_ways_in` lists them with the workflow id, and says what to do when an app has no
   way in (connect it, or record it with a paired RPA agent).
 - Next free migration after this: **V121**.
+
+## Phase 2: Add a kind of work
+
+- Page `/add-work` (personal accounts): what the work is, which apps (the person's apps from `/api/apps`
+  as chips, plus typed ones) and how often. "Plan it with Jizza" opens a new chat in the dock and sends
+  one plain message; the page's screen name `add_work` makes `JizzaOrchestrator.withScreen` add
+  `ADD_WORK_GUIDE`.
+- The guide has Jizza check each app with `apps_ways_in`, choose an existing agent or offer a new one
+  (`app_propose_agent`), offer a routine of built-in steps (`app_propose_workflow`), and say how to add a
+  way into an app that has none. Everything is a card; nothing is created or switched on by Jizza.
+- Get Jizza ready keeps its checklist, with "Add the work you do" as a new step (the AI model step
+  still comes first, since chat needs a model).

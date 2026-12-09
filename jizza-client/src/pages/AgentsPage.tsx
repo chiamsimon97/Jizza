@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bot, Brain, LayoutGrid, Network, Plus } from 'lucide-react'
+import { Bot, Brain, LayoutGrid, Network, Plus, BriefcaseBusiness } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { agentsApi } from '@/api/agents'
 import { tasksApi } from '@/api/tasks'
@@ -55,6 +55,7 @@ export function AgentsPage() {
               </button>
             ))}
           </div>
+          <Button variant="secondary" onClick={() => navigate('/add-work')}><BriefcaseBusiness className="h-4 w-4" /> Add a kind of work</Button>
           {canCreate && <Button onClick={() => navigate('/agents/new')}><Plus className="h-4 w-4" /> New agent</Button>}
         </div>} />
 
