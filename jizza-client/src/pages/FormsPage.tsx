@@ -43,7 +43,7 @@ export function FormsPage() {
         <div className="stagger space-y-2">
           {data.map(f => <FormRow key={f.id} form={f} onOpen={() => navigate(`/forms/${f.id}`)}
             onSubmissions={() => navigate(`/forms/${f.id}?view=submissions`)}
-            onDelete={() => { void confirmAction(`Delete “${f.name}” and its ${f.submissionCount} submission${f.submissionCount === 1 ? '' : 's'}? Its link stops working.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(f.id) }) }} />)}
+            onDelete={() => { void confirmAction(`Delete “${f.name}” and its ${f.submissionCount} response${f.submissionCount === 1 ? '' : 's'}? Its link stops working.`, { confirmLabel: 'Delete', danger: true }).then(ok => { if (ok) remove.mutate(f.id) }) }} />)}
         </div>
       )}
     </div>
@@ -62,7 +62,7 @@ function FormRow({ form, onOpen, onSubmissions, onDelete }: { form: FormDto; onO
           <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{form.name}</p>
           {form.description && <p className="mt-0.5 line-clamp-1 text-xs text-gray-500">{form.description}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-            <span>{form.submissionCount} submission{form.submissionCount === 1 ? '' : 's'}</span>
+            <span>{form.submissionCount} response{form.submissionCount === 1 ? '' : 's'}</span>
             {form.workflows.map(w => (
               <span key={w.id} className="inline-flex items-center gap-1"><WorkflowIcon className="h-3 w-3" />{w.name}<span className={w.enabled ? 'text-emerald-600' : 'text-gray-400'}>({w.enabled ? 'on' : 'off'})</span></span>
             ))}
@@ -74,7 +74,7 @@ function FormRow({ form, onOpen, onSubmissions, onDelete }: { form: FormDto; onO
               <Copy className="h-4 w-4" />{copied ? 'Copied' : 'Copy link'}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={onSubmissions}><Inbox className="h-4 w-4" />Submissions</Button>
+          <Button size="sm" variant="ghost" onClick={onSubmissions}><Inbox className="h-4 w-4" />Responses</Button>
           <Button size="sm" variant="ghost" aria-label={`Delete ${form.name}`} onClick={onDelete}><Trash2 className="h-4 w-4" /></Button>
           <Badge variant={published ? 'success' : 'default'}>{published ? <span className="inline-flex items-center gap-1"><Globe className="h-3 w-3" />Published</span> : 'Draft'}</Badge>
         </div>
@@ -118,7 +118,7 @@ function NewFormDialog({ open, onClose }: { open: boolean; onClose: () => void }
             className="rounded-xl border border-gray-200 p-4 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/50 dark:border-gray-700 dark:hover:bg-brand-500/10">
             <FilePlus2 className="h-6 w-6 text-gray-600 dark:text-gray-300" />
             <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-gray-100">Blank form</p>
-            <p className="mt-1 text-xs text-gray-500">Drag in Basic and Advanced fields.</p>
+            <p className="mt-1 text-xs text-gray-500">Drag in the fields you need.</p>
           </button>
           <button type="button" onClick={() => setMode('workflow')}
             className="rounded-xl border border-gray-200 p-4 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/50 dark:border-gray-700 dark:hover:bg-brand-500/10">

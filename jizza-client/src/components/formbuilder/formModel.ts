@@ -74,53 +74,73 @@ export interface FormSettings {
   successMessage?: string
 }
 
+/** The palette's groups, by what a field is for. */
+export type FieldGroup = 'text' | 'choice' | 'number' | 'date' | 'file' | 'computed' | 'layout'
+
+export const FIELD_GROUPS: Array<{ id: FieldGroup; label: string }> = [
+  { id: 'text', label: 'Text' },
+  { id: 'choice', label: 'Choices' },
+  { id: 'number', label: 'Numbers & money' },
+  { id: 'date', label: 'Dates & times' },
+  { id: 'file', label: 'Files & signatures' },
+  { id: 'computed', label: 'Worked out by Jizza' },
+  { id: 'layout', label: 'Layout' },
+]
+
 export interface FieldSpec {
   type: FieldType
+  /** The plain name people see; the saved type key never changes. */
   label: string
   icon: LucideIcon
-  group: 'basic' | 'advanced' | 'layout'
+  group: FieldGroup
+  /** One line on what it asks for, shown as the palette tile's tooltip. */
+  hint: string
   /** What a new one starts with. */
   defaults?: Partial<FormField>
 }
 
 const CHOICES = { choices: ['Option 1', 'Option 2', 'Option 3'] }
 
-/** The palette, in the order it shows: Basic Fields, then Advanced Fields and Layout. */
+/** The palette, in the order it shows, group by group. */
 export const FIELD_SPECS: FieldSpec[] = [
-  { type: 'name', label: 'Name', icon: User, group: 'basic' },
-  { type: 'email', label: 'Email', icon: AtSign, group: 'basic' },
-  { type: 'address', label: 'Address', icon: MapPin, group: 'basic' },
-  { type: 'phone', label: 'Phone', icon: Phone, group: 'basic' },
-  { type: 'single_line', label: 'Single Line', icon: Type, group: 'basic' },
-  { type: 'multi_line', label: 'Multi Line', icon: AlignLeft, group: 'basic' },
-  { type: 'number', label: 'Number', icon: Hash, group: 'basic' },
-  { type: 'date', label: 'Date', icon: Calendar, group: 'basic' },
-  { type: 'time', label: 'Time', icon: Clock, group: 'basic' },
-  { type: 'dropdown', label: 'Drop Down', icon: ChevronDownSquare, group: 'basic', defaults: CHOICES },
-  { type: 'radio', label: 'Radio', icon: Circle, group: 'basic', defaults: CHOICES },
-  { type: 'multi_select', label: 'Multi Select', icon: ListChecks, group: 'basic', defaults: CHOICES },
-  { type: 'checkbox', label: 'Checkbox', icon: CheckSquare, group: 'basic', defaults: CHOICES },
+  { type: 'single_line', label: 'Short answer', icon: Type, group: 'text', hint: 'A line of text' },
+  { type: 'multi_line', label: 'Long answer', icon: AlignLeft, group: 'text', hint: 'A few lines of text' },
+  { type: 'email', label: 'Email', icon: AtSign, group: 'text', hint: 'An email address' },
+  { type: 'phone', label: 'Phone', icon: Phone, group: 'text', hint: 'A phone number' },
+  { type: 'name', label: 'Name', icon: User, group: 'text', hint: 'First and last name' },
+  { type: 'address', label: 'Address', icon: MapPin, group: 'text', hint: 'A postal address in parts' },
+  { type: 'url', label: 'Web address', icon: Link2, group: 'text', hint: 'A link to a web page' },
+  { type: 'rich_text', label: 'Formatted text', icon: Baseline, group: 'text', hint: 'Text with bold, lists and links' },
 
-  { type: 'decision', label: 'Decision box', icon: SquareCheck, group: 'advanced', defaults: { label: 'I agree to the terms' } },
-  { type: 'rich_text', label: 'Rich Text', icon: Baseline, group: 'advanced' },
-  { type: 'url', label: 'Url', icon: Link2, group: 'advanced' },
-  { type: 'image', label: 'Image', icon: ImageIcon, group: 'advanced' },
-  { type: 'percent', label: 'Percent', icon: Percent, group: 'advanced' },
-  { type: 'currency', label: 'Currency', icon: DollarSign, group: 'advanced', defaults: { currency: 'USD' } },
-  { type: 'decimal', label: 'Decimal', icon: Hash, group: 'advanced', defaults: { decimals: 2 } },
-  { type: 'datetime', label: 'Date-Time', icon: CalendarClock, group: 'advanced' },
-  { type: 'subform', label: 'SubForm', icon: Rows3, group: 'advanced', defaults: { columns: [{ name: 'item', label: 'Item', type: 'single_line' }, { name: 'quantity', label: 'Quantity', type: 'number' }] } },
-  { type: 'lookup', label: 'Lookup', icon: Search, group: 'advanced' },
-  { type: 'signature', label: 'Signature', icon: PenLine, group: 'advanced' },
-  { type: 'file', label: 'File upload', icon: FileUp, group: 'advanced' },
-  { type: 'audio', label: 'Audio', icon: Mic, group: 'advanced' },
-  { type: 'video', label: 'Video', icon: Video, group: 'advanced' },
-  { type: 'auto_number', label: 'Auto Number', icon: ListOrdered, group: 'advanced', defaults: { startAt: 1 } },
-  { type: 'formula', label: 'Formula', icon: FunctionSquare, group: 'advanced' },
-  { type: 'qr_code', label: 'QR/Barcode', icon: QrCode, group: 'advanced' },
+  { type: 'dropdown', label: 'Dropdown list', icon: ChevronDownSquare, group: 'choice', hint: 'Pick one choice from a list', defaults: CHOICES },
+  { type: 'radio', label: 'Pick one', icon: Circle, group: 'choice', hint: 'Pick one choice, all shown', defaults: CHOICES },
+  { type: 'multi_select', label: 'Pick several', icon: ListChecks, group: 'choice', hint: 'Pick any number of choices', defaults: CHOICES },
+  { type: 'checkbox', label: 'Tick boxes', icon: CheckSquare, group: 'choice', hint: 'Tick any number of boxes', defaults: CHOICES },
+  { type: 'decision', label: 'Yes or no box', icon: SquareCheck, group: 'choice', hint: 'One box to tick, like agreeing to terms', defaults: { label: 'I agree to the terms' } },
+  { type: 'lookup', label: 'From another form', icon: Search, group: 'choice', hint: 'Pick from what was sent to another form' },
+  { type: 'subform', label: 'Table of rows', icon: Rows3, group: 'choice', hint: 'Rows people add, with your columns', defaults: { columns: [{ name: 'item', label: 'Item', type: 'single_line' }, { name: 'quantity', label: 'Quantity', type: 'number' }] } },
 
-  { type: 'section', label: 'Section', icon: Heading, group: 'layout', defaults: { label: 'Section' } },
-  { type: 'note', label: 'Add Notes', icon: StickyNote, group: 'layout', defaults: { label: 'Note', content: 'Add some text for the people filling in the form.' } },
+  { type: 'number', label: 'Number', icon: Hash, group: 'number', hint: 'A whole or decimal number' },
+  { type: 'decimal', label: 'Decimal', icon: Hash, group: 'number', hint: 'A number with set decimal places', defaults: { decimals: 2 } },
+  { type: 'currency', label: 'Money', icon: DollarSign, group: 'number', hint: 'An amount in a currency', defaults: { currency: 'USD' } },
+  { type: 'percent', label: 'Percent', icon: Percent, group: 'number', hint: 'A percentage' },
+
+  { type: 'date', label: 'Date', icon: Calendar, group: 'date', hint: 'A day' },
+  { type: 'time', label: 'Time', icon: Clock, group: 'date', hint: 'A time of day' },
+  { type: 'datetime', label: 'Date and time', icon: CalendarClock, group: 'date', hint: 'A day and a time' },
+
+  { type: 'file', label: 'File', icon: FileUp, group: 'file', hint: 'Any file, up to 3 MB' },
+  { type: 'image', label: 'Picture', icon: ImageIcon, group: 'file', hint: 'A photo or picture' },
+  { type: 'signature', label: 'Signature', icon: PenLine, group: 'file', hint: 'Signed with a finger or mouse' },
+  { type: 'audio', label: 'Voice recording', icon: Mic, group: 'file', hint: 'A sound file' },
+  { type: 'video', label: 'Video', icon: Video, group: 'file', hint: 'A video file' },
+  { type: 'qr_code', label: 'QR or barcode', icon: QrCode, group: 'file', hint: 'The text of a QR code or barcode' },
+
+  { type: 'formula', label: 'Calculation', icon: FunctionSquare, group: 'computed', hint: 'Worked out from other answers when sent' },
+  { type: 'auto_number', label: 'Response number', icon: ListOrdered, group: 'computed', hint: 'Numbers each response: 1, 2, 3…', defaults: { startAt: 1 } },
+
+  { type: 'section', label: 'Section heading', icon: Heading, group: 'layout', hint: 'A heading that starts a new part', defaults: { label: 'Section' } },
+  { type: 'note', label: 'Note', icon: StickyNote, group: 'layout', hint: 'Text for people to read', defaults: { label: 'Note', content: 'Add some text for the people filling in the form.' } },
 ]
 
 export const SPEC_BY_TYPE = Object.fromEntries(FIELD_SPECS.map(s => [s.type, s])) as Record<FieldType, FieldSpec | undefined>
@@ -258,8 +278,8 @@ export function problemsOf(fields: FormField[]): Map<string, string> {
   const seen = new Map<string, string>()
   for (const f of flatten(fields)) {
     if (LAYOUT_TYPES.has(f.type)) continue
-    if (!f.name || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(f.name)) problems.set(f.id, 'Give it a link name of letters, digits and _, starting with a letter.')
-    else if (seen.has(f.name)) problems.set(f.id, `Another field already has the link name ${f.name}.`)
+    if (!f.name || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(f.name)) problems.set(f.id, 'Give it a saved-as name of letters, digits and _, starting with a letter.')
+    else if (seen.has(f.name)) problems.set(f.id, `Another field is already saved as ${f.name}.`)
     else seen.set(f.name, f.id)
     if (CHOICE_TYPES.has(f.type) && !(f.choices ?? []).some(c => c.trim())) problems.set(f.id, 'Add at least one choice.')
     if (f.type === 'subform' && !(f.columns ?? []).length) problems.set(f.id, 'Add at least one column.')

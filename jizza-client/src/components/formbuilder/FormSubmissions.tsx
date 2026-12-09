@@ -11,8 +11,8 @@ export function FormSubmissions({ form }: { form: FormDto }) {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['form-submissions', form.id], queryFn: () => formsApi.submissions(form.id) })
   const columns = flatten(form.fields).filter(f => !f.pending && (isInput(f) || COMPUTED_TYPES.has(f.type)) && f.name)
   if (isLoading) return <div className="flex justify-center py-16"><Spinner /></div>
-  if (isError) return <LoadError what="the submissions" onRetry={() => void refetch()} />
-  if (!data?.length) return <EmptyState icon={Inbox} title="No submissions yet" description={form.status === 'published' ? 'Share the form’s link; what people send shows up here.' : 'Publish the form and share its link; what people send shows up here.'} />
+  if (isError) return <LoadError what="the responses" onRetry={() => void refetch()} />
+  if (!data?.length) return <EmptyState icon={Inbox} title="No responses yet" description={form.status === 'published' ? 'Share the form’s link; what people send shows up here.' : 'Publish the form and share its link; what people send shows up here.'} />
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
       <table className="w-full min-w-[640px] text-left text-sm">
