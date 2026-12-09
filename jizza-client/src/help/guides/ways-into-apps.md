@@ -12,7 +12,7 @@ An app can often be reached more than one way. Jizza tries them in this order:
 
 1. **MCP connector**: an MCP server you added in [Apps](/connectors).
 2. **API connector**: a connector you set up with the app's API and your sign-in.
-3. **RPA agent**: the browser extension, the Windows agent or a phone agent replays steps you recorded on the app's own screens.
+3. **RPA agent**: the browser extension, the Windows agent, the Mac agent or a phone agent works the app's own screens, replaying steps you recorded or clicking and typing step by step.
 
 Your agents use the first way that is ready. They use a later way only for a job the first one has no tool for. Your guardrails still decide what they may do without asking you, whichever way they use.
 
@@ -40,3 +40,7 @@ Use **Order** on the app's card:
 ## When an app has no way in
 
 Ask Jizza in chat to work in the app. If it has no way in yet, Jizza says so and offers to connect it in Apps or to record the steps with an RPA agent you have paired in [Devices](/settings/devices).
+
+## Apps your organization lends you
+
+If you belong to an organization, it may lend you some of its own connections (its Jira, its CRM) for its jobs. They show under **Lent by your organization** on the same page. Your agents may use them only for a job of that organization you are working on, every use is written on the job, and if the organization asked for it, each change waits for your yes. See [Lend apps to job titles](/help/lend-apps-to-job-titles).

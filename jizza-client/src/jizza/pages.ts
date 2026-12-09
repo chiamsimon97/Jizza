@@ -34,6 +34,7 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   post_job:      { path: '/work/post',     label: 'Post a job',    aliases: ['post a job', 'new job', 'start a job'] },
   org_chart:     { path: '/people/chart',  label: 'Org chart',     aliases: ['org chart', 'teams', 'units', 'seats', 'out of office'] },
   job_titles:    { path: '/people/access', label: 'Job titles and access', aliases: ['job titles', 'positions', 'positions and access', 'levels'] },
+  lent_apps:     { path: '/people/apps',   label: 'Apps for job titles', aliases: ['lend apps', 'lent apps', 'apps for job titles', 'organization connections'] },
   blueprints:    { path: '/blueprints',    label: 'Blueprints',    aliases: ['blueprints', 'blueprint', 'routes'] },
   starter_packs: { path: '/blueprints/templates', label: 'Starter packs', aliases: ['starter packs', 'templates', 'blueprint templates', 'import people'] },
 }

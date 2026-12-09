@@ -27,7 +27,7 @@ describe('Ways into apps', () => {
     expect(screen.getByText('4 actions')).toBeInTheDocument()
     expect(screen.getByText('Tried first')).toBeInTheDocument()
     expect(screen.getByText(/Browser extension: Chromium browser/)).toBeInTheDocument()
-    expect(screen.getByText(/A Mac agent is on its way/)).toBeInTheDocument()
+    expect(screen.getByText(/pair the Mac agent/)).toBeInTheDocument()
   })
 
   it('pins a way as the only one', async () => {

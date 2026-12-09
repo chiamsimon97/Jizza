@@ -96,7 +96,7 @@ function RpaAgents({ data }: { data: ReachInventory }) {
             ))}
           </ul>
         )}
-      {!hasMac && <p className="mt-2 text-xs text-gray-500">A Mac agent is on its way; until then, Mac apps are reached through the browser.</p>}
+      {!hasMac && <p className="mt-2 text-xs text-gray-500">For Mac apps, pair the Mac agent in <Link className="text-brand-600 hover:underline" to="/settings/devices">Devices</Link> (Create agent › macOS).</p>}
     </Card>
   )
 }

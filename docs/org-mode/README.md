@@ -39,7 +39,7 @@ agents on the web (browser extension), Windows and Mac.
 | 3 | Org-owned connections lent to job titles (V121 `org_connection_lends`, `/api/organization/lends`, People › Apps for job titles, lent tools `lent_<lend>__<tool>` in members' agents) | Done |
 | 4 | Mac agent: Swift menu bar app in `jizza-agent-iphone/Mac` (shares JizzaKit; jizza-agent-iphone PR #11), Accessibility click/type/read, files, CSV, screenshot, shell | Built, first compile on Mac CI |
 | 5 | Jobs through members' agents: `apps_reached` evidence at hand-back (from the audit log), lent-app uses on the Job history, "How work reached apps" on the Jobs overview (`/api/organization/reach-summary`) | Done |
-| 6 | Experience tidy across touched screens | Planned |
+| 6 | Experience tidy: help guide "Lend apps to job titles", Ways into apps guide covers lent apps and the Mac agent, `lent_apps` page for Jizza's screen guide, Mac agent pointer on Ways into apps | Done |
 
 ## Phase 1: how the reach ladder works
 
