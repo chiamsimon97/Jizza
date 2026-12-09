@@ -53,3 +53,17 @@ describe('Ways into apps', () => {
     expect(screen.getByRole('link', { name: 'Add an app' })).toHaveAttribute('href', '/connectors')
   })
 })
+
+describe('Ways into apps: lent by an organization', () => {
+  it('lists the apps an organization lends for its Jobs', async () => {
+    const { lentApi } = await import('@/api/appReach')
+    vi.spyOn(appReachApi, 'list').mockResolvedValue(inventory)
+    vi.spyOn(lentApi, 'mine').mockResolvedValue([
+      { orgId: 'o1', orgName: 'Acme Soft', sourceName: 'Acme Jira', method: 'MCP connector', tools: ['create_issue'], askFirst: true },
+    ])
+    renderWithSnapshot(<AppReachPage />, makeSnapshot())
+    expect(await screen.findByRole('heading', { name: 'Lent by your organization' })).toBeInTheDocument()
+    expect(screen.getByText('Acme Jira')).toBeInTheDocument()
+    expect(screen.getByText(/You approve each change first/)).toBeInTheDocument()
+  })
+})

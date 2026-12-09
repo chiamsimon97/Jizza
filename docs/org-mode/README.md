@@ -36,7 +36,7 @@ agents on the web (browser extension), Windows and Mac.
 | 0 | Switches (`jizza.reach.ladder.enabled`, `jizza.org-mode.enabled`), org menu Work → Jobs, this folder | Done |
 | 1 | Reach ladder: tools told their place per app, pins (V120 `app_reach_pins`), `/api/apps`, agent tool `apps_ways_in`, Settings › Ways into apps | Done |
 | 2 | "Add a kind of work" page (`/add-work`): work, apps, how often → Jizza plans it in chat with the `add_work` screen guide (apps_ways_in, app_propose_agent, app_propose_workflow); linked from Agents and Get ready | Done |
-| 3 | Org-owned connections lent to positions (behind `jizza.org-mode.enabled`) | Next |
+| 3 | Org-owned connections lent to job titles (V121 `org_connection_lends`, `/api/organization/lends`, People › Apps for job titles, lent tools `lent_<lend>__<tool>` in members' agents) | Done |
 | 4 | Mac agent (new repo, Swift) | Planned |
 | 5 | Jobs through members' agents: method + evidence on the Job page, Org Home | Planned |
 | 6 | Experience tidy across touched screens | Planned |
@@ -54,7 +54,7 @@ agents on the web (browser extension), Windows and Mac.
 - RPA ways are saved recordings (`web_recordings`, web and desktop) replayed by their workflow. The
   agent tool `apps_ways_in` lists them with the workflow id, and says what to do when an app has no
   way in (connect it, or record it with a paired RPA agent).
-- Next free migration after this: **V121**.
+- (V120 used here.)
 
 ## Phase 2: Add a kind of work
 
@@ -67,3 +67,18 @@ agents on the web (browser extension), Windows and Mac.
   way into an app that has none. Everything is a card; nothing is created or switched on by Jizza.
 - Get Jizza ready keeps its checklist, with "Add the work you do" as a new step (the AI model step
   still comes first, since chat needs a model).
+
+## Phase 3: org connections lent to job titles
+
+- The Organization account has no agents (spec 2.12), so its MCP servers and API connectors reach work
+  only when lent: `OrgLendUseCase` (Owner/Admin lend and take back; every member sees the list).
+- A lend names a source (`mcp`/`api`), a job title (position) or everyone, which tools (empty = all
+  switched-on), and "ask first" (default on: every call that changes something waits for the member).
+- `OrgLentToolProvider` offers the lent tools to each holder's own agents as `lent_<8 of lend id>__<tool>`
+  with a required `orgJobId`. A call runs only for a Job of that org with an open stage held by (or
+  for) the member; it is written on the Job as an `app_used` event. The registry checks
+  connector_use in the org (`workspaceOf`), and the tools join the reach ladder (`appWay`).
+- Settings › Ways into apps lists "Lent by your organization" (`GET /api/apps/lent`).
+- The People tab shows only while `jizza.org-mode.enabled` is on: `access/me` carries `orgMode`, and the
+  client adds the marker `org_mode` to its permission list.
+- Next free migration after this: **V122**.

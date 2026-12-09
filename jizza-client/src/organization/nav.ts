@@ -1,5 +1,6 @@
-import { Briefcase, LayoutTemplate, KeyRound, LayoutDashboard, ListChecks, Network, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { Briefcase, LayoutTemplate, KeyRound, LayoutDashboard, ListChecks, Network, Plug, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
+import { ORG_MODE_MARK } from '@/api/organization'
 import type { NavHub, NavTab } from '@/components/layout/navigation'
 
 /**
@@ -20,6 +21,8 @@ export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
   people: entry('people', 'People', Network, [
     { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
     { built: true, tab: { to: '/people/access', label: 'Job titles and access', icon: KeyRound, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },
+    // Organization mode: the organization's own connections lent to job titles, for members' agents.
+    { built: true, tab: { to: '/people/apps', label: 'Apps for job titles', icon: Plug, permission: ORG_MODE_MARK, org: true } },
     // Members keeps its address and page; it moves under People while Blueprints is on.
     { built: true, tab: { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW } },
   ]),

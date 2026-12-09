@@ -22,7 +22,7 @@ describe('orgHubs', () => {
     expect(orgHubs().map(h => h.label)).toEqual(['Jobs', 'People', 'Blueprints'])
     expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Overview', '/work/panel'], ['Jobs', '/work/jobs']])
     expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
-      ['Org chart', '/people/chart'], ['Job titles and access', '/people/access'], ['Members', '/members'],
+      ['Org chart', '/people/chart'], ['Job titles and access', '/people/access'], ['Apps for job titles', '/people/apps'], ['Members', '/members'],
     ])
     expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Starter packs', '/blueprints/templates']])
   })
@@ -35,6 +35,10 @@ describe('menuFor', () => {
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
     expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Inbox', 'Jobs', 'People', 'Blueprints', 'Organization'])
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints'])
+    // Apps for job titles shows only while Organization mode is on (access/me says so).
+    const people = (perms: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions: perms }).main.find(h => h.id === 'people')?.tabs.map(t => t.to)
+    expect(people(['org_tree_view'])).not.toContain('/people/apps')
+    expect(people(['org_tree_view', 'org_mode'])).toContain('/people/apps')
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view', 'org_templates_install'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints', '/blueprints/templates'])
   })
 

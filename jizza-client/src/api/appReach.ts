@@ -54,3 +54,17 @@ export function rpaKind(platform: string): string {
     default: return 'Device'
   }
 }
+
+/** A connection an organization lends the person, for its Jobs (Organization mode). */
+export interface LentToMe {
+  orgId: string
+  orgName: string
+  sourceName: string
+  method: string
+  tools: string[]
+  askFirst: boolean
+}
+
+export const lentApi = {
+  mine: () => api.get<LentToMe[]>('/api/apps/lent'),
+}

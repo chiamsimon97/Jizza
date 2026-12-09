@@ -58,6 +58,7 @@ import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
+import { LentApps } from '@/organization/screens/LentApps'
 import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 import { WhoseMemory } from '@/organization/screens/WhoseMemory'
@@ -173,6 +174,7 @@ export default function App() {
                 <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
                   <Route path="/people/access" element={<Positions />} />
                 </Route>
+                <Route path="/people/apps" element={<LentApps />} />
               </Route>
             </Route>
             {/* Organization Blueprints: the blueprints and their designer. */}

@@ -35,7 +35,7 @@ public class OrgAccessUseCase {
 
   public record AccessView(UUID userId, String email, String displayName, WorkspaceRole role,
                            List<String> permissions, List<GrantView> grants, List<BlockedView> blocked,
-                           List<SeatRef> seats) {}
+                           List<SeatRef> seats, boolean orgMode) {}
 
   private final OrgGuard guard;
   private final OrgAccess access;
@@ -43,8 +43,13 @@ public class OrgAccessUseCase {
   private final WorkspaceDirectory directory;
   private final PermissionCatalog catalog;
 
+  /** Organization mode's switch, so the app shows its screens (Apps for job titles) only when it is on. */
+  private final boolean orgMode;
+
   public OrgAccessUseCase(OrgGuard guard, OrgAccess access, OrgStore store, WorkspaceDirectory directory,
-                          PermissionCatalog catalog) {
+                          PermissionCatalog catalog,
+                          @org.springframework.beans.factory.annotation.Value("${jizza.org-mode.enabled:false}") boolean orgMode) {
+    this.orgMode = orgMode;
     this.guard = guard;
     this.access = access;
     this.store = store;
@@ -79,7 +84,7 @@ public class OrgAccessUseCase {
     List<SeatRef> seats = snapshot.seatsHeldBy(userId).stream().map(s -> seatRef(snapshot, s)).toList();
     String name = store.profile(ws, userId).map(p -> p.displayName()).orElse(null);
     return new AccessView(userId, member.email(), name, member.role(),
-        effective.permissions().stream().toList(), grants, blocked, seats);
+        effective.permissions().stream().toList(), grants, blocked, seats, orgMode);
   }
 
   private SeatRef seatRef(OrgSnapshot snapshot, Seat s) {

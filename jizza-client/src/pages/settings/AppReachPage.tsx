@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Route as RouteIcon } from 'lucide-react'
 import {
-  appReachApi, METHOD_LABEL, rpaKind, type ReachApp, type ReachInventory, type ReachMethod, type ReachWay,
+  appReachApi, lentApi, METHOD_LABEL, rpaKind, type ReachApp, type ReachInventory, type ReachMethod, type ReachWay,
 } from '@/api/appReach'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
@@ -33,6 +33,7 @@ export function AppReachPage() {
         {isLoading && <Card padding="lg"><Spinner /></Card>}
         {error && <Card padding="lg"><p className="text-sm text-red-600">{errorText(error)}</p></Card>}
         {data && <Inventory data={data} />}
+        <LentToMeCard />
       </div>
     </div>
   )
@@ -55,6 +56,26 @@ function Inventory({ data }: { data: ReachInventory }) {
         )
         : data.apps.map((app) => <AppCard key={app.key} app={app} />)}
     </>
+  )
+}
+
+/** Apps an organization lends the person for its Jobs; shown only when there are some. */
+function LentToMeCard() {
+  const { data } = useQuery({ queryKey: [...APP_REACH_KEY, 'lent'], queryFn: lentApi.mine, retry: false })
+  if (!data || data.length === 0) return null
+  return (
+    <Card padding="lg">
+      <h2 className="font-semibold text-gray-900 dark:text-gray-100">Lent by your organization</h2>
+      <p className="mt-1 text-sm text-gray-500">Your agents may use these only for that organization's Jobs, and each use is written on the Job.</p>
+      <ul className="mt-2 space-y-2">
+        {data.map((l) => (
+          <li key={`${l.orgId}:${l.sourceName}`} className="text-sm">
+            <span className="font-medium">{l.sourceName}</span> ({l.method}) from {l.orgName}: {l.tools.join(', ')}
+            {l.askFirst && <span className="ml-1 text-xs text-gray-500">You approve each change first.</span>}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 
@@ -109,7 +130,7 @@ function Rung({ method, ways, place }: { method: ReachMethod; ways: ReachWay[]; 
 function AppCard({ app }: { app: ReachApp }) {
   const qc = useQueryClient()
   const pin = useMutation({
-    mutationFn: (choice: string) => {
+    mutationFn: async (choice: string): Promise<unknown> => {
       if (choice === 'ladder') return appReachApi.clear(app.key)
       const [method, mode] = choice.split(':') as [ReachMethod, string]
       return appReachApi.pin(app.key, method, mode === 'only')

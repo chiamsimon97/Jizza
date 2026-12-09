@@ -25,7 +25,9 @@ export const organizationApi = {
   status: () => api.get<OrgStatus>('/api/organization/blueprints-status'),
   settings: () => api.get<OrgSettings>('/api/organization/settings'),
   enable: () => api.post<OrgSettings>('/api/organization/settings/enable'),
-  access: () => api.get<OrgAccessView>('/api/organization/access/me'),
+  // While Organization mode is on, its screens show as if it were one more permission (ORG_MODE_MARK).
+  access: () => api.get<OrgAccessView>('/api/organization/access/me')
+    .then(v => (v.orgMode ? { ...v, permissions: [...v.permissions, ORG_MODE_MARK] } : v)),
   /** Another member's access, for "Check a person". Needs the positions permission. */
   accessOf: (userId: string) => api.get<OrgAccessView>(`/api/organization/access/${userId}`),
   tree: () => api.get<OrgTree>('/api/organization/tree'),
@@ -153,3 +155,6 @@ export function orgStageApi(jobId: string): StageApi {
     askHelp: (runId, message) => api.post<JobView>(at(runId, 'ask-help'), { message }),
   }
 }
+
+/** Not a server permission: added to `access/me` while Organization mode is on, so its tabs show. */
+export const ORG_MODE_MARK = 'org_mode'

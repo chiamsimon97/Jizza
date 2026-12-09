@@ -192,6 +192,8 @@ export interface OrgAccessView {
   grants: AccessGrant[]
   blocked: AccessBlocked[]
   seats: OrgSeatRef[]
+  /** Organization mode's switch on the server (absent from older servers). */
+  orgMode?: boolean
 }
 
 export interface LevelInput { name: string; rank?: number; startingScope: GrantScope }

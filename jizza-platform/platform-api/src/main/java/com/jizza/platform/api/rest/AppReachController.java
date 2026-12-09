@@ -4,7 +4,9 @@ import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.reach.ReachMethod;
 import com.jizza.engine.api.util.AuthenticatedOnly;
 import com.jizza.engine.security.session.CurrentUser;
+import com.jizza.platform.usecase.organization.OrgLendUseCase;
 import com.jizza.platform.usecase.reach.AppReachUseCase;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,9 +29,17 @@ public class AppReachController {
   public record PinInput(String method, Boolean only) {}
 
   private final AppReachUseCase reach;
+  private final OrgLendUseCase lends;
 
-  public AppReachController(AppReachUseCase reach) {
+  public AppReachController(AppReachUseCase reach, OrgLendUseCase lends) {
     this.reach = reach;
+    this.lends = lends;
+  }
+
+  /** Connections the person's organizations lend them, for their Jobs there (Organization mode). */
+  @GetMapping("/lent")
+  public List<OrgLendUseCase.LentToMe> lent() {
+    return lends.lentToMe(CurrentUser.userId());
   }
 
   @GetMapping
