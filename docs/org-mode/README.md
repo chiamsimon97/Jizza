@@ -1,0 +1,57 @@
+# Organization mode
+
+Plan doc: https://claude.ai/artifact/GVKUt3QLsktrpfCxgDw4wB (restructured from the "Product Redesign &
+Experience Blueprint", 9 Dec 2026). Base branch: `release/M3_0_0`. Org work stays out of `release/M2_4_0`.
+
+## Purpose
+
+Jizza runs a whole organization. Every person owns their own agents and adds the kinds of work they
+do. Agents reach any application by an MCP connector or an API first and, when neither exists, by RPA
+agents on the web (browser extension), Windows and Mac.
+
+## Decisions (Chiam approved the recommendations, 9 Dec 2026)
+
+| Decision | Chosen |
+| --- | --- |
+| Reach ladder order | MCP, then API, then RPA, with a pin per app ("first" or "only") |
+| Who lends org connections | Owner and Admin; Developers may add but not lend |
+| Mac agent | Swift native, macOS Accessibility, pairs through the existing gateway |
+| The name "Work" | Cato's career page keeps Work; the org menu entry is now **Jobs** |
+| Personal Home page | None: Chat stays the landing page, waiting items stay in the Inbox |
+| Phase order | Reach ladder first |
+
+## Rules (from the blueprint, kept)
+
+- A connected app is not permission: an agent uses only what it was given; an org connection only for that org's Jobs.
+- No agent raises its own access or autonomy; the org's ceiling always wins over a personal setting.
+- Routines run on fixed built-in steps; AI may draft one, a person turns it on.
+- The Job engine decides where a Job goes; a person's agent does only that person's part.
+- A person's own Jizza, memory and agents stay theirs when they leave an org; org connections, Jobs and records stay with the org.
+- Every refusal or pause says why in plain words, without secrets. The server checks every action.
+
+## Phases and status
+
+| Phase | What | Status |
+| --- | --- | --- |
+| 0 | Switches (`jizza.reach.ladder.enabled`, `jizza.org-mode.enabled`), org menu Work → Jobs, this folder | Done |
+| 1 | Reach ladder: tools told their place per app, pins (V120 `app_reach_pins`), `/api/apps`, agent tool `apps_ways_in`, Settings › Ways into apps | Done |
+| 2 | "Add a kind of work" guided flow (replaces the Get ready checklist) | Next |
+| 3 | Org-owned connections lent to positions (behind `jizza.org-mode.enabled`) | Planned |
+| 4 | Mac agent (new repo, Swift) | Planned |
+| 5 | Jobs through members' agents: method + evidence on the Job page, Org Home | Planned |
+| 6 | Experience tidy across touched screens | Planned |
+
+## Phase 1: how the reach ladder works
+
+- `ToolProvider.appWay(agentId, tool)` says which app a tool reaches and how (`AppWay`: app key, name,
+  `ReachMethod` MCP/API/RPA). MCP, service-action and generated-tool providers implement it.
+- `AppKeys.of(urlOrName)` gives one key per app: hosts of one domain meet (`mcp.zoho.com`,
+  `api.zoho.com`, `www.zoho.com` → `zoho.com`); a name drops way-words ("Zoho CRM API" → `zoho-crm`).
+- `DefaultCapabilityRegistry.toolsFor` runs `ReachOrdering`: when an app has tools from two or more
+  ways, each tool's description gets "[Way N of M into App (…)]". A pin moves a way first; an
+  exclusive pin withholds the app's other ways. It never adds a tool or widens access; guardrails
+  judge each call as before. Off with `JIZZA_REACH_LADDER_ENABLED=false`.
+- RPA ways are saved recordings (`web_recordings`, web and desktop) replayed by their workflow. The
+  agent tool `apps_ways_in` lists them with the workflow id, and says what to do when an app has no
+  way in (connect it, or record it with a paired RPA agent).
+- Next free migration after this: **V121**.

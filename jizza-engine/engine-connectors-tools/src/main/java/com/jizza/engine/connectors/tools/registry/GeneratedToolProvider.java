@@ -93,6 +93,16 @@ public class GeneratedToolProvider implements ToolProvider {
         .map(com.jizza.engine.persistence.entity.ConnectionEntity::getWorkspaceId);
   }
 
+  /** A generated tool reaches the app its connection talks to. */
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<com.jizza.engine.api.reach.AppWay> appWay(UUID agentId, String toolName) {
+    return find(agentId, toolName)
+        .flatMap(t -> connections.findById(t.getConnectionId()))
+        .map(c -> com.jizza.engine.api.reach.AppWay.of(c.getBaseUrl(), c.getServiceName(),
+            com.jizza.engine.api.reach.ReachMethod.API));
+  }
+
   private Optional<GeneratedToolEntity> find(UUID agentId, String toolName) {
     return granted(agentId).stream()
         .filter(t -> t.getName().equals(toolName) && t.isEnabled())

@@ -144,6 +144,17 @@ public class McpToolProvider implements ToolProvider, ActionTypeSource, Disposab
         .map(e -> e.getValue().getWorkspaceId()).filter(java.util.Objects::nonNull).findFirst();
   }
 
+  /** An MCP tool reaches the app its server serves, named by the server's address or its name. */
+  @Override
+  public Optional<com.jizza.engine.api.reach.AppWay> appWay(UUID agentId, String toolName) {
+    if (toolName == null || !toolName.startsWith(PREFIX)) return Optional.empty();
+    return serversFor(ownerOf(agentId)).entrySet().stream()
+        .filter(e -> toolName.startsWith(PREFIX + slug(e.getKey()) + "__"))
+        .findFirst()
+        .map(e -> com.jizza.engine.api.reach.AppWay.of(e.getValue().getUrl(), e.getKey(),
+            com.jizza.engine.api.reach.ReachMethod.MCP));
+  }
+
   /** What the owner said the tool does; empty for a tool they did not classify. */
   @Override
   public Optional<ActionType> actionTypeOf(UUID agentId, String toolRef) {

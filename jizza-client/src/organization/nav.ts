@@ -12,7 +12,7 @@ interface OrgEntry { id: string; label: string; icon: LucideIcon; tabs: { built:
 const entry = (id: string, label: string, icon: LucideIcon, tabs: OrgEntry['tabs']): OrgEntry => ({ id, label, icon, tabs })
 
 export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
-  work: entry('work', 'Work', Briefcase, [
+  work: entry('work', 'Jobs', Briefcase, [
     // Anyone with a place in the organization may open Work; what they see in it is decided by OrgAccess.
     { built: true, tab: { to: '/work/panel', label: 'Overview', icon: LayoutDashboard, org: true, also: ['/work/post'] } },
     { built: true, tab: { to: '/work/jobs', label: 'Jobs', icon: ListChecks, org: true } },

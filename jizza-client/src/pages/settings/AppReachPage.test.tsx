@@ -1,0 +1,55 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderWithSnapshot, makeSnapshot } from '@/test/utils'
+import { AppReachPage } from './AppReachPage'
+import { appReachApi, type ReachApp, type ReachInventory } from '@/api/appReach'
+
+const zoho: ReachApp = {
+  key: 'zoho.com', name: 'Zoho CRM', chosen: 'MCP', order: ['MCP', 'API'], pin: null,
+  ways: [
+    { method: 'MCP', kind: 'mcp', ref: 'm1', name: 'Zoho MCP', address: 'https://mcp.zoho.com', ready: true, count: 12, runRef: null },
+    { method: 'API', kind: 'api', ref: 'c1', name: 'Zoho CRM', address: 'https://api.zoho.com', ready: true, count: 4, runRef: null },
+  ],
+}
+const inventory: ReachInventory = {
+  apps: [zoho],
+  rpaAgents: [{ id: 'd1', name: 'Chromium browser', platform: 'browser', online: true }],
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('Ways into apps', () => {
+  it('shows each app’s ladder and which way Jizza tries first', async () => {
+    vi.spyOn(appReachApi, 'list').mockResolvedValue(inventory)
+    renderWithSnapshot(<AppReachPage />, makeSnapshot())
+    expect(await screen.findByRole('heading', { name: 'Zoho CRM' })).toBeInTheDocument()
+    expect(screen.getByText('12 tools')).toBeInTheDocument()
+    expect(screen.getByText('4 actions')).toBeInTheDocument()
+    expect(screen.getByText('Tried first')).toBeInTheDocument()
+    expect(screen.getByText(/Browser extension: Chromium browser/)).toBeInTheDocument()
+    expect(screen.getByText(/A Mac agent is on its way/)).toBeInTheDocument()
+  })
+
+  it('pins a way as the only one', async () => {
+    vi.spyOn(appReachApi, 'list').mockResolvedValue(inventory)
+    const pin = vi.spyOn(appReachApi, 'pin').mockResolvedValue({ ...zoho, chosen: 'API', order: ['API'], pin: { method: 'API', only: true } })
+    renderWithSnapshot(<AppReachPage />, makeSnapshot())
+    fireEvent.change(await screen.findByLabelText('How Jizza reaches Zoho CRM'), { target: { value: 'API:only' } })
+    await waitFor(() => expect(pin).toHaveBeenCalledWith('zoho.com', 'API', true))
+  })
+
+  it('goes back to the standard order', async () => {
+    vi.spyOn(appReachApi, 'list').mockResolvedValue({ ...inventory, apps: [{ ...zoho, pin: { method: 'API', only: false } }] })
+    const clear = vi.spyOn(appReachApi, 'clear').mockResolvedValue(inventory)
+    renderWithSnapshot(<AppReachPage />, makeSnapshot())
+    fireEvent.change(await screen.findByLabelText('How Jizza reaches Zoho CRM'), { target: { value: 'ladder' } })
+    await waitFor(() => expect(clear).toHaveBeenCalledWith('zoho.com'))
+  })
+
+  it('says what to do when there are no apps', async () => {
+    vi.spyOn(appReachApi, 'list').mockResolvedValue({ apps: [], rpaAgents: [] })
+    renderWithSnapshot(<AppReachPage />, makeSnapshot())
+    expect(await screen.findByText('No apps yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add an app' })).toHaveAttribute('href', '/connectors')
+  })
+})

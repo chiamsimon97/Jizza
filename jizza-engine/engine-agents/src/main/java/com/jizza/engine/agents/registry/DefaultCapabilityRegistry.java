@@ -141,7 +141,27 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
         visible.add(spec);
       }
     }
-    return visible;
+    return reachLadderEnabled ? ReachOrdering.apply(agentId, ownerId, visible, owner, reachPins()) : visible;
+  }
+
+  /** The reach ladder (MCP, then API, then RPA per app) marks the order on an app's tools. */
+  @org.springframework.beans.factory.annotation.Value("${jizza.reach.ladder.enabled:true}")
+  private boolean reachLadderEnabled = true;
+
+  private ObjectProvider<com.jizza.engine.api.reach.ReachPins> pins;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setReachPins(ObjectProvider<com.jizza.engine.api.reach.ReachPins> pins) {
+    this.pins = pins;
+  }
+
+  private com.jizza.engine.api.reach.ReachPins reachPins() {
+    return pins == null ? null : pins.getIfAvailable();
+  }
+
+  /** Test seam: turns the reach ladder off or on. */
+  void setReachLadderEnabled(boolean enabled) {
+    this.reachLadderEnabled = enabled;
   }
 
   @Override
