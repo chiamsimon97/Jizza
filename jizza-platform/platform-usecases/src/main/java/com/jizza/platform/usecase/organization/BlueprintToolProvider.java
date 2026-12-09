@@ -78,10 +78,12 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
   private final ObjectProvider<WorkflowRegistry> workflows;
   private final OrgUnitNoteUseCase notes;
   private final JobPostDraftUseCase drafts;
+  private final JobEvidence evidence;
 
   public BlueprintToolProvider(AgentDirectory agents, WorkspaceDirectory directory, OrgStore org, JobStore jobs,
                                JobUseCase jobUseCase, ObjectProvider<WorkflowRegistry> workflows,
-                               OrgUnitNoteUseCase notes, JobPostDraftUseCase drafts) {
+                               OrgUnitNoteUseCase notes, JobPostDraftUseCase drafts, JobEvidence evidence) {
+    this.evidence = evidence;
     this.notes = notes;
     this.drafts = drafts;
     this.agents = agents;
@@ -185,7 +187,7 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
     if (blocked != null) return ToolResult.error(blocked);
     Access who = new Access(user, account.workspaceId());
     try (OrgGuard.Via via = OrgGuard.via(label(agent.get()))) {
-      ToolResult result = run(call.name(), args, who, user, mine);
+      ToolResult result = run(call.name(), args, who, user, mine, agent.get());
       if (result.ok()) {
         Activity.emit(ActivityTypes.ORG_CONTENT, agentId, agent.get().name(),
             p -> p.put("workspaceId", account.workspaceId().toString()));
@@ -196,7 +198,7 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
     }
   }
 
-  private ToolResult run(String tool, JsonNode args, Access who, UUID user, List<Membership> mine) {
+  private ToolResult run(String tool, JsonNode args, Access who, UUID user, List<Membership> mine, AgentDto agent) {
     return switch (tool) {
       case MY_WORK -> ToolResult.ok(myWork(who, user));
       case JOB_READ -> {
@@ -206,14 +208,14 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
         if (why != null) yield ToolResult.error(why);
         yield ToolResult.ok(Json.toNode(jobUseCase.get(who, jobId)));
       }
-      case STAGE_FILL, STAGE_START, STAGE_HAND_BACK, STAGE_SEND_BACK -> stage(tool, args, who, user);
+      case STAGE_FILL, STAGE_START, STAGE_HAND_BACK, STAGE_SEND_BACK -> stage(tool, args, who, user, agent);
       case UNIT_NOTES_READ -> unitNotes(args, who);
       case JOB_POST_DRAFT -> postDraft(args, who);
       default -> ToolResult.error("Unknown organization tool " + tool);
     };
   }
 
-  private ToolResult stage(String tool, JsonNode args, Access who, UUID user) {
+  private ToolResult stage(String tool, JsonNode args, Access who, UUID user, AgentDto agent) {
     UUID jobId = uuid(args, "jobId");
     if (jobId == null) return ToolResult.error("jobId is needed");
     String why = confidential(who, jobId);
@@ -229,6 +231,14 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
       runId = open.get(0).id();
     }
     JsonNode fields = args.hasNonNull("fields") && args.get("fields").isObject() ? args.get("fields") : Json.obj();
+    // How the agent did its part (Organization mode, phase 5): read before the stage closes.
+    List<JobEvidence.Reached> reached = List.of();
+    if (STAGE_HAND_BACK.equals(tool)) {
+      UUID stageRun = runId;
+      reached = jobs.run(who.workspaceId(), stageRun)
+          .map(r -> r.startedAt() != null ? r.startedAt() : r.enteredAt())
+          .map(since -> evidence.reached(user, agent.id(), since)).orElse(List.of());
+    }
     JobUseCase.JobView view = switch (tool) {
       case STAGE_FILL -> jobUseCase.saveDraft(who, jobId, runId, fields);
       case STAGE_START -> jobUseCase.start(who, jobId, runId);
@@ -236,6 +246,11 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
       default -> jobUseCase.sendBack(who, jobId, runId,
           args.hasNonNull("target") ? args.get("target").asText() : null, args.path("reason").asText(""));
     };
+    if (!reached.isEmpty()) {
+      String name = org.profile(who.workspaceId(), user).map(p -> p.displayName()).orElse("A member");
+      jobs.addEvent(who.workspaceId(), jobId, user, name + "'s " + agent.name(), JobEvidence.EVENT, runId,
+          JobEvidence.payload(agent.name(), reached));
+    }
     ObjectNode out = Json.obj();
     out.put("job", view.number()).put("status", view.status());
     out.put("done", switch (tool) {

@@ -55,3 +55,17 @@ export function lendSummary(l: Pick<Lend, 'tools' | 'askFirst'>): string {
   const what = l.tools.length === 0 ? 'Every switched-on tool' : l.tools.join(', ')
   return `${what}. ${l.askFirst ? 'The person approves each change first.' : 'Changes run under the person’s own rules.'}`
 }
+
+/** How the organization's Jobs reached apps lately (Organization mode, phase 5). */
+export interface ReachSummary {
+  days: number
+  jobs: number
+  byMethod: Record<string, number>
+  apps: { app: string; method: string; calls: number }[]
+  lentUses: number
+  lentFailures: number
+}
+
+export const reachSummaryApi = {
+  get: (days = 7) => api.get<ReachSummary>(`/api/organization/reach-summary?days=${days}`),
+}

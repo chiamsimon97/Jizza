@@ -136,6 +136,15 @@ class OrgLendE2eTest extends OrgJobsSupport {
 
   @Test
   @Order(4)
+  void theOverviewCountsLentUsesForInsightHoldersOnly() {
+    var summary = acme.anita.get("/api/organization/reach-summary?days=7");
+    assertThat(summary.ok()).as(summary.body()).isTrue();
+    assertThat(summary.json().path("lentUses").asInt()).isGreaterThanOrEqualTo(1);
+    assertThat(who("Karan Mehta").get("/api/organization/reach-summary").status()).isEqualTo(403);
+  }
+
+  @Test
+  @Order(5)
   void takingALendBackRemovesTheTools() {
     var back = acme.anita.delete("/api/organization/lends/" + lendId);
     assertThat(back.status()).as(back.body()).isEqualTo(204);

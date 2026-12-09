@@ -256,6 +256,12 @@ export const eventText = (e: JobEvent): string => {
     case 'notified': return `${String(p.step ?? 'A notice')} told ${String(p.people ?? 0)} people`
     case 'workflow_started': return `Started the workflow ${String(p.workflow ?? 'one of theirs')}`
     case 'viewed': return 'Opened the job'
+    case 'app_used': return `Used ${String(p.tool ?? 'a tool')} in ${String(p.app ?? 'an app')}, lent by the organization (${String(p.method ?? 'connector')})${p.ok === false ? ', which failed' : ''}`
+    case 'apps_reached': {
+      const apps = Array.isArray(p.apps) ? (p.apps as { app?: unknown; method?: unknown; calls?: unknown }[]) : []
+      const list = apps.map(a => `${String(a.app ?? '')} by ${String(a.method ?? '')} (${Number(a.calls ?? 0)} ${Number(a.calls) === 1 ? 'call' : 'calls'})`).join(', ')
+      return `Reached ${list || 'no outside app'}`
+    }
     default: return e.kind.replace(/_/g, ' ')
   }
 }

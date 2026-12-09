@@ -37,8 +37,8 @@ agents on the web (browser extension), Windows and Mac.
 | 1 | Reach ladder: tools told their place per app, pins (V120 `app_reach_pins`), `/api/apps`, agent tool `apps_ways_in`, Settings › Ways into apps | Done |
 | 2 | "Add a kind of work" page (`/add-work`): work, apps, how often → Jizza plans it in chat with the `add_work` screen guide (apps_ways_in, app_propose_agent, app_propose_workflow); linked from Agents and Get ready | Done |
 | 3 | Org-owned connections lent to job titles (V121 `org_connection_lends`, `/api/organization/lends`, People › Apps for job titles, lent tools `lent_<lend>__<tool>` in members' agents) | Done |
-| 4 | Mac agent (new repo, Swift) | Planned |
-| 5 | Jobs through members' agents: method + evidence on the Job page, Org Home | Planned |
+| 4 | Mac agent: Swift menu bar app in `jizza-agent-iphone/Mac` (shares JizzaKit; jizza-agent-iphone PR #11), Accessibility click/type/read, files, CSV, screenshot, shell | Built, first compile on Mac CI |
+| 5 | Jobs through members' agents: `apps_reached` evidence at hand-back (from the audit log), lent-app uses on the Job history, "How work reached apps" on the Jobs overview (`/api/organization/reach-summary`) | Done |
 | 6 | Experience tidy across touched screens | Planned |
 
 ## Phase 1: how the reach ladder works
@@ -82,3 +82,20 @@ agents on the web (browser extension), Windows and Mac.
 - The People tab shows only while `jizza.org-mode.enabled` is on: `access/me` carries `orgMode`, and the
   client adds the marker `org_mode` to its permission list.
 - Next free migration after this: **V122**.
+
+## Phase 4: Mac agent
+
+- No new repository could be created from the cloud session, so the agent lives in
+  `jizza-agent-iphone/Mac` (SwiftPM, depends on `../JizzaKit`). It can move to `jizza-agent-mac` later.
+- Actions are the catalog's `macos` ones; the server needed no change. See `Mac/README.md` and `Mac/REVIEW.md`.
+
+## Phase 5: evidence on Jobs
+
+- When a member's agent hands a stage back (`org_stage_hand_back`), `JobEvidence` reads the agent's
+  successful tool calls since the stage started from the person's audit log (written by the registry,
+  so the agent can't make it up), maps each to its app and way (`ToolProvider.appWays`) and records
+  `apps_reached` {apps: [{app, method, calls}]} on the Job. No arguments or results are copied.
+- Lent tools record `app_used` per call (phase 3). Both show in the Job's history in words.
+- `OrgReachSummaryUseCase` (org_insights_view, Organization mode on): counts by way, top apps, lent uses
+  for the last N days; the Jobs overview shows it as "How work reached apps".
+- No migration (events table already exists).

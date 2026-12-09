@@ -526,6 +526,24 @@ public class JdbcJobStore implements JobStore {
 
   @Override
   @Transactional(readOnly = true)
+  public List<Event> eventsOfKinds(UUID ws, java.util.Collection<String> kinds, Instant since, int limit) {
+    if (kinds.isEmpty()) return List.of();
+    String marks = String.join(", ", java.util.Collections.nCopies(kinds.size(), "?"));
+    List<Object> args = new java.util.ArrayList<>();
+    args.add(ws);
+    args.addAll(kinds);
+    args.add(java.sql.Timestamp.from(since));
+    args.add(limit);
+    return jdbc.query("select id, job_id, at, actor_user_id, actor_name, kind, stage_run_id, payload::text "
+        + "from org_job_event where workspace_id = ? and kind in (" + marks + ") and at >= ? order by at desc, id limit ?",
+        (rs, i) -> new Event(
+            rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getTimestamp(3).toInstant(),
+            rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6), rs.getObject(7, UUID.class),
+            Json.read(rs.getString(8))), args.toArray());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public boolean viewedToday(UUID ws, UUID jobId, UUID userId) {
     return jdbc.queryForObject("select exists (select 1 from org_job_event where workspace_id = ? and job_id = ? "
         + "and kind = 'viewed' and actor_user_id = ? and at >= date_trunc('day', now()))", Boolean.class, ws, jobId,
