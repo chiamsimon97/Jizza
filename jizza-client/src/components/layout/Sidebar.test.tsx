@@ -53,7 +53,7 @@ describe('Sidebar', () => {
   it('groups an Organization Owner\'s pages under Organization', () => {
     const nav = renderSidebar(makeSnapshot('ORGANIZATION', 'OWNER'))
     const labels = nav.getAllByRole('link').map(l => l.textContent)
-    expect(labels).toEqual(['Home', 'Inbox', 'Organization'])
+    expect(labels).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/members')
   })
 
