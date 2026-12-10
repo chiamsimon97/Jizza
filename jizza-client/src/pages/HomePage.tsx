@@ -91,7 +91,7 @@ function PersonalHome() {
         <HomeHero title={`${greeting()}.`} headline={needsLine(waiting.items.length)} suggestions={suggestions} live={running > 0}
           status={[ready ? `${plural(ready, 'agent')} ready` : 'No agents yet', running ? `${plural(running, 'routine')} running now` : null].filter(Boolean).join(' · ')} />
         <HomeCard title="Needs you" count={waiting.items.length} action={more('/tasks/waiting', 'See all')}>
-          <NeedsYou items={waiting.items} loading={waiting.loading} />
+          <NeedsYou items={waiting.items} loading={waiting.loading} limit={2} />
         </HomeCard>
       </div>
 

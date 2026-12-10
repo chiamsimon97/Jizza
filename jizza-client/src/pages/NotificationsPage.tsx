@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useMyWork } from '@/organization/useMyWork'
-import { badgeText } from '@/organization/model/work'
-import { ArrowRight, Bell, Building2, CheckCheck, Search, X } from 'lucide-react'
+import { waitingFromWork } from '@/components/home/waiting'
+import { ago } from '@/components/home/WaitingForMe'
+import { ArrowRight, Bell, Briefcase, CheckCheck, Search, X } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
@@ -98,6 +99,9 @@ export function NotificationsPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [visible, focusedId])
 
+  const work = useMyWork()
+  const jobSteps = view === 'needs_you' && !filtered ? waitingFromWork(work.data) : []
+
   const toggleKind = (k: NotificationKind) => setFilters(f => ({
     ...f, kinds: f.kinds.includes(k) ? f.kinds.filter(x => x !== k) : [...f.kinds, k],
   }))
@@ -120,9 +124,6 @@ export function NotificationsPage() {
           </Button>
         ) : undefined}
       />
-
-      <JobStepsWaiting />
-
 
       {banner && (
         <div className="mb-4 flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
@@ -196,7 +197,7 @@ export function NotificationsPage() {
           action={{ label: 'Try again', onClick: () => void refetch() }} />
       )}
 
-      {!isLoading && !isError && sections.length === 0 && (
+      {!isLoading && !isError && sections.length === 0 && jobSteps.length === 0 && (
         <EmptyState
           icon={view === 'needs_you' ? CheckCheck : Bell}
           title={filtered ? 'Nothing matches' : view === 'needs_you' ? "You're all caught up" : 'Nothing here'}
@@ -205,6 +206,7 @@ export function NotificationsPage() {
       )}
 
       <div className="space-y-6">
+        {jobSteps.length > 0 && <JobSteps items={jobSteps} />}
         {sections.map(section => (
           <section key={section.title ?? 'all'}>
             {section.title && (
@@ -244,21 +246,31 @@ function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Job steps from the person's organizations (Blueprints "My work") also need a decision, so the Inbox
- * says how many are waiting and opens them. Shown only in the Individual account, and only while some
- * are open; the steps themselves stay on Tasks › My work.
+ * Job steps from the person's organizations (Blueprints "My work") need them too, so Needs you lists
+ * them first, each opening where it can be done. The steps themselves stay on Tasks › My work.
  */
-function JobStepsWaiting() {
-  const work = useMyWork()
-  if (!work.enabled || work.open === 0) return null
+function JobSteps({ items }: { items: ReturnType<typeof waitingFromWork> }) {
   return (
-    <Link to="/tasks/my-work"
-      className="mb-4 flex items-center gap-3 rounded-panel border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-gray-800 transition-colors hover:border-brand-300 dark:border-brand-900 dark:bg-brand-950/40 dark:text-gray-200">
-      <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
-      <span className="flex-1">
-        <b className="font-semibold">{badgeText(work.open)} job {work.open === 1 ? 'step is' : 'steps are'} waiting for you</b> in your organizations.
-      </span>
-      <span className="inline-flex items-center gap-1 font-medium text-brand-600 dark:text-brand-300">Open My work <ArrowRight className="h-4 w-4" /></span>
-    </Link>
+    <section aria-label="Your steps in jobs">
+      <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        Your steps in jobs<span className="font-normal normal-case tracking-normal text-gray-400">{items.length}</span>
+      </h2>
+      <ul className="space-y-2">
+        {items.map(item => (
+          <li key={item.id}>
+            <Link to={item.to}
+              className="flex items-center gap-3 rounded-[14px] border border-gray-200 bg-white px-4 py-3 transition-colors hover:border-brand-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-700">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"><Briefcase className="h-4 w-4" aria-hidden /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{item.title}</span>
+                <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{[item.why, item.who, ago(item.at)].filter(Boolean).join(' · ')}</span>
+              </span>
+              {item.urgent && <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Urgent</span>}
+              <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-600 dark:text-brand-300">Open <ArrowRight className="h-4 w-4" aria-hidden /></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
