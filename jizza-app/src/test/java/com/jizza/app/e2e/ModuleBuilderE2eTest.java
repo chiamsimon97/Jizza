@@ -99,7 +99,7 @@ class ModuleBuilderE2eTest extends E2eSupport {
   }
 
   private static Map<String, Object> leadsPage(String typeId) {
-    return Map.of("components", List.of(
+    return Map.of("filters", List.of(Map.of("field", "stage", "label", "Stage")), "components", List.of(
         Map.of("id", "count", "kind", "stat", "variant", "number", "title", "Leads",
             "source", Map.of("kind", "records", "recordTypeId", typeId),
             "options", Map.of("measure", "count")),
@@ -107,7 +107,7 @@ class ModuleBuilderE2eTest extends E2eSupport {
             "source", Map.of("kind", "records", "recordTypeId", typeId, "refreshSeconds", 0),
             "fields", List.of(Map.of("field", "name", "label", "Name"), Map.of("field", "stage", "label", "Stage")),
             "helpers", Map.of("search", true, "groupBy", "stage"),
-            "actions", List.of(Map.of("id", "won", "label", "Mark won", "on", "row",
+            "actions", List.of(Map.of("id", "won", "label", "Mark won", "on", "row", "confirmText", "Mark {{ name }} as won?",
                 "target", Map.of("kind", "record", "recordTypeId", typeId, "op", "update"),
                 "inputs", Map.of("stage", "won")))),
         Map.of("id", "add", "kind", "form", "variant", "single", "title", "Add a lead",
@@ -153,12 +153,16 @@ class ModuleBuilderE2eTest extends E2eSupport {
     assertThat(row.has("email")).isFalse();
     JsonNode draftData = ok(a.api().post(base + "/data", Map.of("componentId", "leads", "draft", true)));
     assertThat(draftData.path("rows").get(0).has("email")).as("the builder sees every field").isTrue();
+    JsonNode counted = ok(a.api().post(base + "/data", Map.of("componentId", "count")));
+    assertThat(counted.path("rows").get(0).has("stage")).as("the page can be narrowed by stage").isTrue();
+    assertThat(counted.path("rows").get(0).has("email")).isFalse();
 
     // A row button that changes a row asks first, then does it.
     Map<String, Object> press = Map.of("componentId", "leads", "actionId", "won", "row", row);
     JsonNode first = ok(a.api().post(base + "/actions", press));
     assertThat(first.path("status").asText()).isEqualTo("confirm");
     assertThat(first.path("sent").path("stage").asText()).isEqualTo("won");
+    assertThat(first.path("message").asText()).isEqualTo("Mark Ravi as won?");
     JsonNode done = ok(a.api().post(base + "/actions", Map.of("componentId", "leads", "actionId", "won", "row", row,
         "confirmed", true)));
     assertThat(done.path("status").asText()).isEqualTo("done");

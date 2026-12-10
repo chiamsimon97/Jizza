@@ -211,11 +211,16 @@ public final class PageDefinitions {
   public static Set<String> rowRefs(JsonNode component) {
     Set<String> out = new LinkedHashSet<>();
     for (JsonNode a : component.path("actions")) {
-      a.path("inputs").properties().forEach(e -> {
-        Matcher m = TEMPLATE_REF.matcher(e.getValue().asText(""));
+      List<String> texts = new java.util.ArrayList<>();
+      a.path("inputs").properties().forEach(e -> texts.add(e.getValue().asText("")));
+      texts.add(a.path("confirmText").asText(""));
+      texts.add(a.path("successMessage").asText(""));
+      texts.forEach(text -> {
+        Matcher m = TEMPLATE_REF.matcher(text);
         while (m.find()) {
           String path = m.group(1);
           if (path.startsWith("row.")) out.add(path.substring(4));
+          else if (!path.startsWith("form.") && !path.startsWith("filter.")) out.add(path);
         }
       });
     }
@@ -232,10 +237,34 @@ public final class PageDefinitions {
     if (h.path("sort").hasNonNull("field")) out.add(h.path("sort").path("field").asText());
     JsonNode opt = component.path("options");
     for (String k : List.of("valueField", "labelField", "xField", "yField", "statusField", "dateField", "parentField",
-        "idField", "compareField", "titleField", "field")) {
+        "idField", "compareField", "titleField", "field", "whenField")) {
       if (opt.hasNonNull(k)) out.add(opt.path(k).asText());
     }
     out.addAll(rowRefs(component));
+    out.remove("");
+    return out;
+  }
+
+  /**
+   * The fields one component's rows must carry on a page: its own, the fields anything on the page
+   * can narrow by (page filters, filter bars, click-to-filter charts) and the fields of any part that
+   * follows the row picked in it.
+   */
+  public static Set<String> pageFields(JsonNode def, JsonNode component) {
+    Set<String> out = new LinkedHashSet<>(usedFields(component));
+    String id = component.path("id").asText("");
+    def.path("filters").forEach(f -> out.add(f.path("field").asText("")));
+    for (JsonNode c : def.path("components")) {
+      String kind = c.path("kind").asText("");
+      if ("filterbar".equals(kind)) {
+        c.path("fields").forEach(f -> out.add(f.path("field").asText("")));
+        c.path("options").path("values").fieldNames().forEachRemaining(out::add);
+      }
+      if ("chart".equals(kind) && c.path("options").path("clickToFilter").asBoolean(true)) {
+        out.add(c.path("options").path("xField").asText(""));
+      }
+      if (!id.isEmpty() && id.equals(c.path("options").path("follow").asText(""))) out.addAll(usedFields(c));
+    }
     out.remove("");
     return out;
   }

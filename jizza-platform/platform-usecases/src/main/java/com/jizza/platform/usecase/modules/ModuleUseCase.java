@@ -265,6 +265,10 @@ public class ModuleUseCase {
     if (m.userId().equals(userId)) return m;
     if (m.orgId() != null && "approved".equals(m.orgStatus())
         && workspaces.membership(m.orgId(), userId).filter(Membership::active).isPresent()) return m;
+    // The organization's Owner and Admins look at a page before they approve it.
+    if (m.orgId() != null && "pending".equals(m.orgStatus())
+        && workspaces.membership(m.orgId(), userId).filter(Membership::active)
+            .filter(ms -> ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN).isPresent()) return m;
     throw new NotFoundException("Module", moduleId);
   }
 

@@ -2,7 +2,7 @@
 
 Source of truth for wording and decisions: the plan doc
 https://claude.ai/artifact/6D4dQJizMMUcFf4ueK9CWd (10 Dec 2026). This file is the build summary
-that lives with the code. Status: **plan only, waiting on Chiam's decisions D1-D8. No code yet.**
+that lives with the code. Status: **built (10 Dec 2026)**, see "What was built" at the end.
 
 - Branch: `release/M4_0_0`, cut from `release/M3_0_0` at `f9e23812` (PR #242 merge, 10 Dec 2026).
 - Migrations: last on the base is `V122__lent_app_agents.sql`; the Module Builder reserves
@@ -129,3 +129,36 @@ in M4 and gain "Add a page".
 | D8 | Plans | All three (Individual, Family, Organization) |
 
 Open, not blocking: eval pass bar (proposed 0.8); public module templates on Discover.
+
+## Chiam's decisions (10 Dec 2026)
+
+- D1: pages live inside the owning agent's area (the builder gives that agent structure for its data).
+- D2: Kai, Vita and Cato screens stay as they are; users can add extra pages inside them.
+- D3: users build pages on their own account. Making a page part of an organization, or sharing it
+  to the organization, needs approval from the organization's Owner or an Admin (an Owner's or
+  Admin's own share is approved at once).
+- D4, D6-D8: recommendations (every user may build buttons; buttons that change anything always
+  confirm, money never runs on its own and needs a fresh password check; phone gets the web view;
+  all plans). D5: Jizza stores rows for data no tool holds ("Lists Jizza keeps").
+- The design gate was skipped: Chiam asked to build it straight away.
+
+## What was built
+
+- One migration, `V123__module_builder.sql` (record_type, module_record, module, module_page,
+  module_page_version). Next free migration: **V124**.
+- Server: `ModuleUseCase` (modules, pages, drafts, publish, versions, restore, org approval),
+  `ModuleDataUseCase` (sources: connector READ tools, API read actions, Jizza lists, sample rows;
+  per-component data with only the fields the page uses; buttons through the guardrails),
+  `RecordRows`, `PageDefinitions` (validation and field projection), `ModuleToolProvider`
+  (Jizza tools: records_*, pages_build). API under `/api/modules` and `/api/record-types`.
+- Web: `/pages` (Agents > Pages: pages, Lists Jizza keeps, approvals), `/pages/:module/:slug`
+  (live page) and `/pages/:module/:slug/edit` (builder: drag-drop canvas with 12-column resize,
+  layers, inspector with data/show/look/buttons/more, themes, undo/redo, autosave, Try it mode,
+  phone preview, versions). Agent areas (Health, Money, Work, agent overview) show a strip of the
+  agent's pages.
+- Live pages: click-to-filter charts, filter bars, search/chips/group/sort, table/cards/board views,
+  board drag runs the move button, row drawer, followed detail, count-up numbers, alerts, forms,
+  confirm dialog showing what will be sent.
+- Tests: `ModuleBuilderE2eTest`, `ModuleOrgShareE2eTest`, client `modules/logic.test.ts`,
+  `modules/builder/state.test.ts`.
+- Turn it on with `JIZZA_MODULES_ENABLED=true` (backend and web rebuild).

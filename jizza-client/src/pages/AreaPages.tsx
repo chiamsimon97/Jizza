@@ -11,6 +11,7 @@ import { WorkTab } from '@/cato/WorkTab'
 import { PROFESSIONAL_AGENT_KEY, useWorkEnabled } from '@/cato/useWorkEnabled'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { AgentDto } from '@/types'
+import { AgentPagesStrip } from '@/modules/pages/AgentPagesStrip'
 
 /**
  * Health and Money as their own pages in the menu (web redesign phase 4). They show exactly what Vita's
@@ -57,6 +58,7 @@ export function HealthPage() {
     <div className="page max-w-7xl">
       <AreaHeader icon={HeartPulse} title="Health" agent={agent} tone="bg-[rgb(var(--agent-health)/0.12)] text-[rgb(var(--agent-health))]"
         about="Health records for you and the people you look after. Only you, and the people you share with, can see them." />
+      <AgentPagesStrip agentId={agent.id} agentName={agent.name} />
       <HealthTab agent={agent} />
     </div>
   )
@@ -71,6 +73,7 @@ export function MoneyPage() {
     <div className="page max-w-7xl">
       <AreaHeader icon={Wallet} title="Money" agent={agent} tone="bg-[rgb(var(--agent-finance)/0.12)] text-[rgb(var(--agent-finance))]"
         about="Your family's money in one place. Kai tracks and flags things; it never buys, sells or moves money." />
+      <AgentPagesStrip agentId={agent.id} agentName={agent.name} />
       <PortfolioTab agent={agent} />
     </div>
   )
@@ -85,6 +88,7 @@ export function WorkPage() {
     <div className="page max-w-7xl">
       <AreaHeader icon={BriefcaseBusiness} title="Work" agent={agent} tone="bg-[rgb(var(--agent-professional)/0.12)] text-[rgb(var(--agent-professional))]"
         about="Your career in one place: jobs, skills and certificates. Tell Cato in chat and it lands here, with Undo." />
+      <AgentPagesStrip agentId={agent.id} agentName={agent.name} />
       <WorkTab agent={agent} />
     </div>
   )

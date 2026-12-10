@@ -201,7 +201,7 @@ public class ModuleDataUseCase {
     Cached hit = cache.get(key);
     boolean draft = Boolean.TRUE.equals(in.draft());
     if (!Boolean.TRUE.equals(in.fresh()) && hit != null && ttl > 0 && hit.at().plusSeconds(ttl).isAfter(Instant.now())) {
-      return new Data(comp.path("id").asText(), shape(comp, hit.rows(), draft), hit.at(), true, null);
+      return new Data(comp.path("id").asText(), shape(def, comp, hit.rows(), draft), hit.at(), true, null);
     }
     try {
       ObjectNode withArgs = ((ObjectNode) source.deepCopy());
@@ -211,16 +211,16 @@ public class ModuleDataUseCase {
       Instant now = Instant.now();
       if (cache.size() > 5000) cache.clear();
       cache.put(key, new Cached(rows, now));
-      return new Data(comp.path("id").asText(), shape(comp, rows, draft), now, false, null);
+      return new Data(comp.path("id").asText(), shape(def, comp, rows, draft), now, false, null);
     } catch (ValidationException | NotFoundException e) {
       return new Data(comp.path("id").asText(), List.of(), Instant.now(), false, e.getMessage());
     }
   }
 
   /** Only the fields the component reads leave the server (the builder's draft sees every field). */
-  private static List<ObjectNode> shape(JsonNode comp, List<ObjectNode> rows, boolean draft) {
+  private static List<ObjectNode> shape(JsonNode def, JsonNode comp, List<ObjectNode> rows, boolean draft) {
     if (draft) return rows;
-    Set<String> used = new LinkedHashSet<>(PageDefinitions.usedFields(comp));
+    Set<String> used = new LinkedHashSet<>(PageDefinitions.pageFields(def, comp));
     used.add(RecordRows.ID);
     return RecordShapes.project(rows, used);
   }
@@ -360,17 +360,17 @@ public class ModuleDataUseCase {
 
     switch (kind) {
       case "none":
-        return new ActionResult("done", action.path("successMessage").asText("Done"), "READ", sent, null, null);
+        return new ActionResult("done", said(action, "Done", scope), "READ", sent, null, null);
       case "record": {
         UUID typeId = uuid(target.path("recordTypeId").asText(""), "record type");
         String op = target.path("op").asText("create");
         if (!confirmed && ("delete".equals(op) || action.path("confirm").asBoolean(true))) {
-          return new ActionResult("confirm", confirmText(action, label), "DRAFT", sent, null, null);
+          return new ActionResult("confirm", confirmText(action, label, scope), "DRAFT", sent, null, null);
         }
         JsonNode out = records.apply(userId, m, typeId, op, sent, in.row());
         audit.record(userId, ActorType.USER, userId, "module.action", moduleId + "/" + slug + "/" + in.actionId(),
             Json.obj().put("target", "record").put("op", op));
-        return new ActionResult("done", action.path("successMessage").asText(done(op)), "DRAFT", sent, out, null);
+        return new ActionResult("done", said(action, done(op), scope), "DRAFT", sent, out, null);
       }
       case "workflow": {
         WorkflowRegistry reg = workflows.getIfAvailable();
@@ -381,12 +381,12 @@ public class ModuleDataUseCase {
             .orElseThrow(() -> new ValidationException("Only the workflow's owner can start it from this page"));
         if (!wf.enabled()) throw new ValidationException("The workflow '" + wf.name() + "' is switched off or not approved");
         if (!confirmed && action.path("confirm").asBoolean(true)) {
-          return new ActionResult("confirm", confirmText(action, "Start the workflow '" + wf.name() + "'"), "CREATE", sent, null, null);
+          return new ActionResult("confirm", confirmText(action, "Start the workflow '" + wf.name() + "'", scope), "CREATE", sent, null, null);
         }
         RunDto run = eng.start(wf.id(), wf.version(), sent, "module:" + moduleId);
         audit.record(userId, ActorType.USER, userId, "module.action", moduleId + "/" + slug + "/" + in.actionId(),
             Json.obj().put("target", "workflow").put("workflowId", wf.id().toString()));
-        return new ActionResult("done", action.path("successMessage").asText("Started " + wf.name()), "CREATE", sent, null,
+        return new ActionResult("done", said(action, "Started " + wf.name(), scope), "CREATE", sent, null,
             run == null ? null : run.id());
       }
       case "mcp": {
@@ -394,13 +394,13 @@ public class ModuleDataUseCase {
         if (servers == null) throw new ValidationException("MCP connectors are not available on this server");
         Resolved r = resolveMcp(userId, uuid(target.path("serverId").asText(""), "server"), target.path("tool").asText(""));
         ActionType type = r.tool().actionType() == null ? ActionType.MONEY : r.tool().actionType();
-        ActionResult gateResult = judge(actor, r.tool().toolName(), sent, type, action, label, confirmed, stepUpFresh);
+        ActionResult gateResult = judge(actor, r.tool().toolName(), sent, type, action, label, confirmed, stepUpFresh, scope);
         if (gateResult != null) return gateResult;
         ToolResult res = servers.call(r.server().id(), r.tool().name(), sent);
         audit.record(userId, ActorType.USER, userId, "module.action", moduleId + "/" + slug + "/" + in.actionId(),
             Json.obj().put("target", "mcp").put("tool", r.tool().toolName()).put("ok", res.ok()));
         if (!res.ok()) throw new ValidationException(r.server().name() + ": " + res.error());
-        return new ActionResult("done", action.path("successMessage").asText(label + ": done"), type.name(), sent, res.output(), null);
+        return new ActionResult("done", said(action, label + ": done", scope), type.name(), sent, res.output(), null);
       }
       case "api": {
         ServiceDefinitions defs = services.getIfAvailable();
@@ -410,14 +410,14 @@ public class ModuleDataUseCase {
         ServiceModel.Action a = defs.action(actionId).orElseThrow(() -> new NotFoundException("Action", actionId));
         checkService(userId, a.serviceId());
         ActionType type = a.sideEffecting() ? ActionType.UPDATE : ActionType.READ;
-        ActionResult gateResult = judge(actor, a.toolName(), sent, type, action, label, confirmed, stepUpFresh);
+        ActionResult gateResult = judge(actor, a.toolName(), sent, type, action, label, confirmed, stepUpFresh, scope);
         if (gateResult != null) return gateResult;
         ToolResult res = run.runAction(a.serviceId(), a.id(), sent, "module",
             IdempotencyKey.of(userId, "module:" + moduleId + ":" + in.actionId() + ":" + Hashing.sha256Hex(Json.write(sent) + Instant.now().getEpochSecond() / 5)));
         audit.record(userId, ActorType.USER, userId, "module.action", moduleId + "/" + slug + "/" + in.actionId(),
             Json.obj().put("target", "api").put("action", a.name()).put("ok", res.ok()));
         if (!res.ok()) throw new ValidationException(a.label() + ": " + res.error());
-        return new ActionResult("done", action.path("successMessage").asText(label + ": done"), type.name(), sent, res.output(), null);
+        return new ActionResult("done", said(action, label + ": done", scope), type.name(), sent, res.output(), null);
       }
       default:
         throw new ValidationException("This action does nothing yet");
@@ -430,24 +430,33 @@ public class ModuleDataUseCase {
    * moving money also needs a password check in the last few minutes.
    */
   private ActionResult judge(UUID actor, String toolRef, JsonNode sent, ActionType type, JsonNode action,
-                             String label, boolean confirmed, BooleanSupplier stepUpFresh) {
+                             String label, boolean confirmed, BooleanSupplier stepUpFresh, Map<String, JsonNode> scope) {
     if (actor != null) {
       Decision d = gate.decide(new GuardrailContext(actor, toolRef, sent, null, null, null, false, type));
       if (d.denied()) return new ActionResult("blocked", "Your guardrails don't allow this: " + d.reason(), type.name(), sent, null, null);
       boolean asks = d.needsPermission() || d.needsJizza();
-      if (asks && !confirmed) return new ActionResult("confirm", confirmText(action, label), type.name(), sent, null, null);
+      if (asks && !confirmed) return new ActionResult("confirm", confirmText(action, label, scope), type.name(), sent, null, null);
     }
     boolean changes = type.sideEffecting();
     if (changes && !confirmed && (action.path("confirm").asBoolean(true) || type == ActionType.MONEY)) {
-      return new ActionResult("confirm", confirmText(action, label), type.name(), sent, null, null);
+      return new ActionResult("confirm", confirmText(action, label, scope), type.name(), sent, null, null);
     }
     if (type == ActionType.MONEY && !stepUpFresh.getAsBoolean()) throw new StepUpRequiredException();
     return null;
   }
 
-  private static String confirmText(JsonNode action, String label) {
+  private static String confirmText(JsonNode action, String label, Map<String, JsonNode> scope) {
     String t = action.path("confirmText").asText("");
-    return t.isBlank() ? label + "?" : t;
+    if (t.isBlank()) return label + "?";
+    JsonNode out = Templating.render(t, scope);
+    return out.isValueNode() ? out.asText() : Json.write(out);
+  }
+
+  private static String said(JsonNode action, String fallback, Map<String, JsonNode> scope) {
+    String t = action.path("successMessage").asText("");
+    if (t.isBlank()) return fallback;
+    JsonNode out = Templating.render(t, scope);
+    return out.isValueNode() ? out.asText() : Json.write(out);
   }
 
   private static String done(String op) {

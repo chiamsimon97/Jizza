@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Repeat, Building2, Route, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
+  Cpu, Repeat, LayoutDashboard, Building2, Route, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -26,6 +26,8 @@ export interface NavTab {
   also?: string[]
   /** The page spans the full width (like Memory), so its tabs do too. */
   wide?: boolean
+  /** Shown only while this server switch is on. */
+  feature?: 'modules'
 }
 
 /**
@@ -47,6 +49,7 @@ export const HUBS = {
   agents: hub('agents', 'Agents', Bot, [
     { to: '/agents', label: 'Agents', icon: Bot },
     { to: '/memory', label: 'Memory', icon: Brain, wide: true },
+    { to: '/pages', label: 'Pages', icon: LayoutDashboard, feature: 'modules' },
   ]),
   // Routines (was Tasks and Build): everything Jizza does again and again, in one entry. Each page keeps
   // its address; Functions, for people who write their own logic, comes last.

@@ -45,10 +45,20 @@ public final class Templating {
     return out;
   }
 
-  /** {@code row.a.b}: the scope's {@code row}, then {@code a.b} as a flat dotted name or a path. */
+  /**
+   * {@code row.a.b}: the scope's {@code row}, then {@code a.b} as a flat dotted name or a path. A
+   * bare name such as {@code {{ symbol }}} is the row's field, else the form's answer.
+   */
   static JsonNode lookup(String path, Map<String, JsonNode> scope) {
     int dot = path.indexOf('.');
     String head = dot < 0 ? path : path.substring(0, dot);
+    if (!scope.containsKey(head)) {
+      for (String s : new String[] {"row", "form"}) {
+        JsonNode v = lookup(s + "." + path, scope);
+        if (v != null && !v.isNull() && !v.isMissingNode()) return v;
+      }
+      return null;
+    }
     JsonNode at = scope.get(head);
     if (at == null || dot < 0) return at;
     String rest = path.substring(dot + 1);
