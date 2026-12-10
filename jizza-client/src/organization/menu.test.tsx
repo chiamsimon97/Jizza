@@ -111,7 +111,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Organization', 'My agents'])
     expect(nav.queryByRole('link', { name: 'People' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Jobs' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Blueprints' })).not.toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Organization', 'My agents'])
   })
 
   it('shows Work and People, linked to the panel and the org chart, once Blueprints is on; Blueprints stays hidden', async () => {
@@ -129,7 +129,7 @@ describe('Sidebar', () => {
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     const nav = renderSidebar()
     await waitFor(() => expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart'))
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Agents', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Organization', 'My agents'])
     expect(nav.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/work/panel')
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
   })

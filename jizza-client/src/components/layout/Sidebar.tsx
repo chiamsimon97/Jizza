@@ -12,7 +12,7 @@ import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
 import { useOrgAccess } from '@/organization/useOrgAccess'
 import { useMyWork } from '@/organization/useMyWork'
 import { badgeText } from '@/organization/model/work'
-import { menuFor, pathMatches, type NavHub } from './navigation'
+import { menuFor, menuSections, pathMatches, type NavHub } from './navigation'
 import { useAreaSwitches } from '@/pages/AreaPages'
 
 interface SidebarProps {
@@ -129,7 +129,14 @@ export function Sidebar({ collapsed, onToggleCollapsed, onClose }: SidebarProps)
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4 pt-1">
-        <div className="space-y-0.5">{menu.main.map(entry)}</div>
+        {menuSections(menu.main, snapshot).map((section, i) => (
+          <div key={section.title ?? i} role={section.title ? 'group' : undefined} aria-label={section.title ?? undefined}>
+            {section.title && (collapsed
+              ? <div className="mx-auto mb-2 h-px w-6 bg-gray-200 dark:bg-gray-800" />
+              : <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{section.title}</p>)}
+            <div className="space-y-0.5">{section.hubs.map(entry)}</div>
+          </div>
+        ))}
         {menu.platform && (
           <div>
             {collapsed ? (
