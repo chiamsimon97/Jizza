@@ -18,6 +18,6 @@ export async function destinationAfterSignIn(from?: string): Promise<SignInDesti
       : null
     return postSignInDestination(context, from, openOn)
   } catch {
-    return { to: from ?? '/chat' }
+    return { to: from ?? '/home' }
   }
 }

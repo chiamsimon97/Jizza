@@ -26,8 +26,8 @@ describe('FamilyHomePage', () => {
   })
 
   it('sends any other account to its own home', async () => {
-    renderWithSnapshot(<Routes><Route path="/family" element={<FamilyHomePage />} /><Route path="/chat" element={<p>Chat page</p>} /></Routes>,
+    renderWithSnapshot(<Routes><Route path="/family" element={<FamilyHomePage />} /><Route path="/home" element={<p>Home page</p>} /></Routes>,
       makeSnapshot('PERSONAL'), '/family')
-    expect(await screen.findByText('Chat page')).toBeInTheDocument()
+    expect(await screen.findByText('Home page')).toBeInTheDocument()
   })
 })

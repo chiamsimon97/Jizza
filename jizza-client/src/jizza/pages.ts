@@ -2,7 +2,9 @@ import type { AuthorizationSnapshot } from '@/types'
 
 /** The pages Jizza can open, keyed the way the backend's app_navigate tool names them. */
 export const PAGES: Record<string, { path: string; label: string; aliases: string[] }> = {
-  chat:          { path: '/chat',          label: 'Chat',          aliases: ['chat', 'home'] },
+  home:          { path: '/home',          label: 'Home',          aliases: ['home', 'start', 'overview', 'dashboard'] },
+  waiting:       { path: '/tasks/waiting', label: 'Waiting for me', aliases: ['waiting for me', 'what is waiting', 'what needs me', 'pending'] },
+  chat:          { path: '/chat',          label: 'Chat',          aliases: ['chat'] },
   conversations: { path: '/chat',          label: 'History',       aliases: ['history', 'conversations', 'past chats', 'chat history'] },
   notifications: { path: '/notifications', label: 'Inbox',         aliases: ['inbox', 'notifications', 'alerts', 'approvals'] },
   agents:        { path: '/agents',        label: 'Agents',        aliases: ['agents', 'team', 'specialists'] },

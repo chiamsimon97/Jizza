@@ -12,7 +12,7 @@ describe('Sidebar', () => {
   it('shows a short menu of grouped entries for a Personal account', () => {
     const nav = renderSidebar(makeSnapshot('PERSONAL'))
     const labels = nav.getAllByRole('link').map(l => l.textContent)
-    expect(labels).toEqual(['Chat', 'Inbox', 'Routines', 'Agents', 'Activity'])
+    expect(labels).toEqual(['Home', 'Chat', 'Inbox', 'Routines', 'Agents', 'Activity'])
     expect(nav.getByRole('link', { name: 'Inbox' })).toHaveAttribute('href', '/notifications')
     expect(nav.queryByRole('link', { name: 'Discover' })).not.toBeInTheDocument()
     expect(nav.getByRole('link', { name: 'Routines' })).toHaveAttribute('href', '/tasks')
@@ -53,7 +53,7 @@ describe('Sidebar', () => {
   it('groups an Organization Owner\'s pages under Organization', () => {
     const nav = renderSidebar(makeSnapshot('ORGANIZATION', 'OWNER'))
     const labels = nav.getAllByRole('link').map(l => l.textContent)
-    expect(labels).toEqual(['Inbox', 'Organization'])
+    expect(labels).toEqual(['Home', 'Inbox', 'Organization'])
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/members')
   })
 

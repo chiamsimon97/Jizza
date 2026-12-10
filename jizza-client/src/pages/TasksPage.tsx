@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bot, Building2, GitBranch, GraduationCap, ListTodo, Plus, Sparkles } from 'lucide-react'
+import { Bot, Building2, GitBranch, GraduationCap, Hourglass, ListTodo, Plus, Sparkles } from 'lucide-react'
+import { WaitingList } from '@/components/home/WaitingForMe'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TaskForm } from '@/components/forms/TaskForm'
 import { useFormStore } from '@/jizza/formStore'
@@ -27,7 +28,7 @@ const LINK_STYLE: Record<TaskLink['kind'], { icon: typeof Bot; tone: string; bad
   agent: { icon: Bot, tone: 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-300' },
 }
 
-type TasksTab = 'my-work' | 'agent'
+type TasksTab = 'waiting' | 'my-work' | 'agent'
 
 /**
  * Tasks is a hub. "My work" (the open stages of Organization Blueprints, across the person's shared accounts) is
@@ -40,30 +41,39 @@ export function TasksPage() {
   const work = useMyWork()
   const hasWork = work.enabled
   // A link from the Procedures page names a task and belongs on the agent tab.
-  const active: TasksTab = tab === 'agent' || params.has('focus') ? 'agent'
+  const active: TasksTab = tab === 'waiting' ? 'waiting' : tab === 'agent' || params.has('focus') ? 'agent'
     : tab === 'my-work' ? (hasWork || work.statusLoading ? 'my-work' : 'agent')
       : hasWork && work.open > 0 ? 'my-work' : 'agent'
   const tabClass = (on: boolean) => `-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
     on ? 'border-brand-500 text-brand-700 dark:text-brand-300'
       : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-100'}`
   return (
-    <div className={hasWork ? '[&>.page]:pt-4' : undefined}>
-      {hasWork && (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
-          <nav aria-label="Tasks" className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
-            <Link to="/tasks/my-work" aria-current={active === 'my-work' ? 'page' : undefined} className={tabClass(active === 'my-work')}>
-              <Building2 className="h-4 w-4" />My work
-              {work.open > 0 && (
-                <span aria-label={`${work.open} open steps`} className="grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white">{badgeText(work.open)}</span>
-              )}
-            </Link>
-            <Link to="/tasks/agent" aria-current={active === 'agent' ? 'page' : undefined} className={tabClass(active === 'agent')}>
-              <ListTodo className="h-4 w-4" />Agent tasks
-            </Link>
-          </nav>
-        </div>
-      )}
-      {active === 'my-work'
+    <div className="[&>.page]:pt-4">
+      <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
+        <nav aria-label="Tasks" className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
+          <Link to="/tasks/waiting" aria-current={active === 'waiting' ? 'page' : undefined} className={tabClass(active === 'waiting')}>
+            <Hourglass className="h-4 w-4" />Waiting for me
+          </Link>
+          {hasWork && <Link to="/tasks/my-work" aria-current={active === 'my-work' ? 'page' : undefined} className={tabClass(active === 'my-work')}>
+            <Building2 className="h-4 w-4" />My work
+            {work.open > 0 && (
+              <span aria-label={`${work.open} open steps`} className="grid min-w-[1.25rem] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold leading-5 text-white">{badgeText(work.open)}</span>
+            )}
+          </Link>}
+          <Link to="/tasks/agent" aria-current={active === 'agent' ? 'page' : undefined} className={tabClass(active === 'agent')}>
+            <ListTodo className="h-4 w-4" />Agent tasks
+          </Link>
+        </nav>
+      </div>
+      {active === 'waiting'
+        ? (
+          <div className="page">
+            <PageHeader icon={Hourglass} title="Waiting for me"
+              description="Approvals, questions, things handed to you and your steps in Jobs, in one list. Each says why it waits and who asked." />
+            <Card padding="lg"><WaitingList /></Card>
+          </div>
+        )
+        : active === 'my-work'
         ? (
           <div className="page">
             <PageHeader icon={Building2} title="My work"
