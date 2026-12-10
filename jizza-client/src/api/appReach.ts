@@ -55,16 +55,52 @@ export function rpaKind(platform: string): string {
   }
 }
 
+/** One of an organization's locked rules: what it covers ("*:send", a tool or "*") and the rule. */
+export interface OrgRule { toolRef: string; rule: 'allow' | 'ask' | 'jizza' | 'deny' }
+
 /** A connection an organization lends the person, for its Jobs (Organization mode). */
 export interface LentToMe {
   orgId: string
   orgName: string
+  kind: 'mcp' | 'api'
+  sourceId: string
   sourceName: string
   method: string
   tools: string[]
   askFirst: boolean
+  /** Who in the organization lent it. */
+  lentBy: string[]
+  /** The positions it is lent through, or "Everyone". */
+  through: string[]
+  /** The person's agents that may use it. */
+  agentIds: string[]
+  /** False until the person chooses: then only their Jizza may use it. */
+  chosen: boolean
+  orgRules: OrgRule[]
 }
 
 export const lentApi = {
   mine: () => api.get<LentToMe[]>('/api/apps/lent'),
+  chooseAgents: (l: Pick<LentToMe, 'orgId' | 'kind' | 'sourceId'>, agentIds: string[]) =>
+    api.put<LentToMe>('/api/apps/lent/agents', { orgId: l.orgId, kind: l.kind, sourceId: l.sourceId, agentIds }),
+}
+
+/**
+ * The state of a way into an app in plain words (Blueprint 14.2): connected, connected but no agent
+ * uses it, restricted by the organization, not working right now, or not connected.
+ */
+export type WayState = 'connected' | 'unused' | 'restricted' | 'down' | 'none'
+
+export const WAY_STATE: Record<WayState, { label: string; variant: 'success' | 'warning' | 'danger' | 'default' | 'info' }> = {
+  connected: { label: 'Connected', variant: 'success' },
+  unused: { label: 'Connected, but no agent uses it', variant: 'info' },
+  restricted: { label: 'Restricted by your organization', variant: 'danger' },
+  down: { label: 'Not working right now', variant: 'warning' },
+  none: { label: 'Not connected', variant: 'default' },
+}
+
+/** A lent app's state: restricted when the organization never lets anything through, unused with no agent. */
+export function lentState(l: LentToMe): WayState {
+  if (l.orgRules.some((r) => r.rule === 'deny' && (r.toolRef === '*' || r.toolRef === ''))) return 'restricted'
+  return l.agentIds.length === 0 ? 'unused' : 'connected'
 }

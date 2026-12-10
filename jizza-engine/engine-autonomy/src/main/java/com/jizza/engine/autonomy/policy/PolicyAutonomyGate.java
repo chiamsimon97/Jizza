@@ -285,7 +285,14 @@ public class PolicyAutonomyGate implements AutonomyGate {
       }
     }
     UUID connectionId = ctx.connectionId() != null ? ctx.connectionId() : resolved.connectionId();
-    for (AutonomyPolicyEntity policy : organizationRules(connectionId)) {
+    List<AutonomyPolicyEntity> orgRules = new java.util.ArrayList<>(organizationRules(connectionId));
+    // An app an organization lends is still the organization's: its locks bind the member's agent too.
+    for (UUID org : lentBy(ctx)) {
+      if (connections == null || !org.equals(workspaceOfConnection(connectionId))) {
+        orgRules.addAll(policies.findByWorkspaceId(org));
+      }
+    }
+    for (AutonomyPolicyEntity policy : orgRules) {
       if (!toolMatches(policy.getToolRef(), ctx.toolRef(), type)) continue;
       if (ceiling == null || policy.getRule().strictness() > ceiling.strictness()) {
         ceiling = policy.getRule();
@@ -427,6 +434,21 @@ public class PolicyAutonomyGate implements AutonomyGate {
   }
 
   /** The locked rules of the organization that owns a connector, if any. */
+  /** The organizations whose locks bind this call because they own the tool the agent uses. */
+  private java.util.Set<UUID> lentBy(GuardrailContext ctx) {
+    java.util.Set<UUID> out = new java.util.LinkedHashSet<>();
+    if (actionTypeSources == null || ctx.toolRef() == null) return out;
+    for (var source : actionTypeSources) {
+      source.organizationOf(ctx.agentId(), ctx.toolRef()).ifPresent(out::add);
+    }
+    return out;
+  }
+
+  private UUID workspaceOfConnection(UUID connectionId) {
+    if (connectionId == null || connections == null) return null;
+    return connections.findById(connectionId).map(ConnectionEntity::getWorkspaceId).orElse(null);
+  }
+
   private List<AutonomyPolicyEntity> organizationRules(UUID connectionId) {
     if (connectionId == null || connections == null) return List.of();
     UUID workspaceId = connections.findById(connectionId)

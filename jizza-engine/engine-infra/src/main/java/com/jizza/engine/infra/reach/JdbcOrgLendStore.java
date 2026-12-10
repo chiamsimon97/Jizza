@@ -61,4 +61,25 @@ public class JdbcOrgLendStore implements OrgLendStore {
   public boolean delete(UUID workspaceId, UUID id) {
     return jdbc.update("delete from org_connection_lends where workspace_id = ? and id = ?", workspaceId, id) > 0;
   }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<AgentChoice> agentChoices(UUID userId) {
+    return jdbc.query("select workspace_id, kind, source_id, agent_ids from lent_app_agents where user_id = ?",
+        (rs, i) -> new AgentChoice(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class),
+            OrgLendStore.names(Json.read(rs.getString(4))).stream().map(UUID::fromString).toList()),
+        userId);
+  }
+
+  @Override
+  @Transactional
+  public void chooseAgents(UUID userId, UUID workspaceId, String kind, UUID sourceId, List<UUID> agentIds) {
+    String ids = Json.write((agentIds == null ? List.<UUID>of() : agentIds).stream().map(UUID::toString).toList());
+    jdbc.update("""
+        insert into lent_app_agents (user_id, workspace_id, kind, source_id, agent_ids)
+        values (?, ?, ?, ?, ?::jsonb)
+        on conflict (user_id, workspace_id, kind, source_id)
+        do update set agent_ids = excluded.agent_ids, updated_at = now()""",
+        userId, workspaceId, kind, sourceId, ids);
+  }
 }

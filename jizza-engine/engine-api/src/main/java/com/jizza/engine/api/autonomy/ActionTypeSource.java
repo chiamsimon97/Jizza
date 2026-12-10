@@ -34,4 +34,13 @@ public interface ActionTypeSource {
   default Optional<AutonomyRule> defaultRule(UUID agentId, String toolRef) {
     return Optional.empty();
   }
+
+  /**
+   * The organization whose locked rules bind a call to this tool, for a tool the organization owns
+   * but a member's own agent uses, such as an app the organization lends. Its locks then cap the
+   * member's own rules: a stricter organization rule always wins. Empty for the member's own tools.
+   */
+  default Optional<UUID> organizationOf(UUID agentId, String toolRef) {
+    return Optional.empty();
+  }
 }

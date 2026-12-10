@@ -35,6 +35,13 @@ export const ACTION_LABELS: Record<ActionType, { label: string; hint: string }> 
   MONEY: { label: 'Move money', hint: 'Orders, payments and transfers.' },
 }
 
+/** What a rule covers, in words: a kind of action, everything, or the tool's own name. */
+export function ruleTargetLabel(ref?: string | null): string {
+  const t = ref?.startsWith('*:') ? ref.slice(2).toUpperCase() as ActionType : null
+  if (t && ACTION_LABELS[t]) return ACTION_LABELS[t].label
+  return !ref || ref === '*' ? 'Everything' : ref
+}
+
 /** The token a rule uses to cover one kind of action. */
 export const tokenFor = (type: ActionType) => `*:${type.toLowerCase()}`
 

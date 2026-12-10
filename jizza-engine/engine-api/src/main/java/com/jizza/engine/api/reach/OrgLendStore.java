@@ -32,6 +32,19 @@ public interface OrgLendStore {
 
   boolean delete(UUID workspaceId, UUID id);
 
+  /**
+   * Which of a member's own agents may use one lent app (an organization's MCP server or API
+   * connector). A connected app is not a grant to every agent: with no choice saved, only the
+   * member's Jizza may use it; a saved empty list means none.
+   */
+  record AgentChoice(UUID workspaceId, String kind, UUID sourceId, List<UUID> agentIds) {}
+
+  /** Every choice the member has saved. */
+  List<AgentChoice> agentChoices(UUID userId);
+
+  /** Saves the member's choice for one lent app, replacing any earlier one. */
+  void chooseAgents(UUID userId, UUID workspaceId, String kind, UUID sourceId, List<UUID> agentIds);
+
   /** For a JSON list of names. */
   static List<String> names(JsonNode node) {
     if (node == null || !node.isArray()) return List.of();

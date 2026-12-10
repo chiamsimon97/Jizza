@@ -164,6 +164,13 @@ public class OrgLentToolProvider implements ToolProvider, ActionTypeSource {
     return find(agentId, toolRef).map(e -> e.tool().actionType());
   }
 
+  /** The organization lends the app, so its locked rules bind the member's agent too. */
+  @Override
+  public Optional<UUID> organizationOf(UUID agentId, String toolRef) {
+    if (toolRef == null || !toolRef.startsWith(PREFIX)) return Optional.empty();
+    return find(agentId, toolRef).map(e -> e.tool().orgId());
+  }
+
   /** The organization asked that a call that changes something waits for the member's yes. */
   @Override
   public boolean alwaysAsks(UUID agentId, String toolRef) {
@@ -174,10 +181,15 @@ public class OrgLentToolProvider implements ToolProvider, ActionTypeSource {
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
   private List<Exposed> exposed(UUID agentId) {
-    Optional<UUID> owner = owner(agentId);
-    if (owner.isEmpty()) return List.of();
+    if (!lends.enabled() || agentId == null) return List.of();
+    Optional<AgentDto> agent = agents.byId(agentId).filter(AgentDto::active);
+    if (agent.isEmpty()) return List.of();
     try {
-      return lends.lentTo(owner.get()).stream()
+      UUID user = agent.get().userId();
+      // A lent app is not for every agent: only the ones the member chose, or until then their Jizza.
+      var choices = lends.choices(user);
+      return lends.lentTo(user).stream()
+          .filter(t -> lends.mayUse(agent.get(), t, choices))
           .map(t -> new Exposed(toolName(t.lend().id(), t.toolName()), t)).toList();
     } catch (RuntimeException e) {
       log.warn("Could not read the connections lent to a member; leaving them out", e);

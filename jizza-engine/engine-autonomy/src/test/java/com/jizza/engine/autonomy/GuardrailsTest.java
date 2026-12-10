@@ -406,6 +406,39 @@ class GuardrailsTest {
   }
 
   @Test
+  void anOrganizationsCeilingBindsTheAppsItLends() {
+    UUID workspaceId = UUID.randomUUID();
+    AutonomyPolicyEntity ceiling = new AutonomyPolicyEntity();
+    ceiling.setId(UUID.randomUUID());
+    ceiling.setUserId(UUID.randomUUID());
+    ceiling.setWorkspaceId(workspaceId);
+    ceiling.setToolRef("*:send");
+    ceiling.setRule(AutonomyRule.DENY);
+    ceiling.setLocked(true);
+    when(policies.findByWorkspaceId(workspaceId)).thenReturn(List.of(ceiling));
+    String lent = "lent_12345678__send_mail";
+    var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+    beans.addBean("lent", new com.jizza.engine.api.autonomy.ActionTypeSource() {
+      @Override
+      public Optional<com.jizza.engine.api.enums.ActionType> actionTypeOf(UUID agentId, String toolRef) {
+        return lent.equals(toolRef) ? Optional.of(com.jizza.engine.api.enums.ActionType.SEND) : Optional.empty();
+      }
+
+      @Override
+      public Optional<UUID> organizationOf(UUID agentId, String toolRef) {
+        return lent.equals(toolRef) ? Optional.of(workspaceId) : Optional.empty();
+      }
+    });
+    gate.setActionTypeSources(beans.getBeanProvider(com.jizza.engine.api.autonomy.ActionTypeSource.class));
+    // The member allows everything themselves, but the organization's lock still wins.
+    rule(vita.getId(), "*", AutonomyRule.ALLOW, 0, null);
+
+    Decision d = gate.evaluate(vita.getId(), lent, null);
+    assertThat(d.denied()).isTrue();
+    assertThat(d.matchedPolicy()).isEqualTo("organization:*:send");
+  }
+
+  @Test
   void anOrganizationsCeilingIsNotItsAdminsPersonalRule() {
     AutonomyPolicyEntity ceiling = rule(null, "*", AutonomyRule.DENY, 0, null);
     ceiling.setLocked(true);
