@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { renderWithSnapshot, makeSnapshot } from '@/test/utils'
 import { HomePage } from './HomePage'
+import { lastSevenDays } from '@/components/home/homeParts'
+import { useAssistantStore } from '@/jizza/assistantStore'
 import { notificationsApi } from '@/api/notifications'
 import { agentsApi } from '@/api/agents'
 import { runsApi } from '@/api/runs'
@@ -25,7 +27,9 @@ describe('Home', () => {
     renderWithSnapshot(<HomePage />, makeSnapshot('PERSONAL'))
     expect(await screen.findByText('Kai needs approval to pay')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Open chat/ })).toHaveAttribute('href', '/chat')
+    expect(screen.getByRole('textbox', { name: 'Ask Jizza' })).toBeInTheDocument()
     expect(await screen.findByText('Book tickets')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Waiting for you\s*1/ })).toHaveAttribute('href', '/tasks/waiting')
     expect(await screen.findByRole('link', { name: 'Jizza' })).toHaveAttribute('href', '/agents/j')
     expect(await screen.findByText('Zoho CRM: not working right now')).toBeInTheDocument()
   })
@@ -41,5 +45,33 @@ describe('Home', () => {
     expect(await screen.findByText('Dark mode')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Waiting for someone to pick up' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'JOB-1 · Saved carts' })).toHaveAttribute('href', '/work/jobs/j1')
+    expect(screen.getByRole('link', { name: /Urgent\s*1/ })).toHaveAttribute('href', '/work/jobs')
+  })
+
+  it('fills the ask box from a suggestion and sends it to a new chat', async () => {
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue([])
+    vi.spyOn(agentsApi, 'list').mockResolvedValue([])
+    vi.spyOn(runsApi, 'search').mockResolvedValue(runs([]))
+    const send = vi.fn().mockResolvedValue(undefined)
+    useAssistantStore.setState({ send })
+    renderWithSnapshot(<HomePage />, makeSnapshot('PERSONAL'))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my week' }))
+    expect(screen.getByRole('textbox', { name: 'Ask Jizza' })).toHaveValue('Plan my week')
+    fireEvent.click(screen.getByRole('button', { name: /Ask/ }))
+    expect(send).toHaveBeenCalledWith('Plan my week')
+  })
+
+  it('counts runs per day for the last 7 days, empty days included', () => {
+    const now = new Date(2026, 11, 10, 21, 0)
+    const page = { buckets: [
+      { start: new Date(2026, 11, 10, 0, 0).toISOString(), done: 3, failed: 1, other: 0 },
+      { start: new Date(2026, 11, 8, 0, 0).toISOString(), done: 2, failed: 0, other: 0 },
+      { start: new Date(2026, 11, 1, 0, 0).toISOString(), done: 9, failed: 0, other: 0 },
+    ] } as unknown as RunHistoryPage
+    const days = lastSevenDays(page, now)
+    expect(days).toHaveLength(7)
+    expect(days[6]).toMatchObject({ done: 3, failed: 1 })
+    expect(days[4]).toMatchObject({ done: 2, failed: 0 })
+    expect(days.reduce((n, d) => n + d.done, 0)).toBe(5)
   })
 })
