@@ -77,16 +77,16 @@ describe('Job page clocks', () => {
 describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
   beforeEach(() => vi.setSystemTime(hoursAfterEntry(1)))
 
-  it('shows “acting for” and “vacant seat” badges on the steps that carry them', async () => {
+  it('shows “acting for” and “open role” badges on the steps that carry them', async () => {
     open(jobView({ stages: [
       stage({ badge: 'acting for Ravi Kumar' }),
-      stageView('r-ui', 'ui', 'UI', { status: 'waiting', enteredAt: T1, badge: 'vacant seat for Kavya' }),
+      stageView('r-ui', 'ui', 'UI', { status: 'waiting', enteredAt: T1, badge: 'open role for Kavya' }),
     ] }))
     const r = await route()
     expect(within(r).getByText('Acting for Ravi Kumar')).toBeInTheDocument()
-    expect(within(r).getByText('Vacant seat for Kavya')).toBeInTheDocument()
+    expect(within(r).getByText('Open role for Kavya')).toBeInTheDocument()
     expect(within(r).getByText('Acting for Ravi Kumar.')).toBeInTheDocument()
-    expect(within(r).getByText(/The seat is vacant, planned for Kavya\./)).toBeInTheDocument()
+    expect(within(r).getByText(/The role is open, planned for Kavya\./)).toBeInTheDocument()
   })
 
   it('shows a (left) holder’s name as the server writes it', async () => {
@@ -94,7 +94,7 @@ describe('Job page: badges, child jobs, hand-over notes, estimate', () => {
     expect(within(await route()).getByText(/Meera Joshi \(left\)/)).toBeInTheDocument()
   })
 
-  it('shows the hand-over note on a step that moved with its seat', async () => {
+  it('shows the hand-over note on a step that moved with its role', async () => {
     open(jobView({ stages: [stage({ handoverNote: 'Draft is half done; ask Priya for the figures.' })] }))
     expect(within(await route()).getByText(/Hand-over note:/).parentElement).toHaveTextContent('Draft is half done; ask Priya for the figures.')
   })

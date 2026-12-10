@@ -17,16 +17,16 @@ export function Directory({ chart, members }: { chart: Chart; members: OrgMember
   return (
     <div className="space-y-3">
       <label className="flex max-w-sm flex-col gap-1">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Search people and seats</span>
+        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Search people and roles</span>
         <span className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-          <input type="search" className={`${fieldClass} pl-9`} value={query} placeholder="Name, email, seat or team"
+          <input type="search" className={`${fieldClass} pl-9`} value={query} placeholder="Name, email, role or team"
             onChange={e => { setQuery(e.target.value); setPage(1) }} />
         </span>
       </label>
       {found.length === 0 ? (
         <p className="rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-          {query.trim() ? 'No person or seat matches that search.' : 'No people or seats yet.'}
+          {query.trim() ? 'No person or role matches that search.' : 'No people or roles yet.'}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
@@ -34,10 +34,10 @@ export function Directory({ chart, members }: { chart: Chart; members: OrgMember
             <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-gray-900 dark:text-gray-400">
               <tr>
                 <th scope="col" className="px-4 py-2.5 font-medium">Person</th>
-                <th scope="col" className="px-4 py-2.5 font-medium">Seat</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Role</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Team</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Level</th>
-                <th scope="col" className="px-4 py-2.5 font-medium">Seats held</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Roles held</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-gray-950">
@@ -56,7 +56,7 @@ export function Directory({ chart, members }: { chart: Chart; members: OrgMember
                   </td>
                   <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">
                     {r.kind === 'no-seat'
-                      ? <Badge variant="warning" className="gap-1"><UserX className="h-3 w-3" aria-hidden="true" />No seat yet</Badge>
+                      ? <Badge variant="warning" className="gap-1"><UserX className="h-3 w-3" aria-hidden="true" />No role yet</Badge>
                       : r.seatTitle}
                   </td>
                   <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{r.unitName}</td>

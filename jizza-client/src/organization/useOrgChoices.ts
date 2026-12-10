@@ -20,7 +20,7 @@ export function useOrgChoices() {
   }), [tree.data])
   const names = useMemo<OrgNames>(() => {
     if (!tree.data) {
-      return { unit: () => ({ name: 'a team', active: true }), seat: () => ({ title: 'a seat', unitName: null }) }
+      return { unit: () => ({ name: 'a team', active: true }), seat: () => ({ title: 'a role', unitName: null }) }
     }
     const units = new Map(tree.data.units.map(u => [u.id, u]))
     const seats = new Map(tree.data.seats.map(s => [s.id, s]))

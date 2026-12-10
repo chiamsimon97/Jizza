@@ -6,13 +6,13 @@ import {
 import { acmeTree, seat } from './fixtures'
 
 describe('seatState and seatStateLine', () => {
-  it('tells every kind of seat apart, in words', () => {
+  it('tells every kind of role apart, in words', () => {
     const tree = acmeTree()
     const line = (id: string) => seatStateLine(tree.seats.find(s => s.id === id)!)
     const state = (id: string) => seatState(tree.seats.find(s => s.id === id)!)
     expect(state('s-ceo')).toBe('filled')
     expect(state('s-vac')).toBe('vacant')
-    expect(line('s-vac')).toBe('Vacant seat')
+    expect(line('s-vac')).toBe('Open role, nobody yet')
     expect(state('s-kav')).toBe('invited')
     expect(line('s-kav')).toBe('for Kavya, invitation sent')
     expect(state('s-aar')).toBe('planned')
@@ -41,7 +41,7 @@ describe('buildChart', () => {
     expect(flatten(chart.roots).map(n => n.depth)).toEqual([0, 1, 2, 1])
   })
 
-  it('counts seats in a team and below, and finds the head seat', () => {
+  it('counts roles in a team and below, and finds the lead', () => {
     const root = chart.roots[0]
     expect(root.seats).toHaveLength(1)
     expect(root.head?.holderLabel).toBe('Asha Rao')
@@ -49,7 +49,7 @@ describe('buildChart', () => {
     expect(root.children[0].head).toBeNull()
   })
 
-  it('gives each seat its job title and level chip', () => {
+  it('gives each role its job title and level chip', () => {
     const lead = chart.entries.get('s-lead')!
     expect(lead.position?.name).toBe('Team Head')
     expect(levelLabel(lead.level)).toBe('L3 Lead')
@@ -87,25 +87,25 @@ describe('directory', () => {
   const chart = buildChart(tree)
   const rows = directoryRows(chart, tree.members)
 
-  it('has a row per held seat, per member with no seat, and per empty seat', () => {
+  it('has a row per held role, per member with no role, and per empty role', () => {
     expect(rows.map(r => r.kind)).toEqual(['seat', 'seat', 'seat', 'no-seat', 'vacant', 'vacant', 'vacant', 'vacant'])
     expect(rows.filter(r => r.kind === 'seat').map(r => r.name)).toEqual(['Asha Rao', 'Ravi Kumar', 'Ravi Kumar'])
   })
 
-  it('shows the email with every person and counts the seats they hold as load', () => {
+  it('shows the email with every person and counts the roles they hold as load', () => {
     const ravi = rows.filter(r => r.name === 'Ravi Kumar')
     expect(ravi.every(r => r.email === 'ravi@acme.test' && r.load === 2)).toBe(true)
     const nikhil = rows.find(r => r.kind === 'no-seat')!
     expect(nikhil).toMatchObject({ name: 'Nikhil Verma', email: 'nikhil@acme.test', load: 0 })
   })
 
-  it('describes empty seats with their planned holder', () => {
+  it('describes empty roles with their planned holder', () => {
     expect(rows.filter(r => r.kind === 'vacant').map(r => r.name).sort()).toEqual([
-      'Vacant seat', 'for Aarav, no account', 'for Kavya, invitation sent', 'for Sunita, no invitation waiting',
+      'Open role, nobody yet', 'for Aarav, no account', 'for Kavya, invitation sent', 'for Sunita, no invitation waiting',
     ])
   })
 
-  it('searches every word across name, email, seat, team and job title', () => {
+  it('searches every word across name, email, role, team and job title', () => {
     expect(searchRows(rows, 'ravi backend').map(r => r.seatTitle)).toEqual(['Team Head'])
     expect(searchRows(rows, 'ACME.TEST nikhil')).toHaveLength(1)
     expect(searchRows(rows, 'guild')).toHaveLength(1)

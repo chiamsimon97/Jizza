@@ -127,7 +127,7 @@ export function AwayDialog({ person, self, members, onClose, onDone }: Props) {
 
   return (
     <Dialog open size="lg" title={self ? 'Out of office' : `Out of office for ${person.name}`} onClose={onClose}
-      description="Days are in the organization’s time zone. New steps for the seat go to the stand-in, marked “acting for” you. They get the steps and nothing else.">
+      description="Days are in the organization’s time zone. New steps for the role go to the stand-in, marked “acting for” you. They get the steps and nothing else.">
       {current.isPending ? <p role="status" className="text-sm text-gray-600 dark:text-gray-400">Loading…</p> : current.isError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">Couldn’t load the current leave. {errorText(current.error)}</p>
       ) : (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Lock, Plus, Send, Workflow } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
@@ -61,11 +61,14 @@ export function PostJob() {
   const access = useOrgAccess()
   const list = useQuery({ queryKey: orgKeys.blueprintList(ws, false), queryFn: () => organizationApi.blueprints(false), retry: false })
   const choices = startable(list.data)
-  const [form, setForm] = useState<PostForm>(() => emptyPost())
+  // "Start a job with this" on a blueprint opens this page with that blueprint already picked.
+  const [params] = useSearchParams()
+  const asked = params.get('blueprint')
+  const [form, setForm] = useState<PostForm>(() => ({ ...emptyPost(), blueprintId: asked ?? '' }))
   const [attempted, setAttempted] = useState(false)
   const post = usePostJob()
 
-  const blueprintId = form.blueprintId || choices[0]?.id || ''
+  const blueprintId = (choices.some(b => b.id === form.blueprintId) ? form.blueprintId : '') || choices[0]?.id || ''
   const chosen = choices.find(b => b.id === blueprintId)
   const detail = useQuery({
     queryKey: orgKeys.blueprint(ws, blueprintId), queryFn: () => organizationApi.blueprint(blueprintId), enabled: !!blueprintId, retry: false,
@@ -88,10 +91,10 @@ export function PostJob() {
   if (choices.length === 0) {
     return (
       <div className="page">
-        <PageHeader icon={Send} title="Post a job" />
+        <PageHeader icon={Send} title="Start a job" />
         {list.data.length === 0
           ? <EmptyState icon={Workflow} title="No blueprints yet" description={`Jobs follow a blueprint. Install a template or draw the first one. ${askAnAdmin(orgName)}`} />
-          : <EmptyState icon={Lock} title="No blueprint is open to you" description={`Nothing here is set up for your seat to start. ${askAnAdmin(orgName)}`} />}
+          : <EmptyState icon={Lock} title="No blueprint is open to you" description={`Nothing here is set up for your role to start. ${askAnAdmin(orgName)}`} />}
       </div>
     )
   }
@@ -108,7 +111,7 @@ export function PostJob() {
 
   return (
     <div className="page max-w-3xl">
-      <PageHeader icon={Send} title="Post a job" description="Pick a blueprint, choose your seat, fill the start form." />
+      <PageHeader icon={Send} title="Start a job" description="Pick the blueprint it follows and fill in what the first team needs. Jizza sends it on from there." />
       <ViewingAs access={access.data} />
       <form className="space-y-4" noValidate onSubmit={e => { e.preventDefault(); submit() }}>
         <div className="flex flex-col gap-1">
@@ -121,17 +124,17 @@ export function PostJob() {
 
         {seats.length > 1 ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor="post-seat" className="text-sm font-medium text-gray-700 dark:text-gray-300">Post from seat</label>
+            <label htmlFor="post-seat" className="text-sm font-medium text-gray-700 dark:text-gray-300">Post from role</label>
             <select id="post-seat" className={fieldClass} aria-invalid={!!shown.seat || undefined} value={seat.seatId ?? ''} onChange={e => set('fromSeatId', e.target.value)}>
-              <option value="">Choose a seat…</option>
+              <option value="">Choose a role…</option>
               {seats.map(s => <option key={s.id} value={s.id}>{s.title}{s.unitName ? `, ${s.unitName}` : ''}</option>)}
             </select>
             {shown.seat && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{shown.seat}</p>}
-            <p className="text-xs text-gray-500 dark:text-gray-400">What comes back goes to the person in this seat.</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">What comes back goes to the person in this role.</p>
           </div>
         ) : (
           <p className="text-sm text-gray-700 dark:text-gray-300">
-            Post from seat: <span className="font-medium">{seats[0] ? `${seats[0].title}${seats[0].unitName ? `, ${seats[0].unitName}` : ''}` : 'no seat (you are the Owner)'}</span>
+            Post from seat: <span className="font-medium">{seats[0] ? `${seats[0].title}${seats[0].unitName ? `, ${seats[0].unitName}` : ''}` : 'no role (you are the Owner)'}</span>
           </p>
         )}
 

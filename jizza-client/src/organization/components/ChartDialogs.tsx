@@ -112,7 +112,7 @@ function MoveUnit({ node, chart, onClose, onDone }: Common & { node: UnitNode })
   }
   return (
     <Dialog open title={`Move ${node.unit.name}`} onClose={onClose}
-      description="Its seats and the teams below it move with it. Open jobs keep their holders.">
+      description="Its roles and the teams below it move with it. Open jobs keep their holders.">
       {targets.length === 0 ? (
         <>
           <p className="text-sm text-gray-500 dark:text-gray-400">There is no other team to move it under.</p>
@@ -145,7 +145,7 @@ function ArchiveUnit({ node, onClose, onDone }: Common & { node: UnitNode }) {
       <form onSubmit={submit}>
         {inUse > 0 ? (
           <p className="text-sm text-gray-600 dark:text-gray-300">
-            {node.unit.name} still has {node.seats.length} {node.seats.length === 1 ? 'seat' : 'seats'} and {node.children.length} {node.children.length === 1 ? 'team' : 'teams'} under it.
+            {node.unit.name} still has {node.seats.length} {node.seats.length === 1 ? 'role' : 'roles'} and {node.children.length} {node.children.length === 1 ? 'team' : 'teams'} under it.
             Move or archive them first.
           </p>
         ) : (
@@ -176,21 +176,21 @@ function AddSeat({ node, chart, positions, onClose, onDone }: Common & { node: U
     createSeat.mutate({
       unitId: node.unit.id, positionId, title: title.trim(), reportsToSeatId: reportsTo || null,
       plannedHolderName: planned.trim() || null, plannedHolderEmail: plannedEmail.trim() || null,
-    }, { onSuccess: () => { onDone(`Added the ${title.trim()} seat to ${node.unit.name}.`); onClose() } })
+    }, { onSuccess: () => { onDone(`Added the ${title.trim()} role to ${node.unit.name}.`); onClose() } })
   }
   return (
-    <Dialog open title={`Add a seat to ${node.unit.name}`} onClose={onClose}
-      description="A seat is a place for one person. It starts vacant; seat someone after.">
+    <Dialog open title={`Add a role to ${node.unit.name}`} onClose={onClose}
+      description="A role is a place for one person. It starts open; assign someone after.">
       <form onSubmit={submit} className="space-y-3">
-        <Field label="Seat title"><input className={fieldClass} value={title} onChange={e => setTitle(e.target.value)} autoFocus required maxLength={80} /></Field>
-        <Field label="Job title" hint="It sets the level and what the seat may do.">
+        <Field label="Role title"><input className={fieldClass} value={title} onChange={e => setTitle(e.target.value)} autoFocus required maxLength={80} /></Field>
+        <Field label="Job title" hint="It sets the level and what the role may do.">
           <select className={fieldClass} value={positionId} onChange={e => setPositionId(e.target.value)}>
             {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label="Reports to" hint="Leave as it is for the team's head seat.">
+        <Field label="Reports to" hint="Leave as it is for the team's lead.">
           <select className={fieldClass} value={reportsTo} onChange={e => setReportsTo(e.target.value)}>
-            <option value="">The team's head seat</option>
+            <option value="">The team's lead</option>
             {[...chart.entries.values()].map(s => <option key={s.seat.id} value={s.seat.id}>{s.seat.title}{s.holderLabel ? `, ${s.holderLabel}` : ''}</option>)}
           </select>
         </Field>
@@ -199,7 +199,7 @@ function AddSeat({ node, chart, positions, onClose, onDone }: Common & { node: U
           <Field label="Their email (optional)"><input type="email" className={fieldClass} value={plannedEmail} onChange={e => setPlannedEmail(e.target.value)} /></Field>
         </div>
         <Problem error={createSeat.error} />
-        <Actions onClose={onClose} label="Add seat" pending={createSeat.isPending} disabled={!title.trim() || !positionId} />
+        <Actions onClose={onClose} label="Add role" pending={createSeat.isPending} disabled={!title.trim() || !positionId} />
       </form>
     </Dialog>
   )
@@ -219,7 +219,7 @@ function MemberChoice({ members, value, onChange, query }: { members: OrgMember[
               <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">{m.displayName ?? m.email}</span>
               <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{m.email}</span>
             </span>
-            <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">{m.seats === 0 ? 'No seat yet' : `${m.seats} ${m.seats === 1 ? 'seat' : 'seats'}`}</span>
+            <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">{m.seats === 0 ? 'No role yet' : `${m.seats} ${m.seats === 1 ? 'role' : 'roles'}`}</span>
           </label>
         </li>
       ))}
@@ -250,16 +250,16 @@ function SeatPerson({ entry, members, onClose, onDone }: Common & { entry: SeatE
       })
     } else {
       inviteForSeat.mutate({ id: seat.id, email: email.trim(), displayName: name.trim(), role }, {
-        onSuccess: () => { onDone(`Request sent to ${email.trim()}. The seat shows "for ${name.trim()}, invitation sent" until they accept.`); onClose() },
+        onSuccess: () => { onDone(`Request sent to ${email.trim()}. The role shows "for ${name.trim()}, invitation sent" until they accept.`); onClose() },
       })
     }
   }
   const canSubmit = mode === 'member' ? !!userId && !!name.trim() : !!email.trim() && !!name.trim()
   return (
-    <Dialog open size="lg" title={`Seat a person in ${seat.title}`} onClose={onClose}
+    <Dialog open size="lg" title={`Assign someone to ${seat.title}`} onClose={onClose}
       description={seat.plannedHolderName ? `Planned holder: ${seat.plannedHolderName}.` : undefined}>
       <form onSubmit={submit} className="space-y-3">
-        <div role="group" aria-label="How to seat them" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+        <div role="group" aria-label="How to assign them" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
           {([['member', 'A member'], ['invite', 'Invite by email']] as const).map(([id, label]) => (
             <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}
               className={`rounded-md px-3 py-1 text-sm font-medium ${mode === id ? 'bg-brand-100/70 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-600 dark:text-gray-400'}`}>
@@ -282,17 +282,17 @@ function SeatPerson({ entry, members, onClose, onDone }: Common & { entry: SeatE
               <Field label="Email"><input type="email" className={fieldClass} value={email} onChange={e => setEmail(e.target.value)} /></Field>
               <Field label="Name in the organization"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
             </div>
-            <Field label="Account role" hint="What they can do in the account itself. The seat's job title decides the rest.">
+            <Field label="Account role" hint="What they can do in the account itself. The role's job title decides the rest.">
               <select className={fieldClass} value={role} onChange={e => setRole(e.target.value as WorkspaceRole)}>
                 {roles.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
               </select>
             </Field>
-            <p className="text-xs text-gray-500 dark:text-gray-400">An invitation is sent only when you press the button. Accepting it seats them at once. You may be asked for your password.</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">An invitation is sent only when you press the button. Accepting it gives them the role at once. You may be asked for your password.</p>
           </>
         )}
         <SeatNotice orgName={orgName} forOther />
         <Problem error={error} />
-        <Actions onClose={onClose} label={mode === 'member' ? 'Seat them' : 'Send invitation'} pending={pending} disabled={!canSubmit} />
+        <Actions onClose={onClose} label={mode === 'member' ? 'Assign them' : 'Send invitation'} pending={pending} disabled={!canSubmit} />
       </form>
     </Dialog>
   )
@@ -321,7 +321,7 @@ function HandOver({ entry, members, onClose, onDone }: Common & { entry: SeatEnt
         <MemberChoice members={candidates} value={userId} query={query}
           onChange={m => { setUserId(m.userId); setName(m.displayName ?? '') }} />
         <Field label="Name in the organization"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
-        <Field label="Hand-over note" hint="What the next person needs to know. It stays on the seat's open steps.">
+        <Field label="Hand-over note" hint="What the next person needs to know. It stays on the role's open steps.">
           <textarea className={`${fieldClass} min-h-[5rem]`} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
         </Field>
         <p className="text-xs text-gray-500 dark:text-gray-400">

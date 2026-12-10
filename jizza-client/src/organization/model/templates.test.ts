@@ -20,7 +20,7 @@ describe('templates', () => {
   it('previews each mode, and says merge changes nothing that exists', () => {
     expect(installPreview(it_, 'merge').join(' ')).toMatch(/drafts/)
     expect(installPreview(it_, 'merge').join(' ')).toMatch(/Changes no team/)
-    expect(installPreview(it_, 'empty')[0]).toBe('Creates 15 teams, 6 levels, 12 job titles and 20 seats, all vacant.')
+    expect(installPreview(it_, 'empty')[0]).toBe('Creates 15 teams, 6 levels, 12 job titles and 20 roles, all open.')
   })
 
   it('has the right checklist for each pack', () => {
@@ -48,7 +48,7 @@ describe('templates', () => {
 
   it('summarises a preview and an applied import', () => {
     const base = { unitsToCreate: 2, seatsToCreate: 5, seatsToFill: 3, unchanged: 1, errors: [], notes: [] }
-    expect(importSummary({ ...base, applied: false })).toBe('5 seats to add, 3 planned names to fill, 2 teams to create, 1 unchanged.')
-    expect(importSummary({ ...base, applied: true })).toMatch(/^Done: 5 seats added, 3 planned names filled, 2 teams created, 1 unchanged\. Nobody was invited\.$/)
+    expect(importSummary({ ...base, applied: false })).toBe('5 roles to add, 3 planned names to fill, 2 teams to create, 1 unchanged.')
+    expect(importSummary({ ...base, applied: true })).toMatch(/^Done: 5 roles added, 3 planned names filled, 2 teams created, 1 unchanged\. Nobody was invited\.$/)
   })
 })

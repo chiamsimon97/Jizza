@@ -23,7 +23,7 @@ const MANAGERS: WorkspaceRole[] = ['OWNER', 'ADMIN']
 export const ORG_PERMISSIONS: OrgPermission[] = [
   { name: 'org_tree_view', label: 'See the org chart', roles: ALL, needs: null },
   { name: 'org_tree_manage', label: 'Change the org chart', roles: MANAGERS, needs: 'org_tree_view' },
-  { name: 'org_seats_manage', label: 'Manage seats', roles: MANAGERS, needs: 'org_tree_view' },
+  { name: 'org_seats_manage', label: 'Manage roles', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_positions_manage', label: 'Manage job titles and access', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_settings_manage', label: 'Manage Blueprints settings', roles: MANAGERS, needs: 'org_tree_view' },
   { name: 'org_templates_install', label: 'Install template packs', roles: MANAGERS, needs: 'org_tree_view' },
@@ -52,19 +52,19 @@ export const isCeilingLimited = (permission: string) => (BY_NAME.get(permission)
 
 export const SCOPES: { value: GrantScope; label: string; covers: string }[] = [
   { value: 'ORG', label: 'Whole organization', covers: 'The whole tree' },
-  { value: 'SUBTREE', label: 'Own team and below', covers: "The seat's team and every team below it" },
-  { value: 'UNIT', label: 'Own team', covers: "The seat's team only" },
-  { value: 'SEAT', label: 'Own seat', covers: "Only jobs and steps on the person's own seats" },
+  { value: 'SUBTREE', label: 'Own team and below', covers: "The role's team and every team below it" },
+  { value: 'UNIT', label: 'Own team', covers: "The role's team only" },
+  { value: 'SEAT', label: 'Own role', covers: "Only jobs and steps on the person's own roles" },
 ]
 
 /** A scope in a few words, for chips: "Whole organization" is too long beside a permission. */
-export const SCOPE_SHORT: Record<GrantScope, string> = { ORG: 'Everywhere', SUBTREE: 'Team and below', UNIT: 'Own team', SEAT: 'Own seat' }
+export const SCOPE_SHORT: Record<GrantScope, string> = { ORG: 'Everywhere', SUBTREE: 'Team and below', UNIT: 'Own team', SEAT: 'Own role' }
 
 /** What each permission lets a person do, in one plain line, for the job title editor. */
 export const PERMISSION_HELP: Record<string, string> = {
   org_tree_view: 'Open the org chart and see who sits where.',
   org_tree_manage: 'Add, rename, move and archive teams.',
-  org_seats_manage: 'Add seats, seat people and hand seats over.',
+  org_seats_manage: 'Add roles, assign people and hand roles over.',
   org_positions_manage: 'Create job titles and change what they allow.',
   org_settings_manage: 'Working days, holidays, reminders and job numbers.',
   org_templates_install: 'Install starter packs and import people from a file.',
@@ -87,7 +87,7 @@ export const PERMISSION_GROUPS: { title: string; names: string[] }[] = [
 ]
 
 /** The short word for a scope, as the server names it. */
-export const SCOPE_WORD: Record<GrantScope, string> = { ORG: 'org', SUBTREE: 'subtree', UNIT: 'unit', SEAT: 'seat' }
+export const SCOPE_WORD: Record<GrantScope, string> = { ORG: 'org', SUBTREE: 'subtree', UNIT: 'unit', SEAT: 'role' }
 export const scopeLabel = (scope: GrantScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 
 /** The scope the server stores or sends, in either case. */
@@ -240,7 +240,7 @@ export interface CheckRow {
 
 export function givenBy(g: AccessGrant | AccessBlocked): string {
   if ('source' in g && g.source !== 'POSITION') return g.source === 'OWNER' ? 'Owner, without a job title' : 'Admin, without a job title'
-  const seat = g.seatTitle ? ` (seat ${g.seatTitle})` : ''
+  const seat = g.seatTitle ? ` (role ${g.seatTitle})` : ''
   return `${g.positionName ?? 'A job title'}${seat}`
 }
 

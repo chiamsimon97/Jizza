@@ -58,4 +58,4 @@ export const openCount = (work: MyWork | undefined) => work?.open ?? 0
 export const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
 /** The seat line of a group: "Your seat: Senior Software Engineer", or a line for someone who holds no seat. */
-export const seatLine = (g: { seatTitle: string | null }) => (g.seatTitle ? `Your seat: ${g.seatTitle}` : 'You have no seat here yet')
+export const seatLine = (g: { seatTitle: string | null }) => (g.seatTitle ? `Your role: ${g.seatTitle}` : 'You have no role here yet')

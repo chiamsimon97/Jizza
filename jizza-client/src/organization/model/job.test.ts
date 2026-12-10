@@ -83,16 +83,16 @@ describe('whyYouCanSee', () => {
     expect(whyYouCanSee(jobView({ level: 'brief', parent }), me)).toBe('it is linked to a job you can see')
     expect(whyYouCanSee(jobView({ level: 'brief' }), me)).toMatch(/shared queue/)
     expect(whyYouCanSee(jobView(), { userId: 'u-me', isOwner: true })).toBe('you are the Owner of this account')
-    expect(whyYouCanSee(jobView(), me)).toMatch(/your seat gives you a view/)
+    expect(whyYouCanSee(jobView(), me)).toMatch(/your role gives you a view/)
   })
 })
 
 describe('step notes', () => {
-  it('says when a step nobody could take went to the Owner, a seat is vacant, or a stand-in acts', () => {
+  it('says when a step nobody could take went to the Owner, a role is open, or a stand-in acts', () => {
     const s = stageView('r1', 'ba', 'BA')
     const note = (badge: string) => stageNote(s, [event('entered', { badge }, { stageRunId: 'r1' })])
     expect(note('account Owner')).toBe('Nobody else could take this step, so it went to the account Owner.')
-    expect(note('vacant seat')).toMatch(/seat is vacant/)
+    expect(note('open role')).toMatch(/role is open/)
     expect(note('acting for Ravi Kumar')).toBe('Acting for Ravi Kumar.')
     expect(note('head of Backend')).toMatch(/head of Backend/)
     expect(stageNote(stageView('r2', 'ba', 'BA', { badge: 'acting for someone' }), [])).toBe('Acting for someone.')

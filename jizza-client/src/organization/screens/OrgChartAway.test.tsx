@@ -29,7 +29,7 @@ function open(opts: { permissions?: string[]; route?: string; awayOf?: Record<st
   })
   const memberAway = vi.spyOn(organizationApi, 'memberAway').mockImplementation(async id => opts.awayOf?.[id] ?? noAway(id))
   vi.spyOn(organizationApi, 'myAway').mockResolvedValue(noAway('user-1'))
-  renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), opts.route ?? '/people/chart')
+  renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), opts.route ?? '/people/chart?view=tree')
   return { memberAway }
 }
 
@@ -37,7 +37,7 @@ beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('Org chart: out of office', () => {
-  it('shows “out of office until …, <name> stands in” on a seat whose holder is away', async () => {
+  it('shows “out of office until …, <name> stands in” on a role whose holder is away', async () => {
     open({ awayOf: { 'u-ravi': away('u-ravi', 'Ravi Kumar') } })
     const backend = await screen.findByRole('region', { name: 'Backend' })
     const badge = await within(backend).findByText(/Out of office until .*12.*, Asha Rao stands in/)
@@ -46,7 +46,7 @@ describe('Org chart: out of office', () => {
     expect(within(backend).getAllByText(/Out of office until/)).toHaveLength(1)
   })
 
-  it('opens the person’s own leave from their own seat and from the page header', async () => {
+  it('opens the person’s own leave from their own role and from the page header', async () => {
     open()
     const backend = await screen.findByRole('region', { name: 'Backend' })
     fireEvent.click(within(backend).getByRole('button', { name: 'Set my out of office for Business Analyst' }))
@@ -55,18 +55,18 @@ describe('Org chart: out of office', () => {
 
   it('opens the leave from the page header', async () => {
     open()
-    fireEvent.click(await screen.findByRole('button', { name: 'My out of office' }))
+    fireEvent.click(await screen.findByRole('button', { name: "I'm away…" }))
     expect(await screen.findByRole('dialog', { name: 'Out of office' })).toBeInTheDocument()
   })
 
-  it('lets someone with the seats permission set another person’s leave', async () => {
+  it('lets someone with the roles permission set another person’s leave', async () => {
     open()
     const backend = await screen.findByRole('region', { name: 'Backend' })
     fireEvent.click(within(backend).getByRole('button', { name: 'Set out of office for Ravi Kumar' }))
     expect(await screen.findByRole('dialog', { name: 'Out of office for Ravi Kumar' })).toBeInTheDocument()
   })
 
-  it('offers only the person’s own leave, and asks nothing about others, without the seats permission', async () => {
+  it('offers only the person’s own leave, and asks nothing about others, without the roles permission', async () => {
     const { memberAway } = open({ permissions: ['org_tree_view'] })
     const backend = await screen.findByRole('region', { name: 'Backend' })
     await waitFor(() => expect(memberAway).toHaveBeenCalledWith('user-1'))
@@ -76,7 +76,7 @@ describe('Org chart: out of office', () => {
   })
 
   it('opens the dialog when My work sends the person here', async () => {
-    open({ route: '/people/chart?away=me' })
+    open({ route: '/people/chart?view=tree&away=me' })
     expect(await screen.findByRole('dialog', { name: 'Out of office' })).toBeInTheDocument()
   })
 })

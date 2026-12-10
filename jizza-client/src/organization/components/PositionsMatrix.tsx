@@ -50,7 +50,7 @@ export function PositionsMatrix({ rows, onEdit, onRemove }: {
                   <span className="min-w-0">
                     <span className="block font-medium text-gray-900 dark:text-gray-100">{row.position.name}</span>
                     <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
-                      {row.seats === 0 ? 'No seats' : `${row.seats} ${row.seats === 1 ? 'seat' : 'seats'}`}
+                      {row.seats === 0 ? 'No roles' : `${row.seats} ${row.seats === 1 ? 'role' : 'roles'}`}
                     </span>
                   </span>
                   {onEdit && (

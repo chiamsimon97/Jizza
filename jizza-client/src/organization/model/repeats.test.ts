@@ -33,7 +33,7 @@ describe('repeats', () => {
 
   it('asks for what is missing, and for required values only when it is switched on', () => {
     expect(repeatProblem(emptyRepeat('s1'), [])).toMatch(/title/)
-    expect(repeatProblem({ ...emptyRepeat(''), title: 'x' }, [])).toMatch(/seat/)
+    expect(repeatProblem({ ...emptyRepeat(''), title: 'x' }, [])).toMatch(/role/)
     expect(repeatProblem({ ...emptyRepeat('s1'), title: 'x', every: 'monthly', day: 32 }, [])).toMatch(/1 to 31/)
     expect(repeatProblem({ ...emptyRepeat('s1'), title: 'x' }, ['amount'])).toBeNull()
     expect(repeatProblem({ ...emptyRepeat('s1'), title: 'x', on: true }, ['amount'])).toMatch(/amount/)

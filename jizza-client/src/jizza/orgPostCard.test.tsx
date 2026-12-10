@@ -50,7 +50,7 @@ describe('OrgPostCard', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('makes the person choose a seat when they hold several', () => {
+  it('makes the person choose a role when they hold several', () => {
     render(<OrgPostCard card={{ ...card, startValues: { what: 'x', why: 'y' }, seats: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }} />, { wrapper: wrap() })
     expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Post from'), { target: { value: 'b' } })

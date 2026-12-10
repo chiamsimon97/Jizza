@@ -29,12 +29,12 @@ describe('ClockChip', () => {
 })
 
 describe('StageBadge', () => {
-  it('shows a stand-in and a vacant seat, and nothing otherwise', () => {
+  it('shows a stand-in and an open role, and nothing otherwise', () => {
     const { container, rerender } = render(<StageBadge badge={null} />)
     expect(container).toBeEmptyDOMElement()
     rerender(<StageBadge badge="acting for Asha Rao" />)
     expect(screen.getByText('Acting for Asha Rao')).toBeInTheDocument()
-    rerender(<StageBadge badge="vacant seat" />)
-    expect(screen.getByText('Vacant seat')).toBeInTheDocument()
+    rerender(<StageBadge badge="open role" />)
+    expect(screen.getByText('Open role')).toBeInTheDocument()
   })
 })

@@ -78,9 +78,9 @@ describe('Templates', () => {
     expect(await screen.findByText('Bring your people from a file')).toBeInTheDocument()
   })
 
-  it('tells a family to seat people one at a time instead of offering the import', async () => {
+  it('tells a family to assign people one at a time instead of offering the import', async () => {
     open(listing({ accountPlan: 'family' }))
-    expect(await screen.findByText(/seats people one at a time/)).toBeInTheDocument()
+    expect(await screen.findByText(/assigns people one at a time/)).toBeInTheDocument()
     expect(screen.queryByText('Bring your people from a file')).not.toBeInTheDocument()
   })
 
@@ -95,7 +95,7 @@ describe('Templates', () => {
     const file = new File(['unit_path\nEngineering'], 'people.csv', { type: 'text/csv' })
     fireEvent.change(screen.getByLabelText('People file'), { target: { files: [file] } })
     fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
-    expect(await screen.findByText('2 seats to add, 0 planned names to fill, 1 team to create, 0 unchanged.')).toBeInTheDocument()
+    expect(await screen.findByText('2 roles to add, 0 planned names to fill, 1 team to create, 0 unchanged.')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Rows left out' })).toHaveTextContent('Line 4, holder_email: Not an email address.')
     fireEvent.click(screen.getByRole('button', { name: 'Apply this file' }))
     await waitFor(() => expect(run).toHaveBeenLastCalledWith(expect.any(String), true))

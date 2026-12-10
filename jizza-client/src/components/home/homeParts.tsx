@@ -18,15 +18,17 @@ const today = (now = new Date()) =>
   new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)
 
 /**
- * The top of Home: date, greeting, one line on what is going on, and a box that sends straight to
- * Jizza. Suggestions fill the box; pressing Ask starts a new chat with the words already sent.
+ * The top of Home (redesign 2026-12): one dark band that says what is going on in a sentence and
+ * sends straight to Jizza. Suggestions fill the box; Ask starts a new chat with the words already sent.
  */
-export function HomeHero({ title, summary, suggestions, agents, badge }: {
+export function HomeHero({ status, title, headline, suggestions, live }: {
+  /** The small line above the greeting, e.g. "4 agents ready · 11 jobs moving at Tasker Org". */
+  status: ReactNode
   title: string
-  summary: ReactNode
+  /** The second line, in the accent colour: what needs the person. */
+  headline: ReactNode
   suggestions: string[]
-  agents: AgentDto[]
-  badge?: string
+  live?: boolean
 }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
@@ -38,61 +40,98 @@ export function HomeHero({ title, summary, suggestions, agents, badge }: {
     void store.send(q)
     navigate('/chat')
   }
-  const shown = agents.filter(a => (a.status ?? 'active') !== 'archived').slice(0, 5)
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-600 to-violet-600 px-6 py-7 text-white shadow-lg sm:px-10 sm:py-9">
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-fuchsia-400/20 blur-3xl" />
-      <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-white/75">
-            <span>{today()}</span>
-            {badge && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs text-white">{badge}</span>}
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-          <p className="mt-2 max-w-2xl text-base text-white/85">{summary}</p>
-          <form onSubmit={e => { e.preventDefault(); ask(text) }}
-            className="mt-6 flex max-w-3xl items-center gap-2 rounded-2xl bg-white p-2 pl-4 shadow-xl ring-1 ring-black/5 focus-within:ring-4 focus-within:ring-white/30 dark:bg-gray-900">
-            <Sparkles className="h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
-            <input value={text} onChange={e => setText(e.target.value)} aria-label="Ask Jizza"
-              placeholder="Ask Jizza anything, or tell it what to do..."
-              className="min-w-0 flex-1 border-0 bg-transparent py-2 text-base text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 dark:text-gray-100" />
-            <button type="submit" disabled={!text.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-40">
-              Ask <ArrowUp className="h-4 w-4" aria-hidden />
-            </button>
-          </form>
-          {suggestions.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {suggestions.map(s => (
-                <button key={s} type="button" onClick={() => setText(s)}
-                  className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-sm text-white backdrop-blur transition hover:bg-white/20">
-                  {s}
-                </button>
-              ))}
-              <Link to="/chat" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-white/85 hover:text-white hover:underline">
-                Open chat <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
-            </div>
-          )}
-        </div>
-        {shown.length > 0 && (
-          <Link to="/agents" className="group hidden flex-col items-end gap-2 lg:flex" aria-label="Your agents">
-            <div className="flex -space-x-3">
-              {shown.map(a => (
-                <span key={a.id} className="rounded-full bg-white p-0.5 shadow-md transition group-hover:-translate-y-0.5" title={a.name}>
-                  <AgentAvatar agent={a} size={48} />
-                </span>
-              ))}
-            </div>
-            <span className="text-sm text-white/80 group-hover:text-white">
-              {shown.length === 1 ? `${shown[0].name} is ready` : `${shown.map(a => a.name).slice(0, 3).join(', ')}${shown.length > 3 ? ' and more' : ''} are ready`}
-            </span>
-          </Link>
-        )}
+    <section className="flex min-w-0 flex-col gap-4 rounded-[22px] bg-[#16151F] px-6 py-7 text-white sm:px-8">
+      <p className="flex items-center gap-2.5 text-sm text-[#C9C3F5]">
+        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${live ? 'bg-emerald-400' : 'bg-gray-500'}`} />
+        <span className="min-w-0">{status}</span>
+        <span className="ml-auto hidden text-xs text-white/50 sm:block">{today()}</span>
+      </p>
+      <h1 className="text-[1.9rem] font-bold leading-tight tracking-tight sm:text-[2.1rem]">
+        {title}<br /><span className="text-[#B7A8FF]">{headline}</span>
+      </h1>
+      <form onSubmit={e => { e.preventDefault(); ask(text) }}
+        className="flex items-center gap-3 rounded-[14px] bg-white p-1.5 pl-4 text-gray-900 focus-within:ring-4 focus-within:ring-white/25">
+        <Sparkles className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
+        <input value={text} onChange={e => setText(e.target.value)} aria-label="Ask Jizza"
+          placeholder="Ask Jizza to do something, or ask it anything"
+          className="min-w-0 flex-1 border-0 bg-transparent py-2.5 text-[15px] text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0" />
+        <button type="submit" disabled={!text.trim()}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-40">
+          Ask <ArrowUp className="h-4 w-4" aria-hidden />
+        </button>
+      </form>
+      <div className="flex flex-wrap items-center gap-2">
+        {suggestions.map(s => (
+          <button key={s} type="button" onClick={() => setText(s)}
+            className="rounded-full border border-[#3B3852] px-3.5 py-1.5 text-[13.5px] text-[#E7E3FF] transition hover:border-[#6E64A8] hover:bg-white/5">
+            {s}
+          </button>
+        ))}
+        <Link to="/chat" className="inline-flex items-center gap-1 px-2 py-1.5 text-[13.5px] font-medium text-[#C9C3F5] hover:text-white">
+          Open chat <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
       </div>
     </section>
   )
+}
+
+/** A white card with a heading, an optional count and a link to the page behind it. */
+export function HomeCard({ title, count, action, children, className = '' }: {
+  title: string; count?: number; action?: ReactNode; children: ReactNode; className?: string
+}) {
+  return (
+    <section aria-label={title} className={`flex min-w-0 flex-col gap-3 rounded-[20px] border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${className}`}>
+      <div className="flex items-center gap-2">
+        <h2 className="text-[1.15rem] font-bold tracking-tight text-gray-900 dark:text-gray-50">{title}</h2>
+        {count !== undefined && count > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-bold text-warn">{count}</span>}
+        <span className="ml-auto">{action}</span>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** What waits on the person as cards, each with a button that opens it where it can be answered. */
+export function NeedsYou({ items, loading, limit = 3 }: { items: WaitItem[]; loading: boolean; limit?: number }) {
+  if (loading) return <div className="space-y-2">{[0, 1].map(i => <div key={i} className="h-20 animate-pulse rounded-[14px] bg-gray-100 dark:bg-gray-800" />)}</div>
+  if (items.length === 0) {
+    return (
+      <div className="flex items-center gap-3 rounded-[14px] border border-gray-100 p-4 dark:border-gray-800">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ok-soft text-ok"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
+        <span>
+          <span className="block font-semibold text-gray-900 dark:text-gray-100">Nothing is waiting for you.</span>
+          <span className="block text-sm text-gray-500 dark:text-gray-400">Approvals, questions and your steps in jobs show up here.</span>
+        </span>
+      </div>
+    )
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      <li className="sr-only" role="status" aria-live="polite">{items.length} waiting for you</li>
+      {items.slice(0, limit).map(item => (
+        <li key={item.id} className="flex flex-col gap-1 rounded-[14px] border border-gray-100 px-3.5 py-3 dark:border-gray-800">
+          <span className="flex items-start gap-2">
+            <span className="min-w-0 flex-1 font-semibold text-gray-900 dark:text-gray-100">{item.title}</span>
+            {item.urgent && <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Urgent</span>}
+          </span>
+          <span className="truncate text-[12.5px] text-gray-500 dark:text-gray-400">
+            {[WAIT_LABEL[item.kind], item.who, item.why, ago(item.at)].filter(Boolean).join(' · ')}
+          </span>
+          <span className="mt-1.5">
+            <Link to={item.to} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-brand-700">
+              {OPEN_WORD[item.kind]}<ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </span>
+        </li>
+      ))}
+      {items.length > limit && <li className="text-sm text-gray-500 dark:text-gray-400">and {items.length - limit} more in your Inbox</li>}
+    </ul>
+  )
+}
+
+const OPEN_WORD: Record<WaitItem['kind'], string> = {
+  approval: 'Review and decide', question: 'Answer', review: 'Review', handoff: 'Do it', failed: 'See what happened', stage: 'Open the job',
 }
 
 const TONES = {

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronsDownUp, ChevronsUpDown, Lock, Network, Plane, Plus, UserX } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Network, Plane, Plus, UserX } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { Button } from '@/components/ui/Button'
 import { LoadError } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
+import { Segmented } from '@/components/ui/blocks'
 import { PERMISSIONS } from '@/lib/permissions'
 import { buildChart, flatten, type SeatEntry, type UnitNode } from '@/organization/model/chart'
 import { dayIn } from '@/organization/model/away'
@@ -22,11 +23,12 @@ import { ChartDialogs, type ChartDialog } from '@/organization/components/ChartD
 import { ChartTree } from '@/organization/components/ChartTree'
 import { Directory } from '@/organization/components/Directory'
 import { SeatNotice } from '@/organization/components/SeatNotice'
-import { askAnAdmin, ChartEmpty, ViewingAs } from '@/organization/components/StatePanels'
+import { ChartEmpty, ViewingAs } from '@/organization/components/StatePanels'
+import { TeamChart } from '@/organization/components/TeamChart'
 
-type View = 'tree' | 'diagram' | 'directory'
+type View = 'chart' | 'tree' | 'diagram' | 'directory'
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'tree', label: 'Tree' }, { id: 'diagram', label: 'Diagram' }, { id: 'directory', label: 'Directory' },
+  { id: 'chart', label: 'Chart' }, { id: 'tree', label: 'List' }, { id: 'diagram', label: 'Map' }, { id: 'directory', label: 'Everyone A–Z' },
 ]
 
 /** The org chart (spec 7.2): a collapsible tree, a diagram and a directory of the same units, seats and people. */
@@ -35,7 +37,7 @@ export function OrgChart() {
   const ws = snapshot?.activeWorkspace.id
   const orgName = snapshot?.activeWorkspace.name ?? 'this organization'
   const [params, setParams] = useSearchParams()
-  const view: View = VIEWS.some(v => v.id === params.get('view')) ? (params.get('view') as View) : 'tree'
+  const view: View = VIEWS.some(v => v.id === params.get('view')) ? (params.get('view') as View) : 'chart'
   const [dialog, setDialog] = useState<ChartDialog | null>(null)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
@@ -102,7 +104,7 @@ export function OrgChart() {
     makeHead: (node: UnitNode, entry: SeatEntry) => {
       setNotice(''); setFailure('')
       updateUnit.mutate({ id: node.unit.id, patch: { headSeatId: entry.seat.id } }, {
-        onSuccess: () => done(`${entry.seat.title} is now the head seat of ${node.unit.name}.`),
+        onSuccess: () => done(`${entry.seat.title} is now the lead of ${node.unit.name}.`),
         onError: err => setFailure(errorText(err)),
       })
     },
@@ -110,44 +112,43 @@ export function OrgChart() {
 
   const empty = chart.units <= 1 && chart.seats === 0
 
+  const people = new Set([...chart.entries.values()].filter(e => e.state === 'filled').map(e => e.seat.holderUserId)).size
+  const openRoles = [...chart.entries.values()].filter(e => e.state !== 'filled').length
+
   return (
     <div className="page">
-      <PageHeader icon={Network} title="Org chart"
-        description={`Teams, seats and the people in them at ${orgName}.`}
+      <PageHeader icon={Network} title="People"
+        badges={<ViewingAs access={access.data} viewOnly={viewOnly} orgName={orgName} />}
+        description={`Everyone at ${orgName}, the teams they are in, and the roles still open.`}
         actions={(
           <>
             {hasSeat && me && (
               <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'away', person: { userId: me, name: myName }, self: true })}>
-                <Plane className="h-4 w-4" />My out of office
+                <Plane className="h-4 w-4" />I'm away…
               </Button>
             )}
             {canTree && root && <Button size="sm" onClick={() => actions.addUnit(root)}><Plus className="h-4 w-4" />Add team</Button>}
           </>
         )} />
-      <ViewingAs access={access.data} />
 
-      <div className="mb-4 space-y-3">
-        {access.data && access.data.seats.length > 0 && (
-          <SeatNotice orgName={orgName} dismissKey={`jizza.org.seat-notice.${ws}.${access.data.userId}`} />
-        )}
-        {unseated && (
-          <div role="note" className="flex items-start gap-2 rounded-lg bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
-            <UserX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>
-              You are a member with no seat yet. You can see the org chart; jobs come from seats.{' '}
-              {canSeats ? 'Use "Seat a person" on a vacant seat to take it.' : `Ask an Admin of ${orgName} to seat you.`}
-            </p>
-          </div>
-        )}
-        {viewOnly && (
-          <div role="note" className="flex items-start gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>You can look at the chart but not change it. {askAnAdmin(orgName)}</p>
-          </div>
-        )}
-        {notice && <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950/40 dark:text-green-300">{notice}</p>}
-        {failure && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-300">{failure}</p>}
-      </div>
+      {(notice || failure || unseated || (access.data && access.data.seats.length > 0)) && (
+        <div className="mb-4 space-y-2">
+          {access.data && access.data.seats.length > 0 && (
+            <SeatNotice orgName={orgName} dismissKey={`jizza.org.seat-notice.${ws}.${access.data.userId}`} />
+          )}
+          {unseated && (
+            <div role="note" className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              <UserX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>
+                You don't have a role here yet, so no jobs come to you.{' '}
+                {canSeats ? 'Use "Assign" on an open role to take it.' : `Ask an Admin of ${orgName} to give you one.`}
+              </p>
+            </div>
+          )}
+          {notice && <p role="status" className="rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{notice}</p>}
+          {failure && <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{failure}</p>}
+        </div>
+      )}
 
       {empty ? (
         <ChartEmpty onAddUnit={canTree && root ? () => actions.addUnit(root) : undefined}
@@ -155,23 +156,28 @@ export function OrgChart() {
           templatesHref={access.can(PERMISSIONS.ORG_TEMPLATES_INSTALL) ? TEMPLATES_PATH : undefined} />
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Chart view" className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
-              {VIEWS.map(v => (
-                <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}
-                  className={`rounded-md px-3 py-1 text-sm font-medium ${view === v.id ? 'bg-brand-100/70 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100'}`}>
-                  {v.label}
-                </button>
-              ))}
-            </div>
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
+              <span><b className="text-lg text-gray-900 dark:text-gray-50">{people}</b> {people === 1 ? 'person' : 'people'}</span>
+              <span aria-hidden="true" className="text-gray-300 dark:text-gray-600">·</span>
+              <span><b className="text-lg text-gray-900 dark:text-gray-50">{chart.units}</b> {chart.units === 1 ? 'team' : 'teams'}</span>
+              {openRoles > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-gray-300 dark:text-gray-600">·</span>
+                  <button type="button" onClick={() => setView('directory')} className="text-warn hover:underline"><b className="text-lg">{openRoles}</b> open {openRoles === 1 ? 'role' : 'roles'}</button>
+                </>
+              )}
+            </p>
             {view === 'tree' && (
-              <>
+              <span className="flex gap-1">
                 <Button size="sm" variant="ghost" onClick={() => setCollapsed(new Set(nodes.map(n => n.unit.id)))}><ChevronsDownUp className="h-4 w-4" />Collapse all</Button>
                 <Button size="sm" variant="ghost" onClick={() => setCollapsed(new Set())}><ChevronsUpDown className="h-4 w-4" />Expand all</Button>
-              </>
+              </span>
             )}
-            <span className="text-xs text-gray-500 dark:text-gray-400">{chart.units} {chart.units === 1 ? 'team' : 'teams'}, {chart.seats} {chart.seats === 1 ? 'seat' : 'seats'}</span>
+            <span className="flex-1" />
+            <Segmented label="Chart view" options={VIEWS} value={view} onChange={setView} />
           </div>
+          {view === 'chart' && <TeamChart roots={chart.roots} actions={actions} />}
           {view === 'tree' && <ChartTree roots={chart.roots} collapsed={collapsed} toggle={toggle} actions={actions} />}
           {view === 'diagram' && <ChartDiagram roots={chart.roots} onOpen={openInTree} />}
           {view === 'directory' && <Directory chart={chart} members={tree.data.members} />}

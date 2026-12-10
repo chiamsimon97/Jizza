@@ -76,7 +76,7 @@ function PositionForm({ row, levels, onClose, onDone }: Common & { row?: MatrixR
 
   return (
     <Dialog open size="lg" title={row ? `Edit ${row.position.name}` : 'Add a job title'} onClose={onClose}
-      description="Every seat with this job title gets what you tick here. It never goes beyond the person's account role.">
+      description="Every role with this job title gets what you tick here. It never goes beyond the person's account role.">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Name"><input className={fieldClass} value={name} onChange={e => setName(e.target.value)} autoFocus required maxLength={80} /></Field>

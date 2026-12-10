@@ -75,7 +75,7 @@ function TitleRow({ row, onEdit, onRemove }: { row: MatrixRow; onEdit?: (row: Ma
         <p className="font-medium text-gray-900 dark:text-gray-100">{row.position.name}</p>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           <UsersRound className="h-3.5 w-3.5" aria-hidden="true" />
-          {row.seats === 0 ? 'No one seated yet' : `${row.seats} ${row.seats === 1 ? 'seat' : 'seats'}`}
+          {row.seats === 0 ? 'Nobody in it yet' : `${row.seats} ${row.seats === 1 ? 'role' : 'roles'}`}
           <span aria-hidden="true">·</span>
           Reaches: {scopeLabel(row.position.scope)}
         </p>

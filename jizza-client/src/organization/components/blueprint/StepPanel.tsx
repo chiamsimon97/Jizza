@@ -130,7 +130,7 @@ export function StepPanel({ node, graph, startForm, handBack, org, teamBlueprint
       )}
 
       {node.kind === 'notify' && (
-        <Section title="Whom to tell" hint="Seats or teams. It tells them once and carries on at once.">
+        <Section title="Whom to tell" hint="Roles or teams. It tells them once and carries on at once.">
           <NotifyEditor node={node} org={org} fields={known} readOnly={readOnly} onChange={to => cfg({ to })} />
         </Section>
       )}
@@ -164,7 +164,7 @@ function Who({ node, org, fields, readOnly, onTarget, onRule, onPositions }: {
   const queue = rule === 'team_queue'
   return (
     <>
-      <Section title="Who it is for" hint="A seat, a team, the poster’s manager, a field of the job, or a routing table.">
+      <Section title="Who it is for" hint="A role, a team, the poster’s manager, a field of the job, or a routing table.">
         <TargetEditor value={target} onChange={onTarget} org={org} fields={fields} readOnly={readOnly} />
       </Section>
       <Section title="How it is given out">
@@ -310,7 +310,7 @@ function NotifyEditor({ node, org, fields, readOnly, onChange }: {
       {!readOnly && (
         <button type="button" onClick={() => onChange([...to, { kind: 'unit' }])}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 hover:text-brand-700 dark:text-gray-300">
-          <Plus className="h-3.5 w-3.5" />Add a seat or team
+          <Plus className="h-3.5 w-3.5" />Add a role or team
         </button>
       )}
     </div>

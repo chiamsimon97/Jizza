@@ -30,7 +30,7 @@ export function PagesHome() {
   const waiting = reviews.data?.length ?? 0
 
   return (
-    <div className="page max-w-6xl">
+    <div className="page">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Pages</h1>

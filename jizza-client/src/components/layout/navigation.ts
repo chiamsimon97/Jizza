@@ -310,3 +310,24 @@ export function isSettingsPath(pathname: string): boolean {
   // An app's own editor (/connectors/<service> or /connectors/mcp/<server>) opens inside Settings too.
   return path === '/settings' || path.startsWith('/settings/') || path.startsWith('/connectors/') || SETTINGS_SECTIONS_OUTSIDE.includes(path)
 }
+
+export interface MenuSection { title: string | null; hubs: NavHub[] }
+
+const ORG_SECTION = new Set(['work', 'people', 'blueprints', 'organization'])
+
+/**
+ * The menu in sections (redesign 2026-12). An Organization account reads as two places: the organization's
+ * own work (Jobs, People, Blueprints, Organization) and the person's own (My agents). Home and the Inbox sit
+ * above both. Other accounts keep one plain list.
+ */
+export function menuSections(main: NavHub[], snapshot: AuthorizationSnapshot | undefined): MenuSection[] {
+  if (snapshot?.activeWorkspace.type !== 'ORGANIZATION') return [{ title: null, hubs: main }]
+  const top = main.filter(h => !ORG_SECTION.has(h.id) && h.id !== 'agents')
+  const org = main.filter(h => ORG_SECTION.has(h.id))
+  const you = main.filter(h => h.id === 'agents').map(h => ({ ...h, label: 'My agents' }))
+  return [
+    { title: null, hubs: top },
+    ...(org.length ? [{ title: 'Organization', hubs: org }] : []),
+    ...(you.length ? [{ title: 'You', hubs: you }] : []),
+  ]
+}

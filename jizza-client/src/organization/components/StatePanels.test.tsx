@@ -27,7 +27,7 @@ describe('StatePanels', () => {
     render(<ChartEmpty onAddUnit={onUnit} onAddSeat={onSeat} />)
     expect(screen.getByText('Start from a template or add your first team.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add a team' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a role' }))
     expect(onUnit).toHaveBeenCalled(); expect(onSeat).toHaveBeenCalled()
   })
 
@@ -38,17 +38,19 @@ describe('StatePanels', () => {
     expect(screen.queryByRole('link', { name: 'Choose a template' })).not.toBeInTheDocument()
   })
 
-  it('says whose seats the page is drawn for', () => {
+  it('says whose roles the page is drawn for, as a pill', () => {
     const { rerender } = render(<ViewingAs access={accessView()} />)
-    expect(screen.getByText('Viewing as your seats: CEO in Acme Soft')).toBeInTheDocument()
+    expect(screen.getByText('You: CEO')).toHaveAttribute('title', 'Drawn for your roles: CEO in Acme Soft')
     rerender(<ViewingAs access={accessView({ seats: [], role: 'USER' })} />)
-    expect(screen.getByText('Viewing as a member with no seat yet')).toBeInTheDocument()
-    // The Owner needs no seat to manage, so the line says so instead of calling them a member.
+    expect(screen.getByText('You: no role yet')).toBeInTheDocument()
+    // The Owner needs no role to manage, so the pill says so instead of calling them a member.
     rerender(<ViewingAs access={accessView({ seats: [] })} />)
-    expect(screen.getByText('Viewing as the Owner. You can manage everything here without a seat.')).toBeInTheDocument()
+    expect(screen.getByText('You: Owner, sees everything')).toBeInTheDocument()
     rerender(<ViewingAs access={accessView({ seats: [], role: 'ADMIN' })} />)
-    expect(screen.getByText('Viewing as an Admin with no seat yet')).toBeInTheDocument()
+    expect(screen.getByText('You: Admin, no role yet')).toBeInTheDocument()
+    rerender(<ViewingAs access={accessView()} viewOnly orgName="Acme" />)
+    expect(screen.getByText('View only')).toHaveAttribute('title', 'You can look but not change. Ask an Admin of Acme.')
     rerender(<ViewingAs access={undefined} />)
-    expect(screen.queryByText(/Viewing as/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/You:/)).not.toBeInTheDocument()
   })
 })

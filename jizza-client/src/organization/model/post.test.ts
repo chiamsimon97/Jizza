@@ -19,8 +19,8 @@ describe('which blueprints can be started', () => {
   })
 })
 
-describe('which seat a job is posted from', () => {
-  it('takes the only seat, asks when there are several, and allows none for the Owner', () => {
+describe('which role a job is posted from', () => {
+  it('takes the only role, asks when there are several, and allows none for the Owner', () => {
     expect(seatToPostFrom([], '')).toEqual({ seatId: null, mustChoose: false })
     expect(seatToPostFrom([seat('s1')], '')).toEqual({ seatId: 's1', mustChoose: false })
     expect(seatToPostFrom([seat('s1'), seat('s2')], '')).toEqual({ seatId: null, mustChoose: true })
@@ -49,12 +49,12 @@ describe('the post-a-job form', () => {
     expect(postErrors({ ...base, wantedBy: '2026-12-16' }, fields, [], NOW).wantedBy).toBeUndefined()
   })
 
-  it('asks which seat when the person holds several', () => {
-    expect(postErrors(base, fields, [seat('s1'), seat('s2')], NOW).seat).toBe('Choose which seat you post from.')
+  it('asks which role when the person holds several', () => {
+    expect(postErrors(base, fields, [seat('s1'), seat('s2')], NOW).seat).toBe('Choose which role you post from.')
     expect(postErrors({ ...base, fromSeatId: 's2' }, fields, [seat('s1'), seat('s2')], NOW).seat).toBeUndefined()
   })
 
-  it('sends the typed values, the chosen seat, and confidential only when the blueprint allows it', () => {
+  it('sends the typed values, the chosen role, and confidential only when the blueprint allows it', () => {
     const form = { ...base, priority: 'urgent' as const, wantedBy: '2026-12-18', confidential: true, fromSeatId: 's2' }
     const seats = [seat('s1'), seat('s2')]
     expect(postPayload(form, fields, seats, true)).toEqual({

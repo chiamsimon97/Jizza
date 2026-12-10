@@ -22,7 +22,7 @@ export function seatState(seat: OrgSeat): SeatState {
   return 'planned'
 }
 
-/** The words under a seat's state: "Vacant seat", "for Kavya, invitation sent". */
+/** The words under a seat's state: "Open role, nobody yet", "for Kavya, invitation sent". */
 export function seatStateLine(seat: OrgSeat): string {
   const who = seat.plannedHolderName ?? seat.plannedHolderEmail ?? ''
   switch (seatState(seat)) {
@@ -30,7 +30,7 @@ export function seatStateLine(seat: OrgSeat): string {
     case 'invited': return `for ${who}, invitation sent`
     case 'expired': return `for ${who}, invitation expired`
     case 'planned': return seat.plannedHolderEmail ? `for ${who}, no invitation waiting` : `for ${who}, no account`
-    default: return 'Vacant seat'
+    default: return 'Open role, nobody yet'
   }
 }
 

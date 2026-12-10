@@ -47,7 +47,7 @@ export function RepeatsCard({ blueprintId, startForm, published }: { blueprintId
           <Button size="sm" variant="secondary" onClick={() => setEditing({ id: null, form: emptyRepeat(mySeats[0].id) })}><Plus className="h-4 w-4" />New repeat</Button>
         )}
       </div>
-      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">A job is posted for you on a schedule, as the holder of the seat you choose. If that seat is empty on the day, nothing is posted.</p>
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">A job is posted for you on a schedule, as the holder of the role you choose. If that role is open on the day, nothing is posted.</p>
       {!published && <p className="mb-2 text-xs text-gray-600 dark:text-gray-400">Publish the blueprint before adding a repeat.</p>}
       {list.isPending && <div role="status" className="py-3"><Spinner /><span className="sr-only">Loading repeats</span></div>}
       {list.isError && <LoadError what="the repeats" onRetry={() => void list.refetch()} />}
@@ -59,7 +59,7 @@ export function RepeatsCard({ blueprintId, startForm, published }: { blueprintId
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-gray-900 dark:text-gray-100">{r.title} {r.templateOrigin && <Badge variant="info">From a template</Badge>}</p>
                 <p className="text-xs text-gray-600 dark:text-gray-400">
-                  {scheduleText(r.schedule)}, from {r.fromSeatTitle ?? 'a seat'}{r.fromHolder ? ` (${r.fromHolder})` : ' (empty)'}.
+                  {scheduleText(r.schedule)}, from {r.fromSeatTitle ?? 'a role'}{r.fromHolder ? ` (${r.fromHolder})` : ' (empty)'}.
                   {r.on && r.nextAt ? ` Next: ${dateText(r.nextAt.slice(0, 10))}.` : ' Off.'}
                   {r.lastPostedAt ? ` Last posted ${dateText(r.lastPostedAt.slice(0, 10))}.` : ''}
                 </p>
@@ -96,7 +96,7 @@ function RepeatDialog({ blueprintId, id, initial, startForm, seats, currentSeat,
   const requiredKeys = startForm.filter(f => f.required).map(f => f.key)
   const problem = repeatProblem(form, requiredKeys)
   const hasSeat = seats.some(s => s.id === form.fromSeatId)
-  const seatChoices = hasSeat || !currentSeat ? seats : [{ id: form.fromSeatId, label: currentSeat.fromSeatTitle ?? 'Another seat' }, ...seats]
+  const seatChoices = hasSeat || !currentSeat ? seats : [{ id: form.fromSeatId, label: currentSeat.fromSeatTitle ?? 'Another role' }, ...seats]
 
   return (
     <Dialog open size="lg" title={id ? 'Edit repeat' : 'New repeat'} onClose={onClose}
@@ -117,7 +117,7 @@ function RepeatDialog({ blueprintId, id, initial, startForm, seats, currentSeat,
             <Field label="Day of the month"><input type="number" min={1} max={31} className={fieldClass} value={form.day} onChange={e => set({ day: Number(e.target.value) })} /></Field>
           )}
         </div>
-        <Field label="Post it from" hint="Only your own seats.">
+        <Field label="Post it from" hint="Only your own roles.">
           <select className={fieldClass} value={form.fromSeatId} onChange={e => set({ fromSeatId: e.target.value })}>
             {seatChoices.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>

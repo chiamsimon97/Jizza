@@ -121,7 +121,7 @@ describe('AwayDialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining('cleared')))
   })
 
-  it('sets another person’s leave with their id, for someone with the seats permission', async () => {
+  it('sets another person’s leave with their id, for someone with the roles permission', async () => {
     const { previewCall, setOther, setMine } = open({ self: false })
     expect(await screen.findByRole('dialog', { name: 'Out of office for Ravi Kumar' })).toBeInTheDocument()
     await dates('2026-12-01', '2026-12-12')
@@ -137,9 +137,9 @@ describe('AwayDialog', () => {
 
   it('shows the reason when saving is refused', async () => {
     const { setMine } = open()
-    setMine.mockRejectedValue(new Error('This person has no seat yet, so there is nothing to cover.'))
+    setMine.mockRejectedValue(new Error('This person has no role yet, so there is nothing to cover.'))
     await dates('2026-12-01', '2026-12-12')
     fireEvent.click(await screen.findByRole('button', { name: /Save the leave/ }))
-    expect(await screen.findByText('This person has no seat yet, so there is nothing to cover.')).toBeInTheDocument()
+    expect(await screen.findByText('This person has no role yet, so there is nothing to cover.')).toBeInTheDocument()
   })
 })

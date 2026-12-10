@@ -53,7 +53,7 @@ describe('Sidebar', () => {
   it('groups an Organization Owner\'s pages under Organization', () => {
     const nav = renderSidebar(makeSnapshot('ORGANIZATION', 'OWNER'))
     const labels = nav.getAllByRole('link').map(l => l.textContent)
-    expect(labels).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
+    expect(labels).toEqual(['Home', 'Inbox', 'Organization', 'My agents'])
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/members')
   })
 
@@ -91,5 +91,18 @@ describe('Sidebar', () => {
     renderWithSnapshot(<Sidebar collapsed={false} onToggleCollapsed={() => {}} />, makeSnapshot('ORGANIZATION', 'ADMIN'))
     expect(screen.getByRole('button', { name: 'Open account menu' })).toHaveAttribute('title', 'Acme · Private organization · Admin')
     expect(screen.queryByText('Super Admin')).not.toBeInTheDocument()
+  })
+})
+
+describe('Sidebar sections', () => {
+  it('puts an organization\'s own pages under Organization and the person\'s agents under You', () => {
+    const nav = renderSidebar(makeSnapshot('ORGANIZATION', 'OWNER'))
+    expect(within(nav.getByRole('group', { name: 'Organization' })).getByRole('link', { name: 'Organization' })).toBeInTheDocument()
+    expect(within(nav.getByRole('group', { name: 'You' })).getByRole('link', { name: 'My agents' })).toHaveAttribute('href', '/agents')
+  })
+
+  it('keeps one plain list for an Individual account', () => {
+    const nav = renderSidebar(makeSnapshot('PERSONAL'))
+    expect(nav.queryByRole('group', { name: 'You' })).toBeNull()
   })
 })

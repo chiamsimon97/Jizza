@@ -5,12 +5,12 @@ import { acmeTree } from '@/organization/model/fixtures'
 import { ChartDiagram } from './ChartDiagram'
 
 describe('ChartDiagram', () => {
-  it('draws every team with the .org-tree styles, its kind, head and seat count', () => {
+  it('draws every team with the .org-tree styles, its kind, head and role count', () => {
     const { container } = render(<ChartDiagram roots={buildChart(acmeTree()).roots} onOpen={() => {}} />)
     expect(container.querySelector('.org-tree')).not.toBeNull()
     expect(container.querySelectorAll('.org-tree li')).toHaveLength(4)
     expect(screen.getByRole('button', { name: 'Acme Soft, open in the tree' })).toHaveTextContent('Head: Asha Rao (CEO)')
-    expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toHaveTextContent('5 seats')
+    expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toHaveTextContent('5 roles')
     expect(screen.getByRole('button', { name: 'Architecture guild, open in the tree' })).toHaveTextContent('Guild')
   })
 
@@ -30,10 +30,10 @@ describe('ChartDiagram', () => {
     expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toBeInTheDocument()
   })
 
-  it('says a vacant head seat in words', () => {
+  it('says a vacant lead in words', () => {
     const tree = acmeTree()
     tree.units[2] = { ...tree.units[2], headSeatId: 's-vac' }
     render(<ChartDiagram roots={buildChart(tree).roots} onOpen={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toHaveTextContent('Head: vacant seat')
+    expect(screen.getByRole('button', { name: 'Backend, open in the tree' })).toHaveTextContent('Head: open role')
   })
 })

@@ -65,8 +65,8 @@ describe('the badge', () => {
     expect(badgeText(7)).toBe('7')
     expect(badgeText(100)).toBe('99+')
   })
-  it('names the seat, or says there is none', () => {
-    expect(seatLine({ seatTitle: 'Business Analyst' })).toBe('Your seat: Business Analyst')
-    expect(seatLine({ seatTitle: null })).toBe('You have no seat here yet')
+  it('names the role, or says there is none', () => {
+    expect(seatLine({ seatTitle: 'Business Analyst' })).toBe('Your role: Business Analyst')
+    expect(seatLine({ seatTitle: null })).toBe('You have no role here yet')
   })
 })

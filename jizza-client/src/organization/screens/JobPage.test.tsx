@@ -166,7 +166,7 @@ describe('Job page, Full view', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Fill in: user stories.')
   })
 
-  it('notes a step held by a stand-in, a vacant seat, and a step nobody could take', async () => {
+  it('notes a step held by a stand-in, an open role, and a step nobody could take', async () => {
     open(jobView({
       stages: [
         stageView('r1', 'a', 'A', { badge: 'acting for someone', assigneeName: 'Meera' }),
@@ -174,12 +174,12 @@ describe('Job page, Full view', () => {
         stageView('r3', 'c', 'C', { enteredAt: '2026-12-03T04:00:00Z', assigneeName: 'Asha Rao' }),
       ],
       events: [
-        event('entered', { badge: 'vacant seat' }, { stageRunId: 'r2' }),
+        event('entered', { badge: 'open role' }, { stageRunId: 'r2' }),
         event('entered', { badge: 'account Owner' }, { stageRunId: 'r3' }),
       ],
     }))
     expect(await screen.findByText('Acting for someone.')).toBeInTheDocument()
-    expect(screen.getByText('The seat is vacant. It is held for now by the head of the team.')).toBeInTheDocument()
+    expect(screen.getByText('The role is open. It is held for now by the head of the team.')).toBeInTheDocument()
     expect(screen.getByText('Nobody else could take this step, so it went to the account Owner.')).toBeInTheDocument()
   })
 

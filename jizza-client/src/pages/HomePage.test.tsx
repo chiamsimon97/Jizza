@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { renderWithSnapshot, makeSnapshot } from '@/test/utils'
 import { HomePage } from './HomePage'
 import { lastSevenDays } from '@/components/home/homeParts'
@@ -29,23 +29,34 @@ describe('Home', () => {
     expect(screen.getByRole('link', { name: /Open chat/ })).toHaveAttribute('href', '/chat')
     expect(screen.getByRole('textbox', { name: 'Ask Jizza' })).toBeInTheDocument()
     expect(await screen.findByText('Book tickets')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Waiting for you\s*1/ })).toHaveAttribute('href', '/tasks/waiting')
+    expect(screen.getByRole('link', { name: /^1\s*Waiting for you/ })).toHaveAttribute('href', '/tasks/waiting')
+    expect(screen.getByText(/1 thing needs you/)).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Jizza' })).toHaveAttribute('href', '/agents/j')
-    expect(await screen.findByText('Zoho CRM: not working right now')).toBeInTheDocument()
+    expect(await screen.findByText('Zoho CRM not working')).toBeInTheDocument()
   })
 
-  it('shows an organization its open Jobs and the ones nobody has picked up', async () => {
+  it('shows an organization where work is on each blueprint, what is late and what is coming up', async () => {
     vi.spyOn(notificationsApi, 'list').mockResolvedValue([])
-    vi.spyOn(organizationApi, 'jobs').mockResolvedValue({ limit: 8, offset: 0, items: [
-      { id: 'j1', number: 'JOB-1', title: 'Saved carts', status: 'open', priority: 'normal', stations: ['Review · queue'] },
-      { id: 'j2', number: 'JOB-2', title: 'Dark mode', status: 'open', priority: 'urgent', stations: ['Build · Priya'] },
+    vi.spyOn(agentsApi, 'list').mockResolvedValue([])
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString()
+    const past = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    vi.spyOn(organizationApi, 'jobs').mockResolvedValue({ limit: 50, offset: 0, items: [
+      { id: 'j1', number: 'JOB-1', title: 'Saved carts', status: 'open', priority: 'normal', stations: ['Review · queue'], wantedBy: soon },
+      { id: 'j2', number: 'JOB-2', title: 'Dark mode', status: 'open', priority: 'urgent', stations: ['Build · Priya'], wantedBy: past },
     ] } as never)
+    vi.spyOn(organizationApi, 'panel').mockResolvedValue({ openJobs: 2, truncated: false, at: new Date().toISOString(), lines: [{
+      blueprintId: 'bp', name: 'Feature idea', kind: 'company', version: 1,
+      stations: [{ id: 'rev', label: 'Review', kind: 'stage', next: ['build'], older: false }, { id: 'build', label: 'Build', kind: 'stage', next: [], older: false }],
+      jobs: [{ jobId: 'j1', stationId: 'rev', clock: 'on_track', title: 'Saved carts' }, { jobId: 'j2', stationId: 'build', clock: 'on_track', title: 'Dark mode' }] as never,
+    }] })
     renderWithSnapshot(<HomePage />, makeSnapshot('ORGANIZATION', 'OWNER'))
     expect(await screen.findByText('Nothing is waiting for you.')).toBeInTheDocument()
-    expect(await screen.findByText('Dark mode')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Waiting for someone to pick up' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'JOB-1 · Saved carts' })).toHaveAttribute('href', '/work/jobs/j1')
-    expect(screen.getByRole('link', { name: /Urgent\s*1/ })).toHaveAttribute('href', '/work/jobs')
+    const flow = await screen.findByRole('region', { name: 'Where work is right now' })
+    expect(await within(flow).findByText('Feature idea')).toBeInTheDocument()
+    expect(within(flow).getByText('Review · 1')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /^2\s*Jobs moving\s*1 urgent/ })).toHaveAttribute('href', '/work/jobs')
+    expect(screen.getByRole('link', { name: /^1\s*Late\s*Dark mode/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Saved carts/ })).toHaveAttribute('href', '/work/jobs/j1')
   })
 
   it('fills the ask box from a suggestion and sends it to a new chat', async () => {

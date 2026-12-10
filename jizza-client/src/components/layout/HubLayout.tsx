@@ -24,7 +24,7 @@ export function HubLayout({ hub: id }: { hub: HubId }) {
   return (
     // The page below keeps its own width; the tabs take the same width and the page's top gap shrinks.
     <div className="[&>.page]:pt-4">
-      <div className={`mx-auto w-full px-4 pt-4 sm:px-6 lg:px-8 ${wide ? '' : 'max-w-6xl'}`}>
+      <div className={`mx-auto w-full px-4 pt-4 sm:px-6 lg:px-8 xl:px-10 ${wide ? '' : 'max-w-[1680px]'}`}>
         <nav aria-label={hub.label}
           className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
           {hub.tabs.map(tab => {

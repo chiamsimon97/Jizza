@@ -130,7 +130,7 @@ describe('Job titles and access: editing a job title', () => {
     const dialog = await edit('Team Head')
     expect(dialog.getByRole('checkbox', { name: /^See the org chart/ })).toBeChecked()
     expect(dialog.getByRole('checkbox', { name: /^Post jobs/ })).not.toBeChecked()
-    expect(dialog.getByLabelText('How far Manage seats reaches')).toHaveValue('ORG')
+    expect(dialog.getByLabelText('How far Manage roles reaches')).toHaveValue('ORG')
     fireEvent.change(dialog.getByLabelText(/^How far it reaches/), { target: { value: 'UNIT' } })
     fireEvent.click(dialog.getByRole('checkbox', { name: /^See blueprints/ }))
     fireEvent.change(dialog.getByLabelText('How far See blueprints reaches'), { target: { value: 'SUBTREE' } })
@@ -187,11 +187,11 @@ describe('Job titles and access: editing a job title', () => {
 
   it('removes a job title, and shows why when the server refuses', async () => {
     open()
-    const del = vi.spyOn(organizationApi, 'deletePosition').mockRejectedValueOnce(problem(409, 'This job title is used by 2 seats. Give those seats another job title first.'))
+    const del = vi.spyOn(organizationApi, 'deletePosition').mockRejectedValueOnce(problem(409, 'This job title is used by 2 roles. Give those roles another job title first.'))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Software Engineer' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Remove Software Engineer' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Remove job title' }))
-    expect(await dialog.findByRole('alert')).toHaveTextContent('This job title is used by 2 seats. Give those seats another job title first.')
+    expect(await dialog.findByRole('alert')).toHaveTextContent('This job title is used by 2 roles. Give those roles another job title first.')
     del.mockResolvedValue(undefined)
     fireEvent.click(dialog.getByRole('button', { name: 'Remove job title' }))
     expect(await screen.findByText('Removed the Software Engineer job title.')).toBeInTheDocument()
@@ -261,7 +261,7 @@ describe('Job titles and access: Check a person', () => {
     seatId: 's-lead', seatTitle: 'Team Head', unitId: 'u-back', unitName: 'Backend', ...over,
   })
   const blocked: AccessBlocked = {
-    permission: 'org_seats_manage', label: 'Manage seats', scope: 'ORG', positionName: 'Team Head', seatTitle: 'Team Head', role: 'DEVELOPER',
+    permission: 'org_seats_manage', label: 'Manage roles', scope: 'ORG', positionName: 'Team Head', seatTitle: 'Team Head', role: 'DEVELOPER',
     reason: 'The account role developer does not allow this permission, so the job title cannot give it.',
   }
   const ravi = accessView({
@@ -293,8 +293,8 @@ describe('Job titles and access: Check a person', () => {
     const view = within(await screen.findByRole('table', { name: 'Access of Ravi Kumar' }))
     const seeChart = view.getByRole('row', { name: /See the org chart/ })
     expect(seeChart).toHaveTextContent('Granted, own team and below (Backend)')
-    expect(seeChart).toHaveTextContent('Team Head (seat Team Head)')
-    const seats = view.getByRole('row', { name: /Manage seats/ })
+    expect(seeChart).toHaveTextContent('Team Head (role Team Head)')
+    const seats = view.getByRole('row', { name: /Manage roles/ })
     expect(seats).toHaveTextContent('Blocked')
     expect(seats).toHaveTextContent('The account role developer does not allow this permission, so the job title cannot give it.')
     expect(view.getByRole('row', { name: /Post jobs/ })).toHaveTextContent('Not given')
@@ -305,14 +305,14 @@ describe('Job titles and access: Check a person', () => {
     expect(screen.getByText('Account role: Developer')).toBeInTheDocument()
   })
 
-  it('explains an Admin with no seat', async () => {
+  it('explains an Admin with no role', async () => {
     open()
     await check(accessView({
       userId: 'u-nikhil', email: 'nikhil@acme.test', displayName: 'Nikhil Verma', role: 'ADMIN', seats: [], permissions: ['org_tree_view'],
       grants: [grant({ scope: 'ORG', source: 'ADMIN', positionName: 'Admin', seatId: null, seatTitle: null, unitId: null, unitName: null })],
     }))
-    expect(await screen.findByText('No seat yet')).toBeInTheDocument()
-    expect(screen.getByText(/An Admin with no seat sees the structure and no job/)).toBeInTheDocument()
+    expect(await screen.findByText('No role yet')).toBeInTheDocument()
+    expect(screen.getByText(/An Admin with no role sees the structure and no job/)).toBeInTheDocument()
     const view = within(screen.getByRole('table', { name: 'Access of Nikhil Verma' }))
     expect(view.getByRole('row', { name: /See the org chart/ })).toHaveTextContent('Admin, without a job title')
   })

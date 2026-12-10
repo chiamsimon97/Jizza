@@ -98,7 +98,7 @@ export function ImportCard() {
 
       <div className="border-t border-gray-100 pt-3 dark:border-gray-800">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Invite everyone planned</h3>
-        <p className="text-xs text-gray-600 dark:text-gray-400">Asks each planned person to join their seat. Invitations go out a few at a time, within the hourly limit.</p>
+        <p className="text-xs text-gray-600 dark:text-gray-400">Asks each planned person to join their role. Invitations go out a few at a time, within the hourly limit.</p>
         {p && p.state !== 'none' && (
           <div className="mt-2 space-y-1">
             <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
