@@ -25,7 +25,7 @@ describe('SeatStatus', () => {
     expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
   })
 
-  it('says who a seat is planned for and what became of the invitation', () => {
+  it('says who a role is planned for and what became of the invitation', () => {
     show(seat('a', 'u', 'QA', { plannedHolderName: 'Kavya', plannedHolderEmail: 'k@acme.test', invited: true }))
     expect(screen.getByText('for Kavya, invitation sent')).toBeInTheDocument()
   })
@@ -40,7 +40,7 @@ describe('SeatStatus', () => {
     expect(screen.getByText('for Aarav, no account')).toBeInTheDocument()
   })
 
-  it('shows nothing for a filled seat', () => {
+  it('shows nothing for a filled role', () => {
     const { container } = render(<SeatStatus seat={seat('a', 'u', 'QA', { holderUserId: 'x' })} state="filled" />)
     expect(container).toBeEmptyDOMElement()
   })
@@ -53,9 +53,9 @@ describe('SeatAvatar and HeadBadge', () => {
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('draws a dashed circle for a vacant seat, and labels the head in words', () => {
+  it('draws a dashed circle for an open role, and labels the head in words', () => {
     const { container } = render(<><SeatAvatar vacant /><HeadBadge /></>)
     expect(container.querySelector('.border-dashed')).not.toBeNull()
-    expect(screen.getByText('Head seat')).toBeInTheDocument()
+    expect(screen.getByText('Leads')).toBeInTheDocument()
   })
 })

@@ -48,7 +48,7 @@ describe('TeamChart', () => {
     const a = actions()
     const { chart } = renderChart(a)
     fireEvent.click(screen.getByRole('button', { name: 'Backend · 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Seat a person in Backend Engineer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Assign someone to Backend Engineer' }))
     expect(a.seatPerson).toHaveBeenCalledWith(chart.entries.get('s-vac'))
     expect(screen.queryByRole('button', { name: 'Hand over Team Head' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More for Ravi Kumar' }))
@@ -58,6 +58,6 @@ describe('TeamChart', () => {
 
   it('shows no change buttons to someone who may only look', () => {
     renderChart(actions({ canTree: false, canSeats: false }))
-    expect(screen.queryByRole('button', { name: /Seat a person|Add a|Rename|Move|Archive|More for/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Role a person|Add a|Rename|Move|Archive|More for/ })).not.toBeInTheDocument()
   })
 })

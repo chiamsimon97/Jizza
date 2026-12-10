@@ -85,7 +85,7 @@ export function ChartEmpty({ onAddUnit, onAddSeat, templatesHref }: { onAddUnit?
             </Link>
           )}
           {onAddUnit && <Button size="sm" variant={templatesHref ? 'secondary' : undefined} onClick={onAddUnit}>Add a team</Button>}
-          {onAddSeat && <Button size="sm" variant="secondary" onClick={onAddSeat}>Add a seat</Button>}
+          {onAddSeat && <Button size="sm" variant="secondary" onClick={onAddSeat}>Add a role</Button>}
         </div>
       )}
     </div>

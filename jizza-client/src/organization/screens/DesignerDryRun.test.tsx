@@ -39,9 +39,9 @@ const pretend = () => dryResult({
 
 describe('Designer: health check', () => {
   it('shows the warnings under the check strip, with icon and words', async () => {
-    open(detail(), [{ code: 'single_seat', stage: 'BA', message: 'Backend has one seat and nobody stands in for it.' }])
+    open(detail(), [{ code: 'single_seat', stage: 'BA', message: 'Backend has one role and nobody stands in for it.' }])
     const card = await screen.findByRole('region', { name: 'Health check' })
-    expect(await within(card).findByText('A team with one seat and no stand-in.')).toBeInTheDocument()
+    expect(await within(card).findByText('A team with one role and no stand-in.')).toBeInTheDocument()
     expect(card).toHaveTextContent('Warning.')
   })
 
@@ -68,7 +68,7 @@ describe('Designer: health check', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish v5' }))
     expect(await screen.findByText(/Published v5\./)).toBeInTheDocument()
     const card = await screen.findByRole('region', { name: 'Health check' })
-    expect(await within(card).findByText('A seat on the route is vacant.')).toBeInTheDocument()
+    expect(await within(card).findByText('A role on the route is open.')).toBeInTheDocument()
     expect(card).toHaveTextContent('did not stop the publish')
     expect(screen.queryByRole('alert')).toBeNull()
   })

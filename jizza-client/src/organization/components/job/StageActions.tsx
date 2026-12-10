@@ -88,7 +88,7 @@ function AskHelp({ busy, onAsk, idPrefix }: { busy: boolean; onAsk: (message: st
         <label htmlFor={`${idPrefix}-help`} className="text-sm font-medium text-gray-700 dark:text-gray-300">What do you need? (optional)</label>
         <input id={`${idPrefix}-help`} className={fieldClass} value={message} onChange={e => setMessage(e.target.value)} />
       </div>
-      <p className="text-xs text-gray-500 dark:text-gray-400">This tells the seat you report to.</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400">This tells the role you report to.</p>
       <Button type="submit" size="sm" variant="secondary" loading={busy}><HandHelping className="h-4 w-4" />Ask for help</Button>
     </form>
   )

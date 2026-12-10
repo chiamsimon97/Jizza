@@ -110,18 +110,6 @@ export default function App() {
             <Route path="/career" element={<WorkPage />} />
               {/* Conversations live in the chat workspace's left column now. */}
               <Route path="/conversations" element={<Navigate to="/chat" replace />} />
-              <Route element={<HubLayout hub="agents" />}>
-                <Route path="/agents" element={<AgentsPage />} />
-                <Route path="/memory" element={<CosmosView />} />
-                <Route path="/memory/accounts" element={<WhoseMemory />} />
-                <Route path="/memory/:agentId" element={<CosmosView />} />
-                {/* Module Builder (M4): the person's own pages inside their agents' areas. */}
-                <Route path="/pages" element={<PagesHome />} />
-              </Route>
-              <Route path="/pages/:moduleId/:slug/edit" element={<BuilderPage />} />
-              <Route path="/pages/:moduleId/:slug?" element={<ModulePage />} />
-              <Route path="/agents/new" element={<NewAgentPage />} />
-              <Route path="/agents/:agentId" element={<AgentDetailPage />} />
                 <Route path="/build" element={<Navigate to="/workflows" replace />} />
               <Route element={<HubLayout hub="build" />}>
               <Route path="/tasks/:tab?" element={<TasksPage />} />
@@ -139,6 +127,19 @@ export default function App() {
               <Route path="/runs" element={<RunHistoryPage />} />
               <Route path="/usage" element={<UsagePage />} />
             </Route>
+            {/* Your own agents, memory and pages: reachable from an Organization too ("My agents" in its menu). */}
+            <Route element={<HubLayout hub="agents" />}>
+              <Route path="/agents" element={<AgentsPage />} />
+              <Route path="/memory" element={<CosmosView />} />
+              <Route path="/memory/accounts" element={<WhoseMemory />} />
+              <Route path="/memory/:agentId" element={<CosmosView />} />
+              {/* Module Builder (M4): the person's own pages inside their agents' areas. */}
+              <Route path="/pages" element={<PagesHome />} />
+            </Route>
+            <Route path="/pages/:moduleId/:slug/edit" element={<BuilderPage />} />
+            <Route path="/pages/:moduleId/:slug?" element={<ModulePage />} />
+            <Route path="/agents/new" element={<NewAgentPage />} />
+            <Route path="/agents/:agentId" element={<AgentDetailPage />} />
 
             {/* A Family account's home; other accounts are sent to their own. */}
           <Route path="/family" element={<FamilyHomePage />} />

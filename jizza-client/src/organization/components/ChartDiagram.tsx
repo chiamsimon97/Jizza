@@ -21,9 +21,9 @@ function DiagramNode({ node, onOpen }: { node: UnitNode; onOpen: (id: string) =>
           <span className="w-full truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{node.unit.name}</span>
           <Badge variant="info" className="mt-1">{kindLabel(node.unit.kind)}</Badge>
           <span className="mt-1.5 w-full truncate text-xs text-gray-500 dark:text-gray-400">
-            Head: {vacantHead ? 'vacant seat' : headLine(node)}
+            Head: {vacantHead ? 'open role' : headLine(node)}
           </span>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{node.seats.length} {node.seats.length === 1 ? 'seat' : 'seats'}</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">{node.seats.length} {node.seats.length === 1 ? 'role' : 'roles'}</span>
         </button>
         {below > 0 && !top && (
           <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the ${below} ${below === 1 ? 'team' : 'teams'} under ${node.unit.name}`}

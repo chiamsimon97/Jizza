@@ -29,7 +29,7 @@ export function Templates() {
       </div>
       {listing.accountPlan === 'organization'
         ? <ImportCard />
-        : <p className="text-sm text-gray-600 dark:text-gray-400">A family seats people one at a time, from the org chart.</p>}
+        : <p className="text-sm text-gray-600 dark:text-gray-400">A family assigns people one at a time, from the org chart.</p>}
     </div>
   )
 }

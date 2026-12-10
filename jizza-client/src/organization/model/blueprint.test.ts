@@ -200,7 +200,7 @@ describe('what a step can name', () => {
     expect(fieldsBeside(g, FEATURE_START, 'eng').map(k => k.field.key)).not.toContain('user_stories')
   })
 
-  it('goes with a seat target the seat holder rule, and with a team target a team rule', () => {
+  it('goes with a role target the role holder rule, and with a team target a team rule', () => {
     expect(ruleFor('seat', 'team_queue')).toBe('seat_holder')
     expect(ruleFor('unit', 'seat_holder')).toBe('head_of_unit')
     expect(ruleFor('unit', 'round_robin')).toBe('round_robin')

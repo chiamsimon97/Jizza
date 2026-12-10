@@ -17,12 +17,12 @@ export interface StepMeta { label: string; desc: string; tone: string }
 
 export const STEP_META: Record<StepKind, StepMeta> = {
   start: { label: 'Start', desc: 'The poster fills in the start form.', tone: 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' },
-  stage: { label: 'Step', desc: 'Work done by a team or a seat.', tone: 'bg-brand-500 text-white' },
+  stage: { label: 'Step', desc: 'Work done by a team or a role.', tone: 'bg-brand-500 text-white' },
   side_by_side: { label: 'Side by side', desc: 'Starts every path that leaves it.', tone: 'bg-teal-600 text-white' },
   wait_for_all: { label: 'Wait for all', desc: 'Carries on when every path that comes in has finished.', tone: 'bg-teal-700 text-white' },
   choose_path: { label: 'Choose path', desc: 'Takes the first case that holds, else the default path.', tone: 'bg-green-700 text-white' },
   gate: { label: 'Approval step', desc: 'A person approves, or sends back with a reason.', tone: 'bg-amber-600 text-white' },
-  notify: { label: 'Notify', desc: 'Tells seats or teams, then carries on at once.', tone: 'bg-rose-500 text-white' },
+  notify: { label: 'Notify', desc: 'Tells roles or teams, then carries on at once.', tone: 'bg-rose-500 text-white' },
   hand_back: { label: 'Hand back', desc: 'Ends the job and hands the result to the poster.', tone: 'bg-gray-500 text-white dark:bg-gray-600' },
 }
 
@@ -379,7 +379,7 @@ export function allFields(graph: BpGraph, startForm: BlueprintField[]): KnownFie
 // ── Targets and rules ───────────────────────────────────────────────────────
 
 export const TARGET_KINDS: { value: TargetKind; label: string }[] = [
-  { value: 'seat', label: 'A seat' },
+  { value: 'seat', label: 'A role' },
   { value: 'unit', label: 'A team' },
   { value: 'poster_manager', label: 'The poster’s manager' },
   { value: 'unit_in_field', label: 'The team in a field of the job' },
@@ -389,11 +389,11 @@ export const TARGET_KINDS: { value: TargetKind; label: string }[] = [
 ]
 
 export const RULES: { value: RuleKind; label: string; help: string }[] = [
-  { value: 'seat_holder', label: 'Seat holder', help: 'The seat’s holder, or their stand-in, or the head while the seat is vacant.' },
-  { value: 'head_of_unit', label: 'Head of team', help: 'The head seat of the team.' },
+  { value: 'seat_holder', label: 'Role holder', help: 'The role’s holder, or their stand-in, or the head while the role is open.' },
+  { value: 'head_of_unit', label: 'Head of team', help: 'The lead of the team.' },
   { value: 'team_queue', label: 'Shared queue (claim)', help: 'Waits in the team’s queue; a member with one of the chosen job titles claims it.' },
-  { value: 'round_robin', label: 'Round robin', help: 'The next seat in the team’s order after the last one given this step.' },
-  { value: 'least_busy', label: 'Least busy', help: 'The seat whose holder has the fewest open steps.' },
+  { value: 'round_robin', label: 'Round robin', help: 'The next role in the team’s order after the last one given this step.' },
+  { value: 'least_busy', label: 'Least busy', help: 'The role whose holder has the fewest open steps.' },
 ]
 
 /** Targets that are a seat go with the seat holder rule; targets that are a unit go with the other four. */
@@ -425,7 +425,7 @@ export function targetText(t: BlueprintTarget | null, names: OrgNames, plain = f
   if (!t) return 'Choose who it is for'
   const unit = (id?: string) => (id ? names.unit(id)?.name ?? 'a team that is gone' : 'choose a team')
   switch (t.kind) {
-    case 'seat': return t.seatId ? names.seat(t.seatId)?.title ?? 'a seat that is gone' : 'choose a seat'
+    case 'seat': return t.seatId ? names.seat(t.seatId)?.title ?? 'a role that is gone' : 'choose a role'
     case 'unit': return `${unit(t.unitId)}${t.includeBelow ? ' and below' : ''}`
     case 'poster_manager': return plain ? 'The poster’s manager' : 'Poster’s manager'
     case 'unit_in_field': return `Team in ${t.field || 'a field'}`
@@ -453,7 +453,7 @@ export function stepSummary(node: BpNode, names: OrgNames): string {
       const to = notifyTargetsOf(node).map(t => targetText(t, names, true))
       return to.length ? `Tells ${to.join(', ')}` : 'Choose whom to tell'
     }
-    case 'hand_back': return 'To the poster’s seat'
+    case 'hand_back': return 'To the poster’s role'
   }
 }
 

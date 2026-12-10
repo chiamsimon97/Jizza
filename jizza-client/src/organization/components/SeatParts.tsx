@@ -58,7 +58,7 @@ export function SeatStatus({ seat, state }: { seat: OrgSeat; state: SeatState })
 export function HeadBadge() {
   return (
     <Badge variant="default" className="gap-1">
-      <Crown className="h-3 w-3" aria-hidden="true" />Head seat
+      <Crown className="h-3 w-3" aria-hidden="true" />Leads
     </Badge>
   )
 }

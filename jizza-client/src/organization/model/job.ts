@@ -115,12 +115,12 @@ export function stageNote(s: StageView, events: JobEvent[]): string | null {
   const badge = (enteredEvent(events, s)?.payload?.badge as string | null | undefined) ?? s.badge
   if (!badge) return null
   if (badge === 'account Owner') return 'Nobody else could take this step, so it went to the account Owner.'
-  if (badge.startsWith('vacant seat')) {
-    const planned = badge.slice('vacant seat'.length).replace(/^\s*for\s+/, '').trim()
-    return `The seat is vacant${planned ? `, planned for ${planned}` : ''}. It is held for now by the head of the team.`
+  if (badge.startsWith('open role')) {
+    const planned = badge.slice('open role'.length).replace(/^\s*for\s+/, '').trim()
+    return `The role is open${planned ? `, planned for ${planned}` : ''}. It is held for now by the head of the team.`
   }
   if (badge.startsWith('acting for')) return `Acting for ${badge.slice('acting for'.length).trim() || 'someone'}.`
-  if (badge.startsWith('head of')) return `Held by the ${badge}, because the seat is vacant.`
+  if (badge.startsWith('head of')) return `Held by the ${badge}, because the role is open.`
   return badge.charAt(0).toUpperCase() + badge.slice(1) + '.'
 }
 
@@ -128,7 +128,7 @@ export function stageNote(s: StageView, events: JobEvent[]): string | null {
 export function badgeKind(badge: string | null | undefined): 'acting' | 'vacant' | 'other' | null {
   if (!badge) return null
   if (badge.startsWith('acting for')) return 'acting'
-  if (badge.startsWith('vacant seat')) return 'vacant'
+  if (badge.startsWith('open role')) return 'vacant'
   return 'other'
 }
 
@@ -202,7 +202,7 @@ export function whyYouCanSee(view: JobView, me: { userId: string; isOwner: boole
     ? 'it is linked to a job you can see'
     : 'you may take a step that is waiting in a shared queue, or you can see one of its sub-jobs'
   if (me.isOwner) return 'you are the Owner of this account'
-  return 'your seat gives you a view of the teams this job passes through'
+  return 'your role gives you a view of the teams this job passes through'
 }
 
 // ── Header words ────────────────────────────────────────────────────────────

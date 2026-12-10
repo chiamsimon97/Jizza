@@ -40,11 +40,11 @@ function open(opts: { list?: ReturnType<typeof summary>[] | Error; seats?: typeo
 afterEach(() => vi.restoreAllMocks())
 
 describe('Post a job', () => {
-  it('offers only the blueprints the person may start, the seats they hold, and the start form', async () => {
+  it('offers only the blueprints the person may start, the roles they hold, and the start form', async () => {
     open()
     const picker = await screen.findByLabelText('Blueprint')
     expect(within(picker).getAllByRole('option').map(o => o.textContent)).toEqual(['Feature idea v4', 'Quick job v2'])
-    expect(screen.getByLabelText('Post from seat')).toBeInTheDocument()
+    expect(screen.getByLabelText('Post from role')).toBeInTheDocument()
     expect(await screen.findByLabelText('what')).toBeInTheDocument()
     expect(screen.getByLabelText('why')).toBeInTheDocument()
     expect(screen.getByLabelText(/target date/)).toBeInTheDocument()
@@ -77,11 +77,11 @@ describe('Post a job', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Post job' }))
     expect(await screen.findByText('Give the job a title.')).toBeInTheDocument()
     expect(screen.getByText('Fill in what.')).toBeInTheDocument()
-    expect(screen.getByText('Choose which seat you post from.')).toBeInTheDocument()
+    expect(screen.getByText('Choose which role you post from.')).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('posts with the typed start values, seat, priority, wanted-by and confidential, then opens the job page', async () => {
+  it('posts with the typed start values, role, priority, wanted-by and confidential, then opens the job page', async () => {
     open()
     const post = vi.spyOn(api, 'post').mockResolvedValue(jobView({ id: 'job-new' }))
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'UPI autopay' } })
@@ -89,7 +89,7 @@ describe('Post a job', () => {
     fireEvent.change(await screen.findByLabelText('what'), { target: { value: 'UPI autopay' } })
     fireEvent.change(screen.getByLabelText('why'), { target: { value: 'Fewer failures' } })
     fireEvent.change(screen.getByLabelText('area'), { target: { value: 'App' } })
-    fireEvent.change(screen.getByLabelText('Post from seat'), { target: { value: 's-pm' } })
+    fireEvent.change(screen.getByLabelText('Post from role'), { target: { value: 's-pm' } })
     fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'urgent' } })
     fireEvent.change(screen.getByLabelText(/Wanted by/), { target: { value: '2099-12-18' } })
     fireEvent.click(screen.getByLabelText(/Confidential/))
@@ -110,10 +110,10 @@ describe('Post a job', () => {
     expect(await screen.findByLabelText('what')).toHaveValue('')
   })
 
-  it('takes the only seat without asking', async () => {
+  it('takes the only role without asking', async () => {
     open({ seats: [SEATS[0]] })
     expect(await screen.findByText('Delivery Manager, Engineering')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Post from seat')).toBeNull()
+    expect(screen.queryByLabelText('Post from role')).toBeNull()
   })
 
   it('shows the server\'s reason when posting is refused', async () => {

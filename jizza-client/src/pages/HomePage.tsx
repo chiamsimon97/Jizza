@@ -60,10 +60,10 @@ function useHomeData() {
 }
 
 /** Finished routines this week and whether the apps they use still work: the two numbers both Homes share. */
-function SharedTiles({ finished, failed, appList, broken }: Pick<ReturnType<typeof useHomeData>, 'finished' | 'failed' | 'appList' | 'broken'>) {
+function SharedTiles({ finished, failed, appList, broken, runsTo = '/runs' }: Pick<ReturnType<typeof useHomeData>, 'finished' | 'failed' | 'appList' | 'broken'> & { runsTo?: string }) {
   return (
     <>
-      <NumberTile to="/runs" value={finished} label="Done by agents this week" tone={finished ? 'ok' : 'neutral'}
+      <NumberTile to={runsTo} value={finished} label="Done by agents this week" tone={finished ? 'ok' : 'neutral'}
         sub={failed ? `${plural(failed, 'run')} failed` : finished ? 'None failed' : 'Nothing has run yet this week'} />
       <NumberTile to="/settings/apps" label="Apps working" tone={broken.length ? 'warn' : 'neutral'}
         value={appList.length ? `${appList.length - broken.length} of ${appList.length}` : '0'}
@@ -241,7 +241,8 @@ function OrganizationHome({ name }: { name: string }) {
           sub={urgent.length ? `${urgent.length} urgent` : stalled.length ? `${stalled.length} waiting for someone to pick up` : 'Every step has someone'} />
         <NumberTile to="/work/panel" value={lateJobs.length} label="Late" tone={lateJobs.length ? 'bad' : 'ok'}
           sub={lateJobs.length ? lateJobs.slice(0, 2).join(', ') : 'Nothing is late'} />
-        <SharedTiles {...data} />
+        {/* Run history lives in the Individual account; here the tile opens the person's agents. */}
+        <SharedTiles {...data} runsTo="/agents" />
       </div>
 
       <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-[minmax(0,1.6fr)_minmax(340px,1fr)]">

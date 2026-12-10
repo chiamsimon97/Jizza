@@ -104,7 +104,7 @@ export function OrgChart() {
     makeHead: (node: UnitNode, entry: SeatEntry) => {
       setNotice(''); setFailure('')
       updateUnit.mutate({ id: node.unit.id, patch: { headSeatId: entry.seat.id } }, {
-        onSuccess: () => done(`${entry.seat.title} is now the head seat of ${node.unit.name}.`),
+        onSuccess: () => done(`${entry.seat.title} is now the lead of ${node.unit.name}.`),
         onError: err => setFailure(errorText(err)),
       })
     },

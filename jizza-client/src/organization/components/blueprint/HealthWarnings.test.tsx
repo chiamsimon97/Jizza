@@ -13,7 +13,7 @@ describe('HealthWarnings', () => {
     const list = screen.getByRole('list', { name: 'Health warnings' })
     const items = within(list).getAllByRole('listitem')
     expect(items).toHaveLength(2)
-    expect(items[0]).toHaveTextContent('Warning. A seat on the route is vacant.')
+    expect(items[0]).toHaveTextContent('Warning. A role on the route is open.')
     expect(items[0]).toHaveTextContent('planned: Kavya')
     expect(items[0]).toHaveTextContent('Step: BA')
     expect(items[0].querySelector('svg')).not.toBeNull()

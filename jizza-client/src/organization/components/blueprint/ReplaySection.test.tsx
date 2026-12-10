@@ -6,7 +6,7 @@ import type { ReplayResult } from '@/organization/panelTypes'
 import { ReplaySection } from './ReplaySection'
 
 const result: ReplayResult = {
-  blueprint: 'Contract review', jobs: 2, differing: 1, notes: ['The replay uses today’s seats. It writes nothing and sends nothing.', '1 confidential job was left out.'],
+  blueprint: 'Contract review', jobs: 2, differing: 1, notes: ['The replay uses today’s roles. It writes nothing and sends nothing.', '1 confidential job was left out.'],
   items: [
     { jobId: 'a', number: 'CON-1', title: 'Licence terms', priority: 'normal', differs: true, differences: ['Review: Ravi Kumar then, Neha Gupta now.'],
       actual: [{ stage: 'Review', who: 'Ravi Kumar', hours: 1 }], replayed: [{ stage: 'Review', who: 'Neha Gupta', hours: 2 }] },

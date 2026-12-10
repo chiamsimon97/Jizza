@@ -36,7 +36,7 @@ describe('buildMatrix', () => {
     expect(lead.cells.job_post).toBeUndefined()
   })
 
-  it('counts the seats on each job title and the job titles on each level', () => {
+  it('counts the roles on each job title and the job titles on each level', () => {
     expect(rows.map(r => r.seats)).toEqual([1, 0, 2])
     expect(levels.map(l => [l.level.name, l.positions])).toEqual([['Executive', 1], ['Lead', 1], ['Member', 1]])
   })
@@ -105,20 +105,20 @@ describe('checkRows', () => {
     seatId: 's', seatTitle: 'CEO', unitId: 'u', unitName: 'Acme', ...over,
   })
   const blocked: AccessBlocked = {
-    permission: 'org_seats_manage', label: 'Manage seats', scope: 'ORG', positionName: 'HR Head', seatTitle: 'HR Head',
+    permission: 'org_seats_manage', label: 'Manage roles', scope: 'ORG', positionName: 'HR Head', seatTitle: 'HR Head',
     role: 'USER', reason: 'The account role user does not allow this permission, so the job title cannot give it.',
   }
 
   it('lists all fourteen: granted, blocked with the server\'s reason, and not given', () => {
     const rows = checkRows([grant({}), grant({ permission: 'job_post', source: 'OWNER', positionName: 'Owner', seatTitle: null })], [blocked])
     expect(rows).toHaveLength(14)
-    expect(rows.find(r => r.permission === 'org_tree_view')).toMatchObject({ state: 'granted', givenBy: 'CEO (seat CEO)' })
+    expect(rows.find(r => r.permission === 'org_tree_view')).toMatchObject({ state: 'granted', givenBy: 'CEO (role CEO)' })
     expect(rows.find(r => r.permission === 'job_post')).toMatchObject({ state: 'granted', givenBy: 'Owner, without a job title' })
     expect(rows.find(r => r.permission === 'org_seats_manage')).toMatchObject({ state: 'blocked', reason: blocked.reason })
     expect(rows.find(r => r.permission === 'blueprint_view')).toMatchObject({ state: 'none', givenBy: '' })
   })
 
-  it('keeps a person\'s grants of one permission from two seats as two lines', () => {
+  it('keeps a person\'s grants of one permission from two roles as two lines', () => {
     const rows = checkRows([grant({}), grant({ seatTitle: 'Architect', positionName: 'Architect' })], [])
     expect(rows.filter(r => r.permission === 'org_tree_view')).toHaveLength(2)
   })

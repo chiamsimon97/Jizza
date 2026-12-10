@@ -48,7 +48,7 @@ export function formOfRepeat(r: BlueprintRepeat): RepeatForm {
 /** What stops this repeat being saved, or null. */
 export function repeatProblem(f: RepeatForm, required: string[]): string | null {
   if (!f.title.trim()) return 'Give the repeat a title.'
-  if (!f.fromSeatId) return 'Choose the seat it is posted from.'
+  if (!f.fromSeatId) return 'Choose the role it is posted from.'
   if (f.every === 'weekly' && (f.day < 1 || f.day > 7)) return 'Choose a weekday.'
   if (f.every === 'monthly' && (f.day < 1 || f.day > 31)) return 'Choose a day of the month, 1 to 31.'
   if (f.on) {

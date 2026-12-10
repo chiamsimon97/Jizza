@@ -94,7 +94,7 @@ export function PostJob() {
         <PageHeader icon={Send} title="Start a job" />
         {list.data.length === 0
           ? <EmptyState icon={Workflow} title="No blueprints yet" description={`Jobs follow a blueprint. Install a template or draw the first one. ${askAnAdmin(orgName)}`} />
-          : <EmptyState icon={Lock} title="No blueprint is open to you" description={`Nothing here is set up for your seat to start. ${askAnAdmin(orgName)}`} />}
+          : <EmptyState icon={Lock} title="No blueprint is open to you" description={`Nothing here is set up for your role to start. ${askAnAdmin(orgName)}`} />}
       </div>
     )
   }
@@ -124,17 +124,17 @@ export function PostJob() {
 
         {seats.length > 1 ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor="post-seat" className="text-sm font-medium text-gray-700 dark:text-gray-300">Post from seat</label>
+            <label htmlFor="post-seat" className="text-sm font-medium text-gray-700 dark:text-gray-300">Post from role</label>
             <select id="post-seat" className={fieldClass} aria-invalid={!!shown.seat || undefined} value={seat.seatId ?? ''} onChange={e => set('fromSeatId', e.target.value)}>
-              <option value="">Choose a seat…</option>
+              <option value="">Choose a role…</option>
               {seats.map(s => <option key={s.id} value={s.id}>{s.title}{s.unitName ? `, ${s.unitName}` : ''}</option>)}
             </select>
             {shown.seat && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{shown.seat}</p>}
-            <p className="text-xs text-gray-500 dark:text-gray-400">What comes back goes to the person in this seat.</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">What comes back goes to the person in this role.</p>
           </div>
         ) : (
           <p className="text-sm text-gray-700 dark:text-gray-300">
-            Post from seat: <span className="font-medium">{seats[0] ? `${seats[0].title}${seats[0].unitName ? `, ${seats[0].unitName}` : ''}` : 'no seat (you are the Owner)'}</span>
+            Post from seat: <span className="font-medium">{seats[0] ? `${seats[0].title}${seats[0].unitName ? `, ${seats[0].unitName}` : ''}` : 'no role (you are the Owner)'}</span>
           </p>
         )}
 

@@ -5,11 +5,11 @@ import { DryRunList } from './DryRunList'
 
 describe('DryRunList', () => {
   it('names the person for a step, with the team, the why and the working hours', () => {
-    render(<DryRunList result={dryResult({ steps: [dryStep('ba', 'BA', { why: 'Holds the Business Analyst seat.' })] })} />)
+    render(<DryRunList result={dryResult({ steps: [dryStep('ba', 'BA', { why: 'Holds the Business Analyst role.' })] })} />)
     const item = screen.getByRole('listitem', { name: '1. BA' })
     expect(within(item).getByText('Rohit Bansal')).toBeInTheDocument()
     expect(within(item).getByText('· Product')).toBeInTheDocument()
-    expect(within(item).getByText('Holds the Business Analyst seat.')).toBeInTheDocument()
+    expect(within(item).getByText('Holds the Business Analyst role.')).toBeInTheDocument()
     expect(within(item).getByText('8 working hours')).toBeInTheDocument()
   })
 
@@ -22,11 +22,11 @@ describe('DryRunList', () => {
     expect(screen.getByText('Nobody can take it yet')).toBeInTheDocument()
   })
 
-  it('shows a vacant-seat badge and an acting-for badge', () => {
+  it('shows a vacant-role badge and an acting-for badge', () => {
     render(<DryRunList result={dryResult({ steps: [
-      dryStep('a', 'A', { badge: 'vacant seat for Kavya' }), dryStep('b', 'B', { badge: 'acting for Ravi Kumar' }),
+      dryStep('a', 'A', { badge: 'open role for Kavya' }), dryStep('b', 'B', { badge: 'acting for Ravi Kumar' }),
     ] })} />)
-    expect(screen.getByText('Vacant seat for Kavya')).toBeInTheDocument()
+    expect(screen.getByText('Open role for Kavya')).toBeInTheDocument()
     expect(screen.getByText('Acting for Ravi Kumar')).toBeInTheDocument()
   })
 

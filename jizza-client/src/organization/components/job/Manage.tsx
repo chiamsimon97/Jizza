@@ -112,11 +112,11 @@ function ReassignForm({ view, m, seats }: { view: JobView; m: Mutations; seats: 
       <div className="flex flex-col gap-1">
         <label htmlFor="reassign-seat" className="text-sm font-medium text-gray-700 dark:text-gray-300">Give it to the holder of</label>
         <select id="reassign-seat" className={fieldClass} value={seatId} onChange={e => setSeatId(e.target.value)}>
-          <option value="">Choose a seat…</option>
+          <option value="">Choose a role…</option>
           {held.map(s => <option key={s.id} value={s.id}>{s.title} · {s.holderName}</option>)}
         </select>
       </div>
-      {held.length === 0 && <p className="text-xs text-gray-600 dark:text-gray-400">No seat with someone in it is listed. Reading the org chart needs its own permission.</p>}
+      {held.length === 0 && <p className="text-xs text-gray-600 dark:text-gray-400">No role with someone in it is listed. Reading the org chart needs its own permission.</p>}
       <Button type="submit" size="sm" variant="secondary" disabled={!runId || !seatId} loading={m.reassign.isPending}><UserRoundCog className="h-4 w-4" />Reassign</Button>
       {err(m.reassign.error)}
     </form>

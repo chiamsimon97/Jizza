@@ -30,18 +30,18 @@ const state = () => JSON.parse(screen.getByTestId('state').textContent!) as { no
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
 
 describe('Step panel: target and rule', () => {
-  it('chooses a team target and keeps a rule that fits it; a seat target brings the seat holder rule', () => {
+  it('chooses a team target and keeps a rule that fits it; a role target brings the role holder rule', () => {
     render(<Harness selected="ba" />)
     expect(screen.getByLabelText('Target: team')).toHaveValue('u-back')
     expect(screen.getByLabelText('Assignment rule')).toHaveValue('least_busy')
     change(screen.getByLabelText('Target: who it is for'), 'seat')
     expect(state().node.config.target).toEqual({ kind: 'seat' })
     expect(state().node.config.rule).toBe('seat_holder')
-    change(screen.getByLabelText('Target: seat'), 's-lead')
+    change(screen.getByLabelText('Target: role'), 's-lead')
     expect(state().node.config.target).toEqual({ kind: 'seat', seatId: 's-lead' })
     // A seat is given to its holder, so the other four rules are not on offer.
     const rule = screen.getByLabelText('Assignment rule')
-    expect(within(rule).getAllByRole('option').map(o => o.textContent)).toEqual(['Seat holder'])
+    expect(within(rule).getAllByRole('option').map(o => o.textContent)).toEqual(['Role holder'])
   })
 
   it('offers the team rules for a team, and job titles to claim from a queue', () => {
@@ -96,7 +96,7 @@ describe('Step panel: target and rule', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a row' }))
     change(screen.getByLabelText('Row 2 value'), 'mobile')
     change(screen.getByLabelText('Row 2 goes to'), 'seat')
-    change(screen.getByLabelText('Row 2 seat'), 's-lead')
+    change(screen.getByLabelText('Row 2 role'), 's-lead')
     change(screen.getByLabelText('Default row team'), 'u-back')
     expect(state().node.config.target).toEqual({
       kind: 'routing_table', field: 'product_line',
@@ -249,19 +249,19 @@ describe('Step panel: the other steps', () => {
     expect(state().edges).toEqual([{ from: 'start', to: 'c', branch: null }, { from: 'c', to: 'y', branch: 'else' }])
   })
 
-  it('names the seats and teams a Notify step tells, and can limit a team to its head', () => {
+  it('names the roles and teams a Notify step tells, and can limit a team to its head', () => {
     const g: BpGraph = { nodes: [node('start', 'start', 'Start'), node('n', 'notify', 'Tell QA', { to: [] }), node('done', 'hand_back', 'Hand back')], edges: [] }
     render(<Harness graph={g} selected="n" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or team' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a role or team' }))
     change(screen.getByLabelText('Tell 1: team'), 'u-back')
-    fireEvent.click(screen.getByLabelText('the head seat only'))
+    fireEvent.click(screen.getByLabelText('the lead only'))
     expect(state().node.config.to).toEqual([{ kind: 'unit', unitId: 'u-back', headOnly: true }])
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat or team' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a role or team' }))
     change(screen.getByLabelText('Tell 2: who it is for'), 'seat')
-    change(screen.getByLabelText('Tell 2: seat'), 's-lead')
+    change(screen.getByLabelText('Tell 2: role'), 's-lead')
     expect(state().node.config.to[1]).toEqual({ kind: 'seat', seatId: 's-lead' })
     // A Notify step can tell seats and units, not the poster's manager or a field.
-    expect(within(screen.getByLabelText('Tell 2: who it is for')).getAllByRole('option').map(o => o.textContent)).toEqual(['A seat', 'A team'])
+    expect(within(screen.getByLabelText('Tell 2: who it is for')).getAllByRole('option').map(o => o.textContent)).toEqual(['A role', 'A team'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove tell 1' }))
     expect(state().node.config.to).toEqual([{ kind: 'seat', seatId: 's-lead' }])
   })

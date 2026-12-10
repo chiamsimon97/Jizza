@@ -25,7 +25,7 @@ function open(list: BlueprintRepeat[]) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('RepeatsCard', () => {
-  it('lists a repeat with its schedule, seat and holder, and switches it off', async () => {
+  it('lists a repeat with its schedule, role and holder, and switches it off', async () => {
     open([repeat])
     const update = vi.spyOn(organizationApi, 'updateRepeat').mockResolvedValue({ ...repeat, on: false })
     expect(await screen.findByText(/On the 1st of every month, from CEO \(Asha Rao\)/)).toBeInTheDocument()
@@ -34,7 +34,7 @@ describe('RepeatsCard', () => {
     expect(update.mock.calls[0][2].on).toBe(false)
   })
 
-  it('adds a repeat from one of the caller’s own seats, off until its required value is filled', async () => {
+  it('adds a repeat from one of the caller’s own roles, off until its required value is filled', async () => {
     open([])
     const create = vi.spyOn(organizationApi, 'createRepeat').mockResolvedValue(repeat)
     expect(await screen.findByText('No repeats yet.')).toBeInTheDocument()

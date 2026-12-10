@@ -27,7 +27,7 @@ describe('StatePanels', () => {
     render(<ChartEmpty onAddUnit={onUnit} onAddSeat={onSeat} />)
     expect(screen.getByText('Start from a template or add your first team.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add a team' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a role' }))
     expect(onUnit).toHaveBeenCalled(); expect(onSeat).toHaveBeenCalled()
   })
 

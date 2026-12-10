@@ -8,7 +8,7 @@ import { Directory } from './Directory'
 const show = (tree: OrgTree) => render(<Directory chart={buildChart(tree)} members={tree.members} />)
 
 describe('Directory', () => {
-  it('lists people with the email under the name, their seat, team, level and load', () => {
+  it('lists people with the email under the name, their role, team, level and load', () => {
     show(acmeTree())
     const rows = screen.getAllByRole('row')
     const ravi = rows.find(r => within(r).queryByText('Team Head'))!
@@ -19,14 +19,14 @@ describe('Directory', () => {
     expect(within(ravi).getAllByRole('cell')[4]).toHaveTextContent('2')
   })
 
-  it('shows a member with no seat in words', () => {
+  it('shows a member with no role in words', () => {
     show(acmeTree())
     const nikhil = screen.getAllByRole('row').find(r => within(r).queryByText('Nikhil Verma'))!
-    expect(within(nikhil).getByText('No seat yet')).toBeInTheDocument()
+    expect(within(nikhil).getByText('No role yet')).toBeInTheDocument()
     expect(within(nikhil).getByText('nikhil@acme.test')).toBeInTheDocument()
   })
 
-  it('shows empty seats with who they are for', () => {
+  it('shows empty roles with who they are for', () => {
     show(acmeTree())
     expect(screen.getByText('for Kavya, invitation sent')).toBeInTheDocument()
     expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
@@ -38,7 +38,7 @@ describe('Directory', () => {
     expect(screen.getAllByRole('row')).toHaveLength(2)
     expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } })
-    expect(screen.getByText('No person or seat matches that search.')).toBeInTheDocument()
+    expect(screen.getByText('No person or role matches that search.')).toBeInTheDocument()
     expect(screen.getByText('Nothing to show')).toBeInTheDocument()
   })
 
@@ -48,7 +48,7 @@ describe('Directory', () => {
       userId: `m${i}`, email: `person${String(i).padStart(2, '0')}@acme.test`, role: 'USER', displayName: `Person ${String(i).padStart(2, '0')}`, seats: 1,
     }))
     tree.members = members
-    tree.seats = members.map((m, i) => seat(`s${i}`, 'u-back', `Seat ${i}`, { holderUserId: m.userId, holderName: m.displayName, holderEmail: m.email, vacant: false }))
+    tree.seats = members.map((m, i) => seat(`s${i}`, 'u-back', `Role ${i}`, { holderUserId: m.userId, holderName: m.displayName, holderEmail: m.email, vacant: false }))
     show(tree)
     expect(screen.getByText('Showing 1–25 of 60')).toBeInTheDocument()
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()

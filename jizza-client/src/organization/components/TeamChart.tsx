@@ -78,7 +78,7 @@ function RoleRow({ entry, node, actions }: { entry: SeatEntry; node: UnitNode; a
             {isLead && <Pill tone="brand">Leads</Pill>}
             {holder && actions.today && (mine || actions.canSeats) && <AwayBadge userId={holder} today={actions.today} enabled />}
             {actions.canSeats && !filled && (
-              <Button size="sm" variant="secondary" aria-label={`Seat a person in ${seat.title}`} onClick={() => actions.seatPerson(entry)}>Assign</Button>
+              <Button size="sm" variant="secondary" aria-label={`Assign someone to ${seat.title}`} onClick={() => actions.seatPerson(entry)}>Assign</Button>
             )}
             {extra && (
               <button type="button" aria-expanded={more} aria-label={`More for ${filled ? entry.holderLabel ?? seat.title : seat.title}`} onClick={() => setMore(m => !m)}
@@ -153,7 +153,7 @@ function TeamPanel({ node, parent, onSelect, actions, openJobs }: {
       <div className="flex flex-wrap gap-1.5 border-t border-gray-100 pt-4 dark:border-gray-800">
         {actions.notes && <Button size="sm" variant="secondary" aria-label={`Notes on ${node.unit.name}`} onClick={() => actions.notes?.(node)}><StickyNote className="h-4 w-4" />Team notes</Button>}
         {openJobs && <Button size="sm" variant="secondary" onClick={() => openJobs(node)}>Jobs for this team</Button>}
-        {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a seat to ${node.unit.name}`} onClick={() => actions.addSeat(node)}><Plus className="h-4 w-4" />Add role</Button>}
+        {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a role to ${node.unit.name}`} onClick={() => actions.addSeat(node)}><Plus className="h-4 w-4" />Add role</Button>}
         {actions.canTree && <Button size="sm" variant="secondary" aria-label={`Add a team under ${node.unit.name}`} onClick={() => actions.addUnit(node)}><Plus className="h-4 w-4" />Team inside</Button>}
         {actions.canTree && <Button size="sm" variant="ghost" aria-label={`Rename ${node.unit.name}`} onClick={() => actions.renameUnit(node)}>Rename</Button>}
         {actions.canTree && !isRoot && <Button size="sm" variant="ghost" aria-label={`Move ${node.unit.name}`} onClick={() => actions.moveUnit(node)}>Move</Button>}

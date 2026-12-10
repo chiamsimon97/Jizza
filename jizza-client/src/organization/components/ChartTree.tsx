@@ -40,7 +40,7 @@ function SeatRow({ entry, node, actions }: { entry: SeatEntry; node: UnitNode; a
               onClick={() => actions.setAway!(entry)}>Away…</Button>
           )}
           {actions.canSeats && entry.state !== 'filled' && (
-            <Button size="sm" variant="secondary" aria-label={`Seat a person in ${seat.title}`} onClick={() => actions.seatPerson(entry)}>
+            <Button size="sm" variant="secondary" aria-label={`Assign someone to ${seat.title}`} onClick={() => actions.seatPerson(entry)}>
               Assign
             </Button>
           )}
@@ -87,7 +87,7 @@ function UnitSection({ node, collapsed, toggle, actions }: {
           {node.seats.length === 0 && <p className="py-3 text-sm text-gray-500 dark:text-gray-400">Nobody in this team yet.</p>}
           {(actions.canSeats || actions.canTree) && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a seat to ${unit.name}`} onClick={() => actions.addSeat(node)}>Add role</Button>}
+              {actions.canSeats && <Button size="sm" variant="secondary" aria-label={`Add a role to ${unit.name}`} onClick={() => actions.addSeat(node)}>Add role</Button>}
               {actions.canTree && <Button size="sm" variant="secondary" aria-label={`Add a team under ${unit.name}`} onClick={() => actions.addUnit(node)}>Add team</Button>}
               {actions.canTree && <Button size="sm" variant="ghost" aria-label={`Rename ${unit.name}`} onClick={() => actions.renameUnit(node)}>Rename</Button>}
               {actions.canTree && !isRoot && <Button size="sm" variant="ghost" aria-label={`Move ${unit.name}`} onClick={() => actions.moveUnit(node)}>Move</Button>}

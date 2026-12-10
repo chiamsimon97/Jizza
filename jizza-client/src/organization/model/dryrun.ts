@@ -50,8 +50,8 @@ export function tally(result: DryRunResult): DryRunTally {
 // ── Health warnings, in the words a person reads ────────────────────────────
 
 export const HEALTH_TITLE: Record<string, string> = {
-  vacant_seat: 'A seat on the route is vacant',
-  single_seat: 'A team with one seat and no stand-in',
+  vacant_seat: 'A role on the route is open',
+  single_seat: 'A team with one role and no stand-in',
   gate_reaches_poster: 'An approval step can come to the person who posted',
   team_longer_than_stage: 'A team blueprint is longer than its step',
   nobody_may_start: 'Nobody may start this blueprint',

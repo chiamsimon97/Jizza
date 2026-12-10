@@ -87,17 +87,17 @@ describe('My work as a tab of Tasks', () => {
     expect(screen.getByText('New steps assigned to you show up here.')).toBeInTheDocument()
   })
 
-  it('groups cards by account, with its initial, name and the person\'s seat, soonest due first, job numbers beside the account', async () => {
+  it('groups cards by account, with its initial, name and the person\'s role, soonest due first, job numbers beside the account', async () => {
     mocks(myWork([family, acme()]))
     open()
     const section = await screen.findByRole('region', { name: 'Acme Soft: 2 open' })
     expect(within(section).getByText('A')).toBeInTheDocument()
-    expect(within(section).getByText('Your seat: Business Analyst')).toBeInTheDocument()
+    expect(within(section).getByText('Your role: Business Analyst')).toBeInTheDocument()
     const cards = within(section).getAllByRole('listitem')
     expect(cards.map(c => c.getAttribute('aria-label'))).toEqual(['JOB-1042 BA', 'JOB-1050 BA'])
     expect(within(cards[0]).getByText('· Acme Soft')).toBeInTheDocument()
     const fam = screen.getByRole('region', { name: 'Joshi family: 1 open' })
-    expect(within(fam).getByText('Your seat: Parent')).toBeInTheDocument()
+    expect(within(fam).getByText('Your role: Parent')).toBeInTheDocument()
     expect(within(fam).getByText('· Joshi family')).toBeInTheDocument()
   })
 

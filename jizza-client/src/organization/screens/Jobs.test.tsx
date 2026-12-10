@@ -85,7 +85,7 @@ describe('Jobs list', () => {
     expect(screen.queryByRole('button', { name: 'Start a job' })).toBeNull()
   })
 
-  it('says a member with no seat has no jobs yet, and why', async () => {
+  it('says a member with no role has no jobs yet, and why', async () => {
     open({ jobs: page([]), seats: [], role: 'USER', permissions: [] })
     expect(await screen.findByText('No role here yet')).toBeInTheDocument()
     expect(screen.getByText(/Ask an Admin of Acme to give you one\./)).toBeInTheDocument()

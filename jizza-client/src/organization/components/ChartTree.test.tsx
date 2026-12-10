@@ -34,7 +34,7 @@ describe('ChartTree', () => {
     expect(within(back).queryByText('L3 Lead')).not.toBeInTheDocument()
   })
 
-  it('draws vacant, planned and invited seats in words', () => {
+  it('draws vacant, planned and invited roles in words', () => {
     renderTree()
     expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
     expect(screen.getByText('for Kavya, invitation sent')).toBeInTheDocument()
@@ -52,14 +52,14 @@ describe('ChartTree', () => {
     expect(screen.getByRole('button', { name: 'Collapse Engineering' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('opens the right action for a seat', () => {
+  it('opens the right action for a role', () => {
     const a = actions()
     const { chart } = renderTree(a)
-    fireEvent.click(screen.getByRole('button', { name: 'Seat a person in Backend Engineer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Assign someone to Backend Engineer' }))
     expect(a.seatPerson).toHaveBeenCalledWith(chart.entries.get('s-vac'))
     fireEvent.click(screen.getByRole('button', { name: 'Hand over Team Head' }))
     expect(a.handOver).toHaveBeenCalledWith(chart.entries.get('s-lead'))
-    fireEvent.click(screen.getByRole('button', { name: 'Seat a person in Tester' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Assign someone to Tester' }))
     expect(a.seatPerson).toHaveBeenCalledTimes(2)
   })
 
@@ -70,7 +70,7 @@ describe('ChartTree', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Archive Backend' }))
     fireEvent.click(screen.getByRole('button', { name: 'Rename Backend' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add a team under Backend' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add a seat to Backend' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a role to Backend' }))
     expect(a.moveUnit).toHaveBeenCalled(); expect(a.archiveUnit).toHaveBeenCalled(); expect(a.renameUnit).toHaveBeenCalled()
     expect(a.addUnit).toHaveBeenCalled(); expect(a.addSeat).toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Move Acme Soft' })).not.toBeInTheDocument()
@@ -88,20 +88,20 @@ describe('ChartTree', () => {
 
   it('has no edit button at all for a person who may only look', () => {
     renderTree(actions({ canTree: false, canSeats: false }))
-    expect(screen.queryByRole('button', { name: /Seat a person|Hand over|Add a|Rename|Move|Archive|Make /i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Role a person|Hand over|Add a|Rename|Move|Archive|Make /i })).not.toBeInTheDocument()
     expect(screen.getAllByText('Ravi Kumar')).toHaveLength(2)
   })
 
-  it('gives a seat manager seat buttons but no team buttons', () => {
+  it('gives a role manager role buttons but no team buttons', () => {
     renderTree(actions({ canTree: false }))
-    expect(screen.getByRole('button', { name: 'Add a seat to Backend' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a role to Backend' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add a team under Backend' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Make .* the head/ })).not.toBeInTheDocument()
   })
 })
 
 describe('headLine', () => {
-  it('says vacant for a head seat nobody holds', () => {
+  it('says vacant for a lead nobody holds', () => {
     const tree = acmeTree()
     tree.units[2] = { ...tree.units[2], headSeatId: 's-vac' }
     const back = buildChart(tree).roots[0].children[0].children[0]

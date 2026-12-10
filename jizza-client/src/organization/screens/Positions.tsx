@@ -51,8 +51,8 @@ export function Positions() {
 
   return (
     <div className="page">
-      <PageHeader icon={KeyRound} title="Job titles and access"
-        description={`A job title says what the person in a seat may do at ${orgName}, and how far it reaches. Give someone a job title by seating them on the org chart.`}
+      <PageHeader icon={KeyRound} title="Roles and access"
+        description={`A job title says what the person in a role may do at ${orgName}, and how far it reaches. Each role on the org chart has one job title; assign a person to a role to give them its access.`}
         actions={canManage && (
           <Button size="sm" disabled={!hasLevels} onClick={() => setDialog({ kind: 'addPosition' })}>
             <Plus className="h-4 w-4" />Add a job title

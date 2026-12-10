@@ -91,7 +91,7 @@ export function OrgPostCard({ card }: { card: OrgPostDraft }) {
               <div className="flex flex-col gap-1 sm:col-span-2">
                 <label htmlFor={`${key}-seat`} className="text-sm font-medium text-gray-700 dark:text-gray-300">Post from</label>
                 <select id={`${key}-seat`} className={fieldClass} value={seat} onChange={e => setSeat(e.target.value)}>
-                  <option value="">Choose a seat…</option>
+                  <option value="">Choose a role…</option>
                   {card.seats.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
               </div>

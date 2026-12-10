@@ -106,7 +106,7 @@ function JobBody({ view }: { view: JobView }) {
         <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">{view.title}</h1>
         <p className="flex flex-wrap items-center gap-x-1 text-sm text-gray-600 dark:text-gray-400">
           <Briefcase className="h-4 w-4" aria-hidden="true" />
-          {view.blueprint.name} v{view.blueprint.version} · posted{seat ? ` from the ${seat.title} seat` : ''} by {view.poster.name}, {whenText(view.createdAt)}
+          {view.blueprint.name} v{view.blueprint.version} · posted{seat ? ` from the ${seat.title} role` : ''} by {view.poster.name}, {whenText(view.createdAt)}
           {view.wantedBy && <> · wanted by {dateText(view.wantedBy)}</>}
         </p>
         <p className="text-sm text-gray-700 dark:text-gray-300">
