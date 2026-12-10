@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/api'
 import { KIND, STARTERS, make } from '../catalogue'
+import { DescribePage } from './DescribePage'
 import type { ComponentKind, PageDef } from '../types'
 import { builderLink, moduleKeys } from '../hooks'
 
@@ -29,7 +30,11 @@ export function starterPage(kinds: ComponentKind[]): PageDef {
  * Adds a page under an agent: a new group of pages, or one more page in a group the agent already
  * has. A starting layout is just a definition; everything can change in the builder.
  */
-export function NewPageDialog({ open, onClose, agentId: fixedAgent }: { open: boolean; onClose: () => void; agentId?: string }) {
+export function NewPageDialog({ open, onClose, agentId: fixedAgent, initialPrompt, initialTools, start = 'describe' }: {
+  open: boolean; onClose: () => void; agentId?: string
+  initialPrompt?: string; initialTools?: { serverId: string; tool: string }[]; start?: 'describe' | 'layout'
+}) {
+  const [how, setHow] = useState<'describe' | 'layout'>(start)
   const nav = useNavigate()
   const qc = useQueryClient()
   const agents = useQuery({ queryKey: ['agents'], queryFn: () => agentsApi.list(), enabled: open })
@@ -63,9 +68,31 @@ export function NewPageDialog({ open, onClose, agentId: fixedAgent }: { open: bo
     onError: e => setError(e instanceof ApiError ? e.message : 'Could not make the page'),
   })
 
+  const switcher = (
+    <div role="tablist" aria-label="How to start" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+      {([['describe', 'Describe it to Jizza'], ['layout', 'Start from a layout']] as const).map(([v, l]) => (
+        <button key={v} type="button" role="tab" aria-selected={how === v} onClick={() => setHow(v)}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${how === v ? 'bg-white text-brand-700 shadow-sm dark:bg-gray-900 dark:text-brand-300' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}>
+          {v === 'describe' ? <Sparkles className="mr-1.5 inline h-3.5 w-3.5" /> : null}{l}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (how === 'describe') {
+    return (
+      <Dialog open={open} onClose={onClose} title="Add a page" size="lg"
+        description="Say what you want and pick the tools. Jizza builds a draft for you to try, change and keep.">
+        {switcher}
+        <DescribePage agentId={fixedAgent} initialPrompt={initialPrompt} initialTools={initialTools} />
+      </Dialog>
+    )
+  }
+
   return (
     <Dialog open={open} onClose={onClose} title="Add a page" size="lg"
       description={agent ? `A page inside ${agent.name}'s area. You pick the parts and the data; ${agent.name} keeps it.` : 'Pick the agent who looks after this data.'}>
+      {switcher}
       <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (chosenAgent) create.mutate() }}>
         {!fixedAgent && (
           <label className="block">
@@ -112,7 +139,7 @@ export function NewPageDialog({ open, onClose, agentId: fixedAgent }: { open: bo
         </fieldset>
         <p className="flex items-start gap-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-900/20 dark:text-brand-200">
           <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Or ask in chat: "make me a page of my Zerodha holdings with a sell button". Jizza builds a draft for you to keep or change.
+          You can also ask in chat: "make me a page of my Zerodha holdings with a sell button". Jizza builds a draft for you to keep or change.
         </p>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

@@ -162,3 +162,23 @@ Open, not blocking: eval pass bar (proposed 0.8); public module templates on Dis
 - Tests: `ModuleBuilderE2eTest`, `ModuleOrgShareE2eTest`, client `modules/logic.test.ts`,
   `modules/builder/state.test.ts`.
 - Turn it on with `JIZZA_MODULES_ENABLED=true` (backend and web rebuild).
+
+## Describe a page and the tool map (10 Dec 2026, after #243)
+
+Chiam: Jizza must build a page from a prompt for the MCP tools the person picks, as a draft they
+review and save, and there must be a page showing how each tool is wired to the parts.
+
+- `POST /api/modules/generate` (`PageGenerator`): prompt + chosen tools (none = any). Read tools
+  without required inputs are run once to learn their fields (max 5); the model gets the fields,
+  2 sample rows, every tool's inputs and the component catalogue (`PageCatalogue`). Its page is
+  checked against the person's tools: a tool that changes things never fills a part, unknown tools
+  are dropped, buttons to changing tools always confirm. One retry when the answer isn't a valid
+  page. Saved as a draft (module built by Jizza, unpublished). With `moduleId` + `slug` it changes
+  that page's draft instead (builder's "Change with Jizza"; Undo takes it back).
+- `GET /api/modules/tool-uses`: where the person's pages use each tool, list and workflow.
+- The chat tool `pages_sources` now gives each tool's description and inputs.
+- Web: Describe bar on Pages, "Describe it to Jizza" in Add a page (tool picker by connector,
+  Read vs button), build progress and a "how your tools are wired in" result; builder Map mode
+  (tools left, parts right, solid lines = fills, dashed = a button sends; hover lights up,
+  click shows inputs and which button fills each, fields given back, add a part from a tool);
+  Pages > Your tools tab (every connector tool, what it does, where pages use it).

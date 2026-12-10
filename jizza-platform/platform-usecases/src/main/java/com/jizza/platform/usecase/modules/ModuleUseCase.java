@@ -81,6 +81,50 @@ public class ModuleUseCase {
   // ── Reading ─────────────────────────────────────────────────────────────────
 
   @Transactional(readOnly = true)
+  /** One place a page uses a tool: a part that reads from it, or a button that sends to it. */
+  public record ToolUse(String kind, String serverId, String tool, String target, UUID moduleId, String moduleName,
+                        String slug, String pageTitle, String componentId, String componentTitle, String role,
+                        String actionLabel, List<String> fields) {}
+
+  /** Where the person's own pages (their drafts, which are the newest) use each tool, list and workflow. */
+  @Transactional(readOnly = true)
+  public List<ToolUse> toolUses(UUID userId) {
+    List<ToolUse> out = new ArrayList<>();
+    for (Module m : store.modules(userId)) {
+      for (Page p : store.pages(m.id())) {
+        JsonNode def = p.draft() == null ? p.published() : p.draft();
+        if (def == null) continue;
+        for (JsonNode c : def.path("components")) {
+          String cid = c.path("id").asText();
+          String ctitle = c.path("title").asText(cid);
+          JsonNode src = c.path("source");
+          String sk = src.path("kind").asText("none");
+          if (!"none".equals(sk) && !"sample".equals(sk)) {
+            out.add(new ToolUse(sk, src.path("serverId").asText(null), src.path("tool").asText(null),
+                firstText(src, "recordTypeId", "actionId"), m.id(), m.name(), p.slug(), p.title(), cid, ctitle,
+                "reads", null, List.copyOf(PageDefinitions.usedFields(c))));
+          }
+          for (JsonNode a : c.path("actions")) {
+            JsonNode t = a.path("target");
+            String tk = t.path("kind").asText("none");
+            if ("none".equals(tk)) continue;
+            List<String> inputs = new ArrayList<>();
+            a.path("inputs").fieldNames().forEachRemaining(inputs::add);
+            out.add(new ToolUse(tk, t.path("serverId").asText(null), t.path("tool").asText(null),
+                firstText(t, "recordTypeId", "workflowId", "actionId"), m.id(), m.name(), p.slug(), p.title(), cid, ctitle,
+                "sends", a.path("label").asText("Run"), inputs));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  private static String firstText(JsonNode n, String... keys) {
+    for (String k : keys) if (n.hasNonNull(k) && !n.path(k).asText().isBlank()) return n.path(k).asText();
+    return null;
+  }
+
   public Modules list(UUID userId, UUID agentId) {
     List<ModuleView> mine = store.modules(userId).stream()
         .filter(m -> agentId == null || agentId.equals(m.agentId()))

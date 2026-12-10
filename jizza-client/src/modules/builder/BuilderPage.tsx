@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Check, ChevronDown, CloudOff, Eye, History, Keyboard, Loader2, Monitor, Palette as PaletteIcon, Plus,
-  Redo2, Rocket, Smartphone, Trash2, Undo2, Wrench, X,
+  Redo2, Rocket, Share2, Smartphone, Sparkles, Trash2, Undo2, Wand2, Wrench, X,
 } from 'lucide-react'
 import { modulesApi, type ModuleView, type PageView } from '@/api/modules'
 import { ApiError } from '@/lib/api'
@@ -21,6 +21,9 @@ import { Palette } from './Palette'
 import { Inspector } from './Inspector'
 import { ThemePanel } from './ThemePanel'
 import { Labelled, Section, inputCls } from './atoms'
+import { ToolMap } from './ToolMap'
+import { WireList } from '../pages/DescribePage'
+import type { GenerateResult } from '@/api/modules'
 
 /** /pages/:moduleId/:slug/edit: the drag-and-drop builder. */
 export function BuilderPage() {
@@ -46,7 +49,8 @@ function Builder({ initial }: { initial: PageView }) {
   const [theme, setTheme] = useState<Theme>(initial.module.theme ?? {})
   const [save, setSave] = useState<SaveState>('saved')
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [mode, setMode] = useState<'build' | 'preview'>('build')
+  const [mode, setMode] = useState<'build' | 'preview' | 'map'>(() => (new URLSearchParams(window.location.search).get('view') === 'map' ? 'map' : 'build'))
+  const [asking, setAsking] = useState(false)
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const [side, setSide] = useState<'page' | 'theme'>('page')
   const [publishError, setPublishError] = useState<string | null>(null)
@@ -154,6 +158,7 @@ function Builder({ initial }: { initial: PageView }) {
           <span className="mx-1 h-5 w-px bg-gray-200 dark:bg-gray-700" />
           <div role="group" aria-label="Mode" className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800">
             <ModeBtn on={mode === 'build'} onClick={() => setMode('build')}><Wrench className="h-3.5 w-3.5" />Build</ModeBtn>
+            <ModeBtn on={mode === 'map'} onClick={() => setMode('map')}><Share2 className="h-3.5 w-3.5" />Map</ModeBtn>
             <ModeBtn on={mode === 'preview'} onClick={() => void goPreview()}><Eye className="h-3.5 w-3.5" />Try it</ModeBtn>
           </div>
           <div role="group" aria-label="Screen" className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800">
@@ -162,6 +167,14 @@ function Builder({ initial }: { initial: PageView }) {
           </div>
           <IconBtn label="Look" onClick={() => { dispatch({ type: 'select', id: null }); setSide('theme') }} active={!selected && side === 'theme'}><PaletteIcon className="h-4 w-4" /></IconBtn>
           <IconBtn label="Keyboard shortcuts (?)" onClick={() => setShowKeys(s => !s)}><Keyboard className="h-4 w-4" /></IconBtn>
+        </div>
+        <div className="relative">
+          <button type="button" onClick={() => setAsking(a => !a)} aria-expanded={asking}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-gradient-to-r from-brand-50 to-violet-50 px-3 py-1.5 text-sm font-medium text-brand-700 transition hover:shadow-md active:scale-95 dark:border-brand-900 dark:from-brand-900/30 dark:to-violet-900/30 dark:text-brand-200">
+            <Sparkles className="h-4 w-4" />Change with Jizza
+          </button>
+          {asking && <AskJizza moduleId={moduleId} slug={slug} flush={flush} onClose={() => setAsking(false)}
+            onChanged={def => dispatch({ type: 'replace', def })} />}
         </div>
         <Versions moduleId={moduleId} slug={slug} current={published.version} onRestored={p => dispatch({ type: 'load', def: p.draft ?? emptyPage(), title: p.title })} />
         <button type="button" onClick={() => publish.mutate()} disabled={publish.isPending || (!changed && save === 'saved')}
@@ -177,7 +190,10 @@ function Builder({ initial }: { initial: PageView }) {
         </div>
       )}
 
-      {mode === 'preview' ? (
+      {mode === 'map' ? (
+        <ToolMap def={state.def} dispatch={dispatch} moduleId={moduleId} slug={slug}
+          onEdit={id => { setMode('build'); dispatch({ type: 'select', id }) }} />
+      ) : mode === 'preview' ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className={`mx-auto transition-all duration-300 ${narrow ? 'w-[390px] rounded-[2rem] border-8 border-gray-900 bg-white p-3 shadow-2xl dark:bg-gray-950' : 'max-w-6xl'}`}>
             <p className="mb-3 text-center text-xs text-gray-500">This is how people see it. Buttons really run, on your draft.</p>
@@ -217,6 +233,56 @@ function Builder({ initial }: { initial: PageView }) {
         </div>
       )}
       {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
+    </div>
+  )
+}
+
+/** Ask Jizza to change this page in words; the change lands in the draft and Undo takes it back. */
+function AskJizza({ moduleId, slug, flush, onClose, onChanged }: {
+  moduleId: string; slug: string; flush: () => Promise<boolean>; onClose: () => void; onChanged: (def: PageDef) => void
+}) {
+  const [text, setText] = useState('')
+  const [done, setDone] = useState<GenerateResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const run = useMutation({
+    mutationFn: async () => {
+      await flush()
+      const r = await modulesApi.generate({ moduleId, slug, prompt: text.trim() })
+      const p = await modulesApi.page(moduleId, slug)
+      return { r, def: p.draft ?? emptyPage() }
+    },
+    onMutate: () => { setError(null); setDone(null) },
+    onSuccess: ({ r, def }) => { onChanged(def); setDone(r); setText('') },
+    onError: e => setError(e instanceof ApiError ? e.message : 'Jizza could not change it just now'),
+  })
+  const ideas = ['Add a total at the top', 'Make the chart a donut by sector', 'Add a Sell button on each row', 'Put a search and a filter by status on the list']
+  return (
+    <div className="absolute right-0 top-full z-30 mt-2 w-[26rem] rounded-xl border border-gray-200 bg-white p-3 shadow-xl animate-fade-in dark:border-gray-700 dark:bg-gray-900">
+      <form onSubmit={e => { e.preventDefault(); if (text.trim().length >= 4) run.mutate() }}>
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wand2 className="h-4 w-4 text-brand-500" />What should change?
+          <button type="button" aria-label="Close" onClick={onClose} className="ml-auto rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"><X className="h-4 w-4" /></button>
+        </div>
+        <textarea autoFocus rows={2} value={text} onChange={e => setText(e.target.value)} disabled={run.isPending}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim().length >= 4) run.mutate() } }}
+          placeholder="Say it in your words. Jizza changes the draft; Undo brings it back."
+          className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900" />
+        {!text && !done && !run.isPending && (
+          <div className="mt-1.5 flex flex-wrap gap-1">{ideas.map(i => <button key={i} type="button" onClick={() => setText(i)} className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-brand-50 hover:text-brand-700 dark:bg-gray-800 dark:text-gray-300">{i}</button>)}</div>
+        )}
+        {run.isPending && <p className="mt-2 flex items-center gap-2 text-xs text-gray-500" aria-live="polite"><Loader2 className="h-3.5 w-3.5 animate-spin text-brand-500" />Jizza is changing the page…</p>}
+        {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+        {done && (
+          <div className="mt-2 space-y-2 animate-fade-in">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"><Check className="h-3.5 w-3.5" />Changed. Press Undo to take it back.</p>
+            {done.notes.length > 0 && <ul className="list-disc pl-4 text-xs text-gray-600 dark:text-gray-300">{done.notes.map(n => <li key={n}>{n}</li>)}</ul>}
+            <WireList wires={done.wires} />
+          </div>
+        )}
+        <div className="mt-2 flex justify-end">
+          <button type="submit" disabled={run.isPending || text.trim().length < 4}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-600 active:scale-95 disabled:opacity-50"><Sparkles className="h-4 w-4" />Change it</button>
+        </div>
+      </form>
     </div>
   )
 }

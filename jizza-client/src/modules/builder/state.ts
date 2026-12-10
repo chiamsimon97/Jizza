@@ -26,6 +26,7 @@ export type BuilderAction =
   | { type: 'duplicate'; id: string }
   | { type: 'move'; id: string; to: number }
   | { type: 'page'; patch: Partial<PageDef> }
+  | { type: 'replace'; def: PageDef }
   | { type: 'undo' }
   | { type: 'redo' }
 
@@ -89,6 +90,8 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       return commit(s, { ...s.def, components: list })
     }
     case 'page': return commit(s, { ...s.def, ...a.patch }, s.title, s.selected, 'page')
+    // A whole new definition (Jizza changed the page): one undo step brings the old one back.
+    case 'replace': return commit(s, a.def, s.title, a.def.components.some(c => c.id === s.selected) ? s.selected : null)
     case 'undo': {
       const prev = s.past[s.past.length - 1]
       if (!prev) return s

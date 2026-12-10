@@ -91,13 +91,14 @@ export function ModulePage() {
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white px-4 py-3 animate-fade-in-up dark:border-brand-800 dark:from-brand-950/40 dark:to-gray-900">
           <Sparkles className="h-5 w-5 text-brand-500" />
           <div className="min-w-0 flex-1 text-sm">
-            <p className="font-medium text-gray-900 dark:text-gray-100">Jizza built this page from your chat</p>
-            <p className="text-gray-600 dark:text-gray-400">Look it over. Keep it as it is, change anything in the builder, or throw it away.</p>
+            <p className="font-medium text-gray-900 dark:text-gray-100">Jizza built this page for you</p>
+            <p className="text-gray-600 dark:text-gray-400">It's a draft only you see. Press its buttons to try them (each asks first), keep it, change it, or throw it away.</p>
             {keep.error && <p className="mt-1 text-red-600">{keep.error instanceof ApiError ? keep.error.message : 'Could not keep it'}</p>}
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => keep.mutate()} loading={keep.isPending}><Check className="h-4 w-4" />Keep</Button>
             <Button size="sm" variant="secondary" onClick={() => nav(builderLink(m.id, p.slug))}><Pencil className="h-4 w-4" />Change</Button>
+            <Button size="sm" variant="secondary" onClick={() => nav(`${builderLink(m.id, p.slug)}?view=map`)}><Share2 className="h-4 w-4" />How it's wired</Button>
             <Button size="sm" variant="ghost" onClick={async () => { if (await confirmAction('Throw this page away?', { danger: true, confirmLabel: 'Discard' })) discard.mutate() }}><Trash2 className="h-4 w-4" />Discard</Button>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Check, Database, FileStack, Plus, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Building2, Check, Database, FileStack, Plug, Plus, Sparkles, Wand2, X } from 'lucide-react'
 import { modulesApi, type ModuleView } from '@/api/modules'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -9,16 +9,18 @@ import { Tabs } from '@/components/ui/Tabs'
 import { moduleKeys, pageLink, useModulesEnabled } from '../hooks'
 import { NewPageDialog } from './NewPageDialog'
 import { RecordTypesPanel } from './RecordTypesPanel'
+import { ToolsPanel } from './ToolsPanel'
 import { agentAreaLink } from './ModulePage'
 
-type Tab = 'pages' | 'lists' | 'approvals'
+type Tab = 'pages' | 'tools' | 'lists' | 'approvals'
 
 /** Every page the person built or was given, by agent; the lists Jizza keeps; and, for admins, pages waiting for a yes. */
 export function PagesHome() {
   const on = useModulesEnabled()
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) ?? 'pages'
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<null | { start: 'describe' | 'layout'; prompt?: string; tools?: { serverId: string; tool: string }[] }>(null)
+  const [idea, setIdea] = useState('')
   const list = useQuery({ queryKey: moduleKeys.list(), queryFn: () => modulesApi.list(), enabled: on })
   const reviews = useQuery({ queryKey: moduleKeys.reviews, queryFn: modulesApi.reviews, enabled: on })
   if (!on) return <div className="page"><EmptyState icon={FileStack} title="Pages aren't turned on here" description="This Jizza server hasn't switched on pages yet." /></div>
@@ -34,23 +36,35 @@ export function PagesHome() {
           <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Pages</h1>
           <p className="text-sm text-gray-500">Your own pages inside your agents' areas: lists, boards, numbers and forms on your tools' data.</p>
         </div>
-        <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" />Add a page</Button>
+        <Button variant="secondary" onClick={() => setAdding({ start: 'layout' })}><Plus className="h-4 w-4" />Start from a layout</Button>
       </div>
       <Tabs label="Pages" value={tab} onChange={t => setParams(t === 'pages' ? {} : { tab: t })} className="mb-5"
         items={[
           { value: 'pages', label: 'Pages', icon: FileStack },
+          { value: 'tools', label: 'Your tools', icon: Plug },
           { value: 'lists', label: 'Lists Jizza keeps', icon: Database },
           ...(waiting ? [{ value: 'approvals' as Tab, label: 'Waiting for you', icon: Building2, count: waiting }] : []),
         ]} />
 
+      {tab === 'tools' && <ToolsPanel onDescribe={(tools, prompt) => setAdding({ start: 'describe', tools, prompt })} />}
       {tab === 'lists' && <RecordTypesPanel />}
       {tab === 'approvals' && <Approvals />}
+      {tab === 'pages' && (
+        <form onSubmit={e => { e.preventDefault(); setAdding({ start: 'describe', prompt: idea }) }}
+          className="group mb-6 flex items-center gap-3 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 via-white to-violet-50 p-2 pl-4 shadow-sm transition focus-within:shadow-glow dark:border-brand-900 dark:from-brand-950/40 dark:via-gray-900 dark:to-violet-950/30">
+          <Wand2 className="h-5 w-5 shrink-0 text-brand-500 transition group-focus-within:rotate-12" />
+          <input value={idea} onChange={e => setIdea(e.target.value)} aria-label="Describe a page"
+            placeholder="Describe a page and Jizza builds it from your tools, such as: my Zerodha holdings with a Sell button"
+            className="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm outline-none placeholder:text-gray-400 focus:ring-0" />
+          <Button type="submit"><Sparkles className="h-4 w-4" />Build it<ArrowRight className="h-4 w-4" /></Button>
+        </form>
+      )}
       {tab === 'pages' && (
         list.isLoading ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />)}</div>
           : !(list.data?.mine.length || list.data?.shared.length) ? (
             <EmptyState icon={Sparkles} title="No pages yet"
               description="Make a page for any agent: your Zerodha holdings with a Sell button, a reading list, leads by stage. Or ask Jizza in chat to make one."
-              action={{ label: 'Add a page', onClick: () => setAdding(true) }} />
+              action={{ label: 'Describe a page', onClick: () => setAdding({ start: 'describe' }) }} />
           ) : (
             <div className="space-y-8">
               {[...byAgent.entries()].map(([agent, mods]) => (
@@ -71,7 +85,7 @@ export function PagesHome() {
             </div>
           )
       )}
-      <NewPageDialog open={adding} onClose={() => setAdding(false)} />
+      {adding && <NewPageDialog open onClose={() => setAdding(null)} start={adding.start} initialPrompt={adding.prompt} initialTools={adding.tools} />}
     </div>
   )
 }
