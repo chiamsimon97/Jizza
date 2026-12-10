@@ -54,9 +54,11 @@ public class ActivityController {
       @RequestParam(required = false) String q,
       @RequestParam(defaultValue = "100") int limit,
       @RequestParam(defaultValue = "0") int offset,
-      @RequestParam(required = false) String tz) {
+      @RequestParam(required = false) String tz,
+      @RequestParam(required = false) Set<String> app,
+      @RequestParam(required = false) String job) {
     return activity.explore(CurrentUser.userId(), new ActivityExplorer.Query(from, to, category,
-        group, severity, actor, q, limit, offset, TimeBuckets.zoneOf(tz)));
+        group, severity, actor, q, limit, offset, TimeBuckets.zoneOf(tz), app, job));
   }
 
   @GetMapping("/verify")

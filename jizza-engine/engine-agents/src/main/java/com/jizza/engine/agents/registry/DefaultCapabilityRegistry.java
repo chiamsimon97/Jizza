@@ -137,7 +137,9 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
     List<ToolSpec> visible = new ArrayList<>();
     for (ToolSpec spec : byName.values()) {
       if (!accountAllows(ownerId, agentId, owner.get(spec.name()), spec.name())) continue;
-      if (!autonomyGate.evaluate(GuardrailContext.probe(agentId, spec.name())).denied()) {
+      Decision probe = autonomyGate.evaluate(GuardrailContext.probe(agentId, spec.name()));
+      // A "You do it" tool is offered so the agent can prepare the call; it is never run.
+      if (!probe.denied() || probe.handsOff()) {
         visible.add(spec);
       }
     }
@@ -274,6 +276,9 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
     GuardrailContext guardrail = GuardrailContext.of(agentId, call.name(), call.args());
     Decision decision = approvedBy != null ? autonomyGate.evaluate(guardrail)
         : autonomyGate.decide(guardrail);
+    if (decision.handsOff() && approvedBy == null) {
+      return handOff(agent, call, decision, provider.redactArguments(call.name()));
+    }
     if (decision.denied()) {
       reportNever(agent, call, decision);
       return refuse(agent, call, "policy-deny", decision.reason());
@@ -293,6 +298,8 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
     ObjectNode detail = Json.obj().put("autonomous", autonomous)
         .put("decision", approvedBy != null ? "APPROVED" : decision.rule().name());
     if (approvedBy != null) detail.put("approval", approvedBy.toString());
+    // The app, the way in and the Job, so Activity can be filtered by them (Blueprint 8.11).
+    describeReach(agentId, call, detail);
     audit.record(agent.getUserId(), ActorType.AGENT, agentId, "tool.call", call.name(),
         detail.set("args", provider.redactArguments(call.name())
             ? Json.obj().put("redacted", true) : call.args()));
@@ -460,6 +467,39 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
    * tool, so a missed opportunity is not silent and a persistent agent is not noisy. Jizza's own
    * blocked calls need no report, since Jizza is already the one talking to the user.
    */
+  /**
+   * A "You do it" rule (Blueprint 8.9): the agent prepared the call; nothing runs. The person gets
+   * a to-do with everything filled in, and the agent hears that it was handed over.
+   */
+  private ToolResult handOff(AgentEntity agent, ToolCall call, Decision decision, boolean redact) {
+    audit.record(agent.getUserId(), ActorType.AGENT, agent.getId(), "tool.handed_off", call.name(),
+        Json.obj().put("policy", decision.matchedPolicy())
+            .set("args", redact ? Json.obj().put("redacted", true) : call.args()));
+    Activity.emit(ActivityTypes.GUARDRAIL_DECIDED, agent.getId(), agent.getName(), p -> p
+        .put("tool", call.name()).put("label", label(call.name()))
+        .put("outcome", "handed-off").put("reason", decision.reason()));
+    NotificationBus bus = notifications.getIfAvailable();
+    if (bus != null) {
+      try {
+        ObjectNode detail = Json.obj().put("tool", call.name()).put("handOff", true)
+            .put("reason", decision.reason()).put("guardrail", decision.matchedPolicy());
+        if (decision.actionType() != null) {
+          detail.put("actionType", decision.actionType().name().toLowerCase(Locale.ROOT));
+        }
+        detail.set("args", redact ? Json.obj().put("redacted", true) : call.args());
+        describeReach(agent.getId(), call, detail);
+        bus.raise(NotificationKind.INFO, agent.getId(), new NotificationContext(agent.getUserId(),
+            nameWithTeam(agent) + " prepared this for you to do: " + label(call.name()).toLowerCase(Locale.ROOT),
+            detail, null, null, null, null, NotificationPriority.forApproval(decision.actionType(), false)));
+      } catch (RuntimeException e) {
+        log.warn("Could not hand a prepared call by {} to the person", agent.getName(), e);
+      }
+    }
+    return ToolResult.ok(Json.obj().put("handedOff", true).put("tool", call.name())
+        .put("note", "Your person's guardrails leave this to them. Nothing was run: it is prepared and "
+            + "waiting in their notifications for them to do. Tell them so; do not try another way."));
+  }
+
   private void reportNever(AgentEntity agent, ToolCall call, Decision decision) {
     Activity.emit(ActivityTypes.GUARDRAIL_DECIDED, agent.getId(), agent.getName(), p -> p
         .put("tool", call.name()).put("label", label(call.name()))
@@ -526,6 +566,7 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
       detail.put("actionType", decision.actionType().name().toLowerCase(Locale.ROOT));
     }
     detail.set("args", call.args());
+    describeReach(agent.getId(), call, detail);
     var notification = bus.raise(NotificationKind.PERMISSION_REQUEST, agent.getId(),
         new NotificationContext(agent.getUserId(),
             nameWithTeam(agent) + " needs approval to run " + call.name(), detail,
@@ -535,5 +576,29 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
         .put("notificationId", notification.id().toString()).put("tool", call.name())
         .put("label", label(call.name())).put("reason", decision.reason()));
     return ToolResult.error(PERMISSION_REQUIRED + notification.id());
+  }
+
+  /**
+   * What an approval needs to say besides the tool (Blueprint 8.10): the app and the way in, whether
+   * the access is the person's own or an organization's, and the organization's Job it is for.
+   */
+  private void describeReach(UUID agentId, ToolCall call, ObjectNode detail) {
+    try {
+      ToolProvider provider = providerFor(agentId, call.name());
+      if (provider == null) return;
+      provider.appWay(agentId, call.name()).ifPresent(way -> detail.put("app", way.appName())
+          .put("appKey", way.appKey()).put("method", way.method().label()));
+      var workspace = provider.workspaceOf(agentId, call.name());
+      if (workspace.isPresent()) {
+        detail.put("access", "organization").put("workspaceId", workspace.get().toString());
+      } else if (detail.has("app")) {
+        detail.put("access", "personal");
+      }
+      if (call.args() != null && call.args().hasNonNull("orgJobId")) {
+        detail.put("orgJobId", call.args().get("orgJobId").asText());
+      }
+    } catch (RuntimeException e) {
+      // The approval still asks; it only says less.
+    }
   }
 }

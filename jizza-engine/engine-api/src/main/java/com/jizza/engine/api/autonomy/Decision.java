@@ -30,6 +30,12 @@ public record Decision(AutonomyRule rule, String reason, String matchedPolicy, U
     this(rule, reason, matchedPolicy, null, null, false);
   }
 
+  /**
+   * The start of the reason of a never decision from a "You do it" rule (a never rule whose limits
+   * say {@code handOff}): the agent may prepare the action, but only the person carries it out.
+   */
+  public static final String HAND_OFF = "You do it: ";
+
   public static Decision allow(String matched) { return new Decision(AutonomyRule.ALLOW, "allowed by policy", matched); }
   public static Decision ask(String reason, String matched) { return new Decision(AutonomyRule.ASK, reason, matched); }
   public static Decision deny(String reason, String matched) { return new Decision(AutonomyRule.DENY, reason, matched); }
@@ -38,6 +44,8 @@ public record Decision(AutonomyRule rule, String reason, String matchedPolicy, U
   public boolean needsPermission() { return rule == AutonomyRule.ASK; }
   public boolean needsJizza() { return rule == AutonomyRule.JIZZA; }
   public boolean denied() { return rule == AutonomyRule.DENY; }
+  /** A "You do it" rule: never run by the agent, but prepared and handed to the person. */
+  public boolean handsOff() { return denied() && reason != null && reason.startsWith(HAND_OFF); }
 
   public Decision withRule(AutonomyRule newRule, String newReason) {
     return new Decision(newRule, newReason, matchedPolicy, policyId, actionType, false);

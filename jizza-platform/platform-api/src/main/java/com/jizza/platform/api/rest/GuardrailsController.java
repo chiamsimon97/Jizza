@@ -74,6 +74,13 @@ public class GuardrailsController {
     return guardrails.overview(userId, autonomy.defaultRuleDescription(), autonomy.paused(userId));
   }
 
+  /** How the guardrails worked over the last days: asked, approved, declined, stopped, handed over. */
+  @AuthenticatedOnly
+  @GetMapping("/numbers")
+  public GuardrailsUseCase.Numbers numbers(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "30") int days) {
+    return guardrails.numbers(CurrentUser.userId(), days);
+  }
+
   @AuthenticatedOnly
   @GetMapping("/workflows/{workflowId}")
   public GuardrailsUseCase.WorkflowGuardrails workflow(@PathVariable UUID workflowId) {

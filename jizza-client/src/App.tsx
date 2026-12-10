@@ -55,6 +55,7 @@ import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { GetReadyPage } from '@/components/onboarding/GetReady'
 import { HealthPage, MoneyPage, WorkPage } from '@/pages/AreaPages'
 import { FamilyHomePage } from '@/pages/FamilyHomePage'
+import { HomePage } from '@/pages/HomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
@@ -134,6 +135,8 @@ export default function App() {
 
             {/* A Family account's home; other accounts are sent to their own. */}
           <Route path="/family" element={<FamilyHomePage />} />
+          {/* Home (Blueprint 8.2 / 8.12): the landing page of the Individual and Organization accounts. */}
+          <Route path="/home" element={<HomePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="/help/:slug?" element={<HelpPage />} />
@@ -204,7 +207,7 @@ export default function App() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/chat" replace />} />
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </SettingsDialogProvider>
   )

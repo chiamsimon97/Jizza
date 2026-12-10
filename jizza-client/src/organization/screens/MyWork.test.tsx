@@ -63,7 +63,7 @@ describe('My work as a tab of Tasks', () => {
     const list = mocks(myWork([]), false)
     open('/tasks')
     expect(await screen.findByText('No tasks yet')).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Tasks' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /My work/ })).toBeNull()
     expect(list).not.toHaveBeenCalled()
   })
 

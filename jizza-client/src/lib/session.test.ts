@@ -3,12 +3,12 @@ import { makeSnapshot } from '@/test/utils'
 import { postSignInDestination, resetSignInFlags } from './session'
 
 describe('postSignInDestination', () => {
-  it('goes to Chat for a Personal account with nothing pending', () => {
-    expect(postSignInDestination(makeSnapshot('PERSONAL'))).toEqual({ to: '/chat' })
+  it('goes Home for a Personal account with nothing pending', () => {
+    expect(postSignInDestination(makeSnapshot('PERSONAL'))).toEqual({ to: '/home' })
   })
 
-  it('goes to Members for an Organization account with nothing pending', () => {
-    expect(postSignInDestination(makeSnapshot('ORGANIZATION', 'USER'))).toEqual({ to: '/members' })
+  it('goes to the Organization Home for an Organization account with nothing pending', () => {
+    expect(postSignInDestination(makeSnapshot('ORGANIZATION', 'USER'))).toEqual({ to: '/home' })
   })
 
   it('goes back to the page the user was heading for', () => {
@@ -25,6 +25,6 @@ describe('postSignInDestination', () => {
     const context = makeSnapshot('ORGANIZATION', 'OWNER', { pendingInvitationCount: 1 })
     expect(postSignInDestination(context).to).toBe('/invitations')
     resetSignInFlags()
-    expect(postSignInDestination(context)).toEqual({ to: '/invitations', state: { next: '/members' } })
+    expect(postSignInDestination(context)).toEqual({ to: '/invitations', state: { next: '/home' } })
   })
 })

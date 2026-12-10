@@ -10,6 +10,10 @@ export interface ActivityQuery {
   severities?: ActivitySeverity[]
   actors?: ActorType[]
   q?: string
+  /** Apps an agent's call reached. */
+  apps?: string[]
+  /** An organization's Job id. */
+  job?: string
   limit?: number
   offset?: number
 }
@@ -38,7 +42,7 @@ export const activityApi = {
   explore: (q: ActivityQuery) =>
     api.get<ActivityPage>(`/api/activity/explore?${toParams({
       from: q.from, to: q.to, category: q.categories, group: q.groups, severity: q.severities,
-      actor: q.actors, q: q.q, limit: q.limit, offset: q.offset, tz: viewerZone(),
+      actor: q.actors, q: q.q, app: q.apps, job: q.job, limit: q.limit, offset: q.offset, tz: viewerZone(),
     })}`),
 
   verify: () =>

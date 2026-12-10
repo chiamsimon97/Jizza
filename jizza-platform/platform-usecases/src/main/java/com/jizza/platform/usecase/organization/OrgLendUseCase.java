@@ -2,6 +2,8 @@ package com.jizza.platform.usecase.organization;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.authz.Access;
+import com.jizza.engine.api.autonomy.AutonomyPolicyStore;
+import com.jizza.engine.api.dto.AgentDto;
 import com.jizza.engine.api.enums.ActionType;
 import com.jizza.engine.api.enums.WorkspaceRole;
 import com.jizza.engine.api.enums.WorkspaceType;
@@ -11,6 +13,7 @@ import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.mcp.McpServerDto;
 import com.jizza.engine.api.mcp.McpServers;
 import com.jizza.engine.api.mcp.McpToolDto;
+import com.jizza.engine.api.orchestrator.AgentDirectory;
 import com.jizza.engine.api.organization.OrgRecords;
 import com.jizza.engine.api.organization.OrgStore;
 import com.jizza.engine.api.reach.OrgLendStore;
@@ -79,9 +82,23 @@ public class OrgLendUseCase {
                          ReachMethod method, String toolName, String label, String description,
                          JsonNode inputSchema, ActionType actionType, UUID actionId) {}
 
-  /** A lend the person benefits from, for Settings > Ways into apps. */
-  public record LentToMe(UUID orgId, String orgName, String sourceName, String method, List<String> tools,
-                         boolean askFirst) {}
+  /**
+   * An app an organization lends the person, for Settings > Ways into apps: who lent it and through
+   * which position, which of the person's agents may use it, and the organization's locked rules
+   * that bind it whatever the person's own rules say.
+   *
+   * @param agentIds the person's agents that may use it; with {@code chosen} false, only their Jizza
+   * @param orgRules the organization's locks, each a tool or kind of action and its rule
+   */
+  public record LentToMe(UUID orgId, String orgName, String kind, UUID sourceId, String sourceName,
+                         String method, List<String> tools, boolean askFirst, List<String> lentBy,
+                         List<String> through, List<UUID> agentIds, boolean chosen, List<OrgRule> orgRules) {}
+
+  /** One of an organization's locked rules, as {@code toolRef} ("*:send", a tool, or "*") and rule. */
+  public record OrgRule(String toolRef, String rule) {}
+
+  /** The person's choice of agents for one lent app. */
+  public record AgentsRequest(UUID orgId, String kind, UUID sourceId, List<UUID> agentIds) {}
 
   private final OrgGuard guard;
   private final OrgStore store;
@@ -89,10 +106,13 @@ public class OrgLendUseCase {
   private final WorkspaceDirectory directory;
   private final ObjectProvider<McpServers> mcp;
   private final ObjectProvider<ServiceDefinitions> services;
+  private final ObjectProvider<AgentDirectory> agents;
+  private final ObjectProvider<AutonomyPolicyStore> policies;
   private final boolean enabled;
 
   public OrgLendUseCase(OrgGuard guard, OrgStore store, OrgLendStore lends, WorkspaceDirectory directory,
                         ObjectProvider<McpServers> mcp, ObjectProvider<ServiceDefinitions> services,
+                        ObjectProvider<AgentDirectory> agents, ObjectProvider<AutonomyPolicyStore> policies,
                         @Value("${jizza.org-mode.enabled:false}") boolean enabled) {
     this.guard = guard;
     this.store = store;
@@ -100,6 +120,8 @@ public class OrgLendUseCase {
     this.directory = directory;
     this.mcp = mcp;
     this.services = services;
+    this.agents = agents;
+    this.policies = policies;
     this.enabled = enabled;
   }
 
@@ -261,19 +283,114 @@ public class OrgLendUseCase {
     return out;
   }
 
-  /** {@link #lentTo} grouped for the person's Ways into apps page. */
+  /** {@link #lentTo} grouped by app for the person's Ways into apps page. */
   @Transactional(readOnly = true)
   public List<LentToMe> lentToMe(UUID userId) {
-    Map<String, LentToMe> grouped = new java.util.LinkedHashMap<>();
+    Map<String, List<LentTool>> grouped = new java.util.LinkedHashMap<>();
     for (LentTool t : lentTo(userId)) {
-      String key = t.orgId() + ":" + t.lend().sourceId();
-      LentToMe before = grouped.get(key);
-      List<String> tools = new ArrayList<>(before == null ? List.of() : before.tools());
-      tools.add(t.label());
-      grouped.put(key, new LentToMe(t.orgId(), t.orgName(), t.sourceName(), t.method().label(), tools,
-          (before != null && before.askFirst()) || t.lend().askFirst()));
+      grouped.computeIfAbsent(appKey(t.orgId(), t.lend().kind(), t.lend().sourceId()), k -> new ArrayList<>()).add(t);
     }
-    return List.copyOf(grouped.values());
+    Map<String, List<UUID>> choices = choices(userId);
+    UUID jizza = jizzaOf(userId);
+    Map<UUID, Map<UUID, String>> positionNames = new HashMap<>();
+    Map<UUID, List<OrgRule>> rules = new HashMap<>();
+    List<LentToMe> out = new ArrayList<>();
+    for (var entry : grouped.entrySet()) {
+      List<LentTool> tools = entry.getValue();
+      LentTool first = tools.get(0);
+      UUID org = first.orgId();
+      Map<UUID, String> positions = positionNames.computeIfAbsent(org, o -> {
+        Map<UUID, String> m = new HashMap<>();
+        store.positions(o).forEach(p -> m.put(p.id(), p.name()));
+        return m;
+      });
+      Set<String> lentBy = new LinkedHashSet<>();
+      Set<String> through = new LinkedHashSet<>();
+      boolean askFirst = false;
+      for (LentTool t : tools) {
+        askFirst |= t.lend().askFirst();
+        Lend l = t.lend();
+        through.add(l.positionId() == null ? "Everyone" : positions.getOrDefault(l.positionId(), "a position"));
+        if (l.lentBy() != null) {
+          store.profile(org, l.lentBy()).map(OrgRecords.Profile::displayName)
+              .or(() -> directory.membership(org, l.lentBy()).map(Membership::email)).ifPresent(lentBy::add);
+        }
+      }
+      List<UUID> chosen = choices.get(entry.getKey());
+      out.add(new LentToMe(org, first.orgName(), first.lend().kind(), first.lend().sourceId(), first.sourceName(),
+          first.method().label(), tools.stream().map(LentTool::label).distinct().toList(), askFirst,
+          List.copyOf(lentBy), List.copyOf(through),
+          chosen != null ? chosen : jizza == null ? List.of() : List.of(jizza), chosen != null,
+          rules.computeIfAbsent(org, this::orgRules)));
+    }
+    return out;
+  }
+
+  /**
+   * Saves which of the person's own agents may use an app lent to them. The app must be lent to them
+   * now and every agent must be one of their own.
+   */
+  @Transactional
+  public LentToMe chooseAgents(UUID userId, AgentsRequest request) {
+    if (!enabled) throw new NotFoundException("Account", request == null ? null : request.orgId());
+    if (request == null || request.orgId() == null || request.sourceId() == null || request.kind() == null) {
+      throw new ValidationException("Choose an app lent to you.");
+    }
+    String key = appKey(request.orgId(), request.kind(), request.sourceId());
+    boolean lent = lentTo(userId).stream()
+        .anyMatch(t -> appKey(t.orgId(), t.lend().kind(), t.lend().sourceId()).equals(key));
+    if (!lent) throw new NotFoundException("Lent app", request.sourceId());
+    Set<UUID> own = new HashSet<>();
+    AgentDirectory directoryOfAgents = agents.getIfAvailable();
+    if (directoryOfAgents != null) directoryOfAgents.list(userId).forEach(a -> own.add(a.id()));
+    List<UUID> ids = request.agentIds() == null ? List.of() : List.copyOf(new LinkedHashSet<>(request.agentIds()));
+    for (UUID id : ids) {
+      if (!own.contains(id)) throw new ValidationException("Choose only your own agents.");
+    }
+    lends.chooseAgents(userId, request.orgId(), request.kind(), request.sourceId(), ids);
+    return lentToMe(userId).stream()
+        .filter(l -> appKey(l.orgId(), l.kind(), l.sourceId()).equals(key)).findFirst()
+        .orElseThrow(() -> new NotFoundException("Lent app", request.sourceId()));
+  }
+
+  /**
+   * Whether this agent of the person may use this lent tool: one the person chose for the app, or,
+   * until they choose, their Jizza only.
+   */
+  public boolean mayUse(AgentDto agent, LentTool tool, Map<String, List<UUID>> choices) {
+    List<UUID> chosen = choices.get(appKey(tool.orgId(), tool.lend().kind(), tool.lend().sourceId()));
+    return chosen == null ? agent.orchestrator() : chosen.contains(agent.id());
+  }
+
+  /** The person's saved choices, by app. */
+  public Map<String, List<UUID>> choices(UUID userId) {
+    Map<String, List<UUID>> out = new HashMap<>();
+    for (OrgLendStore.AgentChoice c : lends.agentChoices(userId)) {
+      out.put(appKey(c.workspaceId(), c.kind(), c.sourceId()), c.agentIds());
+    }
+    return out;
+  }
+
+  private List<OrgRule> orgRules(UUID org) {
+    AutonomyPolicyStore rulesStore = policies.getIfAvailable();
+    if (rulesStore == null) return List.of();
+    return rulesStore.listForWorkspace(org).stream()
+        .map(r -> new OrgRule(r.toolRef() == null ? "*" : r.toolRef(), r.rule().name().toLowerCase(java.util.Locale.ROOT)))
+        .toList();
+  }
+
+  private UUID jizzaOf(UUID userId) {
+    AgentDirectory directoryOfAgents = agents.getIfAvailable();
+    if (directoryOfAgents == null) return null;
+    try {
+      return directoryOfAgents.orchestrator(userId).id();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  static String appKey(UUID org, String kind, UUID sourceId) {
+    return org + ":" + kind + ":" + sourceId;
   }
 
   private List<LentTool> toolsOf(UUID org, String orgName, Lend lend) {

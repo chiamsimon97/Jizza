@@ -14,7 +14,7 @@ function renderPage(role: 'OWNER' | 'USER' = 'OWNER') {
   return renderWithSnapshot(
     <Routes>
       <Route path="/settings/blueprints" element={<BlueprintsSettings />} />
-      <Route path="/members" element={<p>members home</p>} />
+      <Route path="/home" element={<p>home</p>} />
     </Routes>, orgSnapshot(role), '/settings/blueprints')
 }
 
@@ -52,6 +52,6 @@ describe('BlueprintsSettings', () => {
   it('shows nothing and goes home when the server switch is off', async () => {
     vi.spyOn(organizationApi, 'status').mockRejectedValue(new ApiError(404, { type: 'about:blank', title: 'Not Found', status: 404 }))
     renderPage()
-    expect(await screen.findByText('members home')).toBeInTheDocument()
+    expect(await screen.findByText('home')).toBeInTheDocument()
   })
 })

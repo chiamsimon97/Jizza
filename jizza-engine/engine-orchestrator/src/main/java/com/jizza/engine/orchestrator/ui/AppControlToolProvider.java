@@ -45,7 +45,7 @@ public class AppControlToolProvider implements ToolProvider {
   /** A step's settings are small; anything bigger is not settings. */
   static final int MAX_STEP_CONFIG_CHARS = 20_000;
 
-  static final List<String> PAGES = List.of("chat", "conversations", "notifications", "agents", "memory",
+  static final List<String> PAGES = List.of("home", "waiting", "chat", "conversations", "notifications", "agents", "memory",
       "tasks", "connections", "workflows", "procedures", "guardrails", "activity", "runs", "usage", "recordings",
       "functions", "forms", "devices", "help");
   static final List<String> FORMS = List.of("new_workflow", "new_task");

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { withWorkspace } from '@/components/layout/WorkspaceLinkGuard'
 import { Link } from 'react-router-dom'
 import {
   AlarmClock, Archive, ArchiveRestore, Bell, Check, ChevronDown, Clock, GitBranch, History,
@@ -71,6 +72,9 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
   const left = open ? timeLeft(n.expiresAt, now) : null
   const outcome = outcomeOf(n)
   const details = detailsOf(n)
+  // An approval for an organization's Job links to it (Blueprint 8.10).
+  const jobLink = typeof n.context?.orgJobId === 'string' && /^[0-9a-f-]{36}$/i.test(n.context.orgJobId)
+    ? withWorkspace(`/work/jobs/${n.context.orgJobId}`, typeof n.context?.workspaceId === 'string' ? n.context.workspaceId : null) : null
   const inputs = argsOf(n)
   const fixLink = fixLinkOf(n)
   const signInLink = signInLinkOf(n)
@@ -237,11 +241,12 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
             </div>
           )}
 
-          {(n.runId || n.workflowId || n.taskId) && (
+          {(n.runId || n.workflowId || n.taskId || jobLink) && (
             <div className="mt-2 flex flex-wrap gap-3 text-xs">
               {n.runId && <Link to={`/runs?run=${n.runId}`} className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><History className="h-3.5 w-3.5" />Open the run</Link>}
               {n.workflowId && n.kind === 'WORKFLOW_REVIEW' && <Link to="/procedures" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><GitBranch className="h-3.5 w-3.5" />See it in Procedures</Link>}
               {fixLink && <Link to={fixLink} className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><Wrench className="h-3.5 w-3.5" />Review fix</Link>}
+              {jobLink && <Link to={jobLink} className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400">Open the Job</Link>}
               {n.workflowId && n.kind !== 'WORKFLOW_REVIEW' && !fixLink && <Link to={`/workflows?open=${n.workflowId}`} className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><GitBranch className="h-3.5 w-3.5" />Open the workflow</Link>}
               {n.workflowId && n.kind !== 'WORKFLOW_REVIEW' && !fixLink && typeof n.context?.node === 'string' && <Link to={`/workflows?open=${n.workflowId}&node=${encodeURIComponent(n.context.node)}`} className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><Wrench className="h-3.5 w-3.5" />Open this step</Link>}
               {n.taskId && <Link to="/tasks" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"><ListTodo className="h-3.5 w-3.5" />Open tasks</Link>}
@@ -249,7 +254,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
           )}
 
           {outcome && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite">
               <Badge variant={outcome.tone}>{outcome.text}</Badge>
               {n.answeredAt && <span className="text-gray-500 dark:text-gray-400">{ago(n.answeredAt, now)}</span>}
               {n.responseNote && n.status !== 'EXPIRED' && <span className="text-gray-600 dark:text-gray-300">“{n.responseNote}”</span>}

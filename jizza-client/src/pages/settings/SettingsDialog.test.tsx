@@ -59,6 +59,7 @@ function Harness() {
         <Route element={<><Outlet /><Overlay /></>}>
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/members" element={<p>members page</p>} />
+          <Route path="/home" element={<p>home page</p>} />
           <Route path="/settings/*" element={null} />
           <Route path="/connectors" element={null} />
         </Route>
@@ -144,10 +145,10 @@ describe('Settings dialog', () => {
   it('opened by its address, shows the account\'s home behind it', async () => {
     renderWithSnapshot(<Harness />, makeSnapshot('ORGANIZATION', 'OWNER'), '/settings/security')
     expect(await screen.findByText('security section')).toBeInTheDocument()
-    expect(await screen.findByText('members page')).toBeInTheDocument()
+    expect(await screen.findByText('home page')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument())
-    expect(screen.getByText('members page')).toBeInTheDocument()
+    expect(screen.getByText('home page')).toBeInTheDocument()
   })
 
   it('knows which addresses are Settings sections', () => {

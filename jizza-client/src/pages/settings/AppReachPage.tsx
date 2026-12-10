@@ -2,8 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Route as RouteIcon } from 'lucide-react'
 import {
-  appReachApi, lentApi, METHOD_LABEL, rpaKind, type ReachApp, type ReachInventory, type ReachMethod, type ReachWay,
+  appReachApi, lentApi, lentState, METHOD_LABEL, rpaKind, WAY_STATE, type LentToMe, type ReachApp, type ReachInventory,
+  type ReachMethod, type ReachWay,
 } from '@/api/appReach'
+import { agentsApi } from '@/api/agents'
+import { MODE_LABELS, ruleTargetLabel } from '@/components/guardrails/labels'
+import type { GuardrailMode } from '@/types'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -67,15 +71,71 @@ function LentToMeCard() {
     <Card padding="lg">
       <h2 className="font-semibold text-gray-900 dark:text-gray-100">Lent by your organization</h2>
       <p className="mt-1 text-sm text-gray-500">Your agents may use these only for that organization's Jobs, and each use is written on the Job.</p>
-      <ul className="mt-2 space-y-2">
-        {data.map((l) => (
-          <li key={`${l.orgId}:${l.sourceName}`} className="text-sm">
-            <span className="font-medium">{l.sourceName}</span> ({l.method}) from {l.orgName}: {l.tools.join(', ')}
-            {l.askFirst && <span className="ml-1 text-xs text-gray-500">You approve each change first.</span>}
-          </li>
-        ))}
+      <ul className="mt-3 space-y-4">
+        {data.map((l) => <LentApp key={`${l.orgId}:${l.kind}:${l.sourceId}`} lent={l} />)}
       </ul>
     </Card>
+  )
+}
+
+/**
+ * One lent app and who can use it (Blueprint 4.3): who lent it and through which position, which of
+ * the person's agents may use it, what asks first, and the organization's locks, which always win.
+ */
+function LentApp({ lent }: { lent: LentToMe }) {
+  const qc = useQueryClient()
+  const agents = useQuery({ queryKey: ['agents'], queryFn: () => agentsApi.list() })
+  const choose = useMutation({
+    mutationFn: (ids: string[]) => lentApi.chooseAgents(lent, ids),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...APP_REACH_KEY, 'lent'] }),
+  })
+  const state = WAY_STATE[lentState(lent)]
+  const toggle = (id: string, on: boolean) =>
+    choose.mutate(on ? [...lent.agentIds, id] : lent.agentIds.filter((a) => a !== id))
+  return (
+    <li className="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-gray-900 dark:text-gray-100">{lent.sourceName}</span>
+        <span className="text-gray-500">({lent.method}) from {lent.orgName}</span>
+        <Badge variant={state.variant}>{state.label}</Badge>
+      </div>
+      <p className="mt-1 text-gray-600 dark:text-gray-400">{lent.tools.join(', ')}</p>
+      <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Who can use this</h3>
+      <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dt className="text-gray-500">Owned by</dt>
+        <dd>{lent.orgName} (the organization's, not yours)</dd>
+        <dt className="text-gray-500">Lent by</dt>
+        <dd>{lent.lentBy.length ? lent.lentBy.join(', ') : 'An admin'}, to {lent.through.join(', ')}</dd>
+        <dt className="text-gray-500">Changes</dt>
+        <dd>{lent.askFirst ? 'You approve each change first.' : 'Your own rules decide what asks first.'}</dd>
+      </dl>
+      <fieldset className="mt-2">
+        <legend className="text-gray-500">Your agents that may use it</legend>
+        {agents.isLoading && <Spinner />}
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {(agents.data ?? []).filter((a) => a.status !== 'archived').map((a) => (
+            <label key={a.id} className="inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={lent.agentIds.includes(a.id)} disabled={choose.isPending}
+                onChange={(e) => toggle(a.id, e.target.checked)} />
+              {a.name}
+            </label>
+          ))}
+        </div>
+        {!lent.chosen && <p className="mt-1 text-xs text-gray-500">Until you choose, only Jizza may use it.</p>}
+        {choose.error && <p className="mt-1 text-xs text-red-600">{errorText(choose.error)}</p>}
+      </fieldset>
+      {lent.orgRules.length > 0 && (
+        <div className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+          <p className="font-medium">{lent.orgName}'s rules come first</p>
+          <ul className="mt-1 list-disc pl-4">
+            {lent.orgRules.map((r) => (
+              <li key={`${r.toolRef}:${r.rule}`}>{ruleTargetLabel(r.toolRef)}: {MODE_LABELS[r.rule.toUpperCase() as GuardrailMode] ?? r.rule}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Where your own guardrails are looser, these win.</p>
+        </div>
+      )}
+    </li>
   )
 }
 
@@ -108,8 +168,8 @@ function Rung({ method, ways, place }: { method: ReachMethod; ways: ReachWay[]; 
   const count = method === 'RPA' ? ready.length : ready.reduce((n, w) => n + w.count, 0)
   let state: string
   let variant: 'success' | 'warning' | 'default' = 'default'
-  if (ways.length === 0) state = 'None'
-  else if (ready.length === 0) { state = 'Not ready'; variant = 'warning' }
+  if (ways.length === 0) state = WAY_STATE.none.label
+  else if (ready.length === 0) { state = WAY_STATE.down.label; variant = 'warning' }
   else { state = `${count} ${unit}`; variant = 'success' }
   return (
     <div className={`min-w-0 flex-1 rounded-lg border px-3 py-2 ${place === 0 ? 'border-brand-500 ring-1 ring-brand-500' : 'border-gray-200 dark:border-gray-700'}`}>
@@ -157,6 +217,9 @@ function AppCard({ app }: { app: ReachApp }) {
         {app.chosen
           ? <>Jizza uses the <strong>{METHOD_LABEL[app.chosen]}</strong> first{app.pin?.only ? ', and only that way.' : ', and a later way only for a job the first cannot do.'}</>
           : 'No way into this app is ready. Reconnect it in Apps or save a recording.'}
+      </p>
+      <p className="mt-1 text-xs text-gray-500">
+        Yours. Your agents use it under your own <Link className="text-brand-600 hover:underline" to="/guardrails">guardrails</Link>, which decide what asks first.
       </p>
       {methods.length > 0 && (
         <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">

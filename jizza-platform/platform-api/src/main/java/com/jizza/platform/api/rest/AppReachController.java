@@ -42,6 +42,12 @@ public class AppReachController {
     return lends.lentToMe(CurrentUser.userId());
   }
 
+  /** Which of the person's own agents may use one app their organization lends them. */
+  @PutMapping("/lent/agents")
+  public OrgLendUseCase.LentToMe chooseAgents(@RequestBody OrgLendUseCase.AgentsRequest input) {
+    return lends.chooseAgents(CurrentUser.userId(), input);
+  }
+
   @GetMapping
   public AppReachUseCase.Inventory list() {
     return reach.list(CurrentUser.userId());

@@ -10,7 +10,7 @@ import { EmptyState, LoadError } from '@/components/ui/EmptyState'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
 import { guardrailsApi } from '@/api/guardrails'
-import { ACTION_LABELS, ACTION_TYPES, MODE_BADGE, MODE_LABELS, tokenFor } from '@/components/guardrails/labels'
+import { ACTION_LABELS, ACTION_TYPES, MODE_BADGE, MODE_LABELS, tokenFor, ruleTargetLabel } from '@/components/guardrails/labels'
 import type { ActionType, GuardrailMode } from '@/types'
 
 const KEY = ['guardrails', 'organization'] as const
@@ -28,10 +28,7 @@ export function OrganizationGuardrailsPage() {
   const [type, setType] = useState<ActionType>('MONEY')
   const [mode, setMode] = useState<GuardrailMode>('ASK')
 
-  const label = (ref?: string) => {
-    const t = ref?.startsWith('*:') ? ref.slice(2).toUpperCase() as ActionType : null
-    return t && ACTION_LABELS[t] ? ACTION_LABELS[t].label : ref === '*' ? 'Everything' : ref ?? ''
-  }
+  const label = (ref?: string) => ruleTargetLabel(ref)
 
   const select = 'rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100'
 

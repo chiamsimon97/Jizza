@@ -118,6 +118,23 @@ class DefaultCapabilityRegistryTest {
   }
 
   @Test
+  void aYouDoItRuleOffersTheToolButHandsTheCallToThePerson() {
+    gate.decision = new com.jizza.engine.api.autonomy.Decision(AutonomyRule.DENY,
+        com.jizza.engine.api.autonomy.Decision.HAND_OFF + "left to you", "rule");
+    assertThat(registry.toolsFor(agent.getId())).extracting(ToolSpec::name).contains("send_email");
+    when(bus.raise(eq(NotificationKind.INFO), eq(agent.getId()), any()))
+        .thenReturn(notification(UUID.randomUUID()));
+
+    var result = registry.invoke(agent.getId(), validCall());
+
+    assertThat(provider.invocations).as("the agent never runs it").isEmpty();
+    assertThat(result.ok()).isTrue();
+    assertThat(result.output().path("handedOff").asBoolean()).isTrue();
+    verify(bus).raise(eq(NotificationKind.INFO), eq(agent.getId()), any());
+    verify(audit).record(any(), any(), any(), eq("tool.handed_off"), eq("send_email"), any());
+  }
+
+  @Test
   void anAskRuleRaisesAPermissionRequestInsteadOfRunning() {
     gate.rule = AutonomyRule.ASK;
     UUID notificationId = UUID.randomUUID();
@@ -131,6 +148,38 @@ class DefaultCapabilityRegistryTest {
     assertThat(result.error())
         .isEqualTo(DefaultCapabilityRegistry.PERMISSION_REQUIRED + notificationId);
     verify(audit).record(any(), any(), any(), eq("tool.permission_requested"), eq("send_email"), any());
+  }
+
+  @Test
+  void anApprovalNamesTheAppTheWayInAndWhoseAccessItIs() {
+    UUID orgId = UUID.randomUUID();
+    var lent = new RecordingProvider(SEND_EMAIL) {
+      @Override
+      public Optional<com.jizza.engine.api.reach.AppWay> appWay(UUID agentId, String toolName) {
+        return Optional.of(new com.jizza.engine.api.reach.AppWay("gmail.com", "Gmail",
+            com.jizza.engine.api.reach.ReachMethod.API));
+      }
+
+      @Override
+      public Optional<UUID> workspaceOf(UUID agentId, String toolName) {
+        return Optional.of(orgId);
+      }
+    };
+    AgentRepository agents = mock(AgentRepository.class);
+    when(agents.findById(agent.getId())).thenReturn(Optional.of(agent));
+    registry = new DefaultCapabilityRegistry(providers(lent), agents,
+        mock(AgentCapabilityRepository.class), gate, killSwitch, audit, busProvider(bus));
+    gate.rule = AutonomyRule.ASK;
+    var captor = org.mockito.ArgumentCaptor.forClass(com.jizza.engine.api.notification.NotificationContext.class);
+    when(bus.raise(eq(NotificationKind.PERMISSION_REQUEST), eq(agent.getId()), captor.capture()))
+        .thenReturn(notification(UUID.randomUUID()));
+
+    registry.invoke(agent.getId(), validCall());
+
+    var detail = captor.getValue().detail();
+    assertThat(detail.path("app").asText()).isEqualTo("Gmail");
+    assertThat(detail.path("method").asText()).isNotBlank();
+    assertThat(detail.path("access").asText()).isEqualTo("organization");
   }
 
   @Test

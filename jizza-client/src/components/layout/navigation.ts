@@ -86,7 +86,11 @@ export type HubId = keyof typeof HUBS
 const INBOX: NavHub = hub('notifications', 'Inbox', Inbox, [{ to: '/notifications', label: 'Inbox', icon: Inbox }])
 
 /** The Individual account's menu: everyday work only. Configuration lives in Settings. */
+/** Home: what is happening and what is waiting on the person; the landing page. */
+export const HOME_HUB: NavHub = single('/home', 'Home', Home)
+
 const personalMenu: NavHub[] = [
+  HOME_HUB,
   single('/chat', 'Chat', MessageSquare),
   INBOX,
   HUBS.build,
@@ -105,6 +109,7 @@ export const MY_MEDICINES_HUB: NavHub = single('/my-medicines', 'My medicines', 
 
 /** An Organization account's menu. */
 const organizationMenu: NavHub[] = [
+  HOME_HUB,
   INBOX,
   HUBS.organization,
 ]
@@ -255,7 +260,7 @@ export function menuFor(
   opts: { myMedicines?: boolean; blueprints?: boolean; blueprintsSetup?: boolean; orgPermissions?: readonly string[]; health?: boolean; money?: boolean; work?: boolean } = {},
 ): { main: NavHub[]; platform: NavHub | null } {
   const areas = [...(opts.health ? [HEALTH_HUB] : []), ...(opts.money ? [MONEY_HUB] : []), ...(opts.work ? [CAREER_HUB] : [])]
-  const withAreas = [...personalMenu.slice(0, 2), ...areas, ...personalMenu.slice(2)]
+  const withAreas = [...personalMenu.slice(0, 3), ...areas, ...personalMenu.slice(3)]
   const personal = opts.myMedicines ? [MY_MEDICINES_HUB, ...withAreas] : withAreas
   const picked = forType(snapshot, personal, organizationMenu, familyMenu)
   const base = !canHaveBlueprints(snapshot) ? picked

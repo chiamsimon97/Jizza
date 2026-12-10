@@ -346,4 +346,36 @@ public class GuardrailsUseCase {
       return null;
     }
   }
+
+  /**
+   * How the person's guardrails worked over the last days (Blueprint 19, safety and governance): what
+   * the agents asked, what the person approved or declined, what the rules stopped, and what was handed
+   * to them. Counted from the person's own audit log only.
+   */
+  public record Numbers(int days, long asked, long approved, long declined, long blocked, long handedOff,
+                        boolean truncated) {}
+
+  private static final int NUMBERS_SCAN = 20_000;
+
+  @Transactional(readOnly = true)
+  public Numbers numbers(UUID userId, int days) {
+    int window = Math.max(1, Math.min(days, 90));
+    java.time.Instant to = java.time.Instant.now();
+    var entries = audit.between(userId, to.minus(java.time.Duration.ofDays(window)), to, NUMBERS_SCAN + 1);
+    boolean truncated = entries.size() > NUMBERS_SCAN;
+    long asked = 0, approved = 0, declined = 0, blocked = 0, handed = 0;
+    for (var e : truncated ? entries.subList(0, NUMBERS_SCAN) : entries) {
+      switch (e.action()) {
+        case "tool.permission_requested" -> asked++;
+        case "notification.permission_approved" -> approved++;
+        case "notification.permission_denied" -> declined++;
+        case "tool.handed_off" -> handed++;
+        case "tool.blocked" -> {
+          if (e.detail() != null && "policy-deny".equals(e.detail().path("reason").asText())) blocked++;
+        }
+        default -> { }
+      }
+    }
+    return new Numbers(window, asked, approved, declined, blocked, handed, truncated);
+  }
 }

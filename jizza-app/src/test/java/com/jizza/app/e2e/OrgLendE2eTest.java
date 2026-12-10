@@ -107,10 +107,43 @@ class OrgLendE2eTest extends OrgJobsSupport {
     var mine = acme.individual("Priya Nair").get("/api/apps/lent");
     assertThat(mine.ok()).as(mine.body()).isTrue();
     assertThat(mine.json().get(0).path("sourceName").asText()).isEqualTo("Acme Jira");
+    assertThat(mine.json().get(0).path("through").toString()).contains("PM Head");
+    assertThat(mine.json().get(0).path("chosen").asBoolean()).isFalse();
+    assertThat(mine.json().get(0).path("agentIds").toString()).contains(agentOf("Priya Nair").toString());
   }
 
   @Test
   @Order(3)
+  void aLentAppIsForTheAgentsTheMemberChooses() {
+    UUID priya = UUID.fromString(acme.userIds.get("Priya Nair"));
+    UUID jizza = agentOf("Priya Nair");
+    var other = agents.list(priya).stream().filter(a -> !a.orchestrator()).findFirst();
+    org.junit.jupiter.api.Assumptions.assumeTrue(other.isPresent(), "Priya has only her Jizza");
+    UUID specialist = other.get().id();
+    // Until she chooses, only her Jizza may use it.
+    assertThat(lent.toolsFor(specialist)).isEmpty();
+
+    var chosen = acme.individual("Priya Nair").put("/api/apps/lent/agents", Map.of("orgId", acme.workspace.toString(),
+        "kind", "mcp", "sourceId", serverId.toString(), "agentIds", List.of(specialist.toString())));
+    assertThat(chosen.ok()).as(chosen.body()).isTrue();
+    assertThat(chosen.json().path("chosen").asBoolean()).isTrue();
+    assertThat(lent.toolsFor(specialist)).hasSize(1);
+    assertThat(lent.toolsFor(jizza)).isEmpty();
+
+    // Someone else's agent cannot be chosen.
+    var foreign = acme.individual("Priya Nair").put("/api/apps/lent/agents", Map.of("orgId", acme.workspace.toString(),
+        "kind", "mcp", "sourceId", serverId.toString(), "agentIds", List.of(agentOf("Karan Mehta").toString())));
+    assertThat(foreign.status()).as(foreign.body()).isEqualTo(400);
+
+    // Back to her Jizza, as the rest of these tests expect.
+    var back = acme.individual("Priya Nair").put("/api/apps/lent/agents", Map.of("orgId", acme.workspace.toString(),
+        "kind", "mcp", "sourceId", serverId.toString(), "agentIds", List.of(jizza.toString())));
+    assertThat(back.ok()).as(back.body()).isTrue();
+    assertThat(lent.toolsFor(jizza)).hasSize(1);
+  }
+
+  @Test
+  @Order(4)
   void aCallMustBeForAJobTheMemberIsWorkingOn() {
     UUID priyaAgent = agentOf("Priya Nair");
     String tool = toolsOf("Priya Nair").get(0);
@@ -135,7 +168,7 @@ class OrgLendE2eTest extends OrgJobsSupport {
   }
 
   @Test
-  @Order(4)
+  @Order(5)
   void theOverviewCountsLentUsesForInsightHoldersOnly() {
     var summary = acme.anita.get("/api/organization/reach-summary?days=7");
     assertThat(summary.ok()).as(summary.body()).isTrue();
@@ -144,7 +177,7 @@ class OrgLendE2eTest extends OrgJobsSupport {
   }
 
   @Test
-  @Order(5)
+  @Order(6)
   void takingALendBackRemovesTheTools() {
     var back = acme.anita.delete("/api/organization/lends/" + lendId);
     assertThat(back.status()).as(back.body()).isEqualTo(204);

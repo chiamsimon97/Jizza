@@ -14,6 +14,6 @@ export function ProtectedRoute() {
 export function EnrollmentRoute() {
   const { isAuthenticated, enrollmentRequired } = useAuthStore()
   if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (!enrollmentRequired) return <Navigate to="/chat" replace />
+  if (!enrollmentRequired) return <Navigate to="/home" replace />
   return <Outlet />
 }

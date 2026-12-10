@@ -285,7 +285,14 @@ public class PolicyAutonomyGate implements AutonomyGate {
       }
     }
     UUID connectionId = ctx.connectionId() != null ? ctx.connectionId() : resolved.connectionId();
-    for (AutonomyPolicyEntity policy : organizationRules(connectionId)) {
+    List<AutonomyPolicyEntity> orgRules = new java.util.ArrayList<>(organizationRules(connectionId));
+    // An app an organization lends is still the organization's: its locks bind the member's agent too.
+    for (UUID org : lentBy(ctx)) {
+      if (connections == null || !org.equals(workspaceOfConnection(connectionId))) {
+        orgRules.addAll(policies.findByWorkspaceId(org));
+      }
+    }
+    for (AutonomyPolicyEntity policy : orgRules) {
       if (!toolMatches(policy.getToolRef(), ctx.toolRef(), type)) continue;
       if (ceiling == null || policy.getRule().strictness() > ceiling.strictness()) {
         ceiling = policy.getRule();
@@ -427,6 +434,21 @@ public class PolicyAutonomyGate implements AutonomyGate {
   }
 
   /** The locked rules of the organization that owns a connector, if any. */
+  /** The organizations whose locks bind this call because they own the tool the agent uses. */
+  private java.util.Set<UUID> lentBy(GuardrailContext ctx) {
+    java.util.Set<UUID> out = new java.util.LinkedHashSet<>();
+    if (actionTypeSources == null || ctx.toolRef() == null) return out;
+    for (var source : actionTypeSources) {
+      source.organizationOf(ctx.agentId(), ctx.toolRef()).ifPresent(out::add);
+    }
+    return out;
+  }
+
+  private UUID workspaceOfConnection(UUID connectionId) {
+    if (connectionId == null || connections == null) return null;
+    return connections.findById(connectionId).map(ConnectionEntity::getWorkspaceId).orElse(null);
+  }
+
   private List<AutonomyPolicyEntity> organizationRules(UUID connectionId) {
     if (connectionId == null || connections == null) return List.of();
     UUID workspaceId = connections.findById(connectionId)
@@ -517,15 +539,23 @@ public class PolicyAutonomyGate implements AutonomyGate {
     return Optional.empty();
   }
 
+  /** A never rule that hands the action to the person ("You do it", Blueprint 8.9). */
+  static boolean handOff(AutonomyPolicyEntity policy) {
+    return policy.getLimits() != null && policy.getLimits().path("handOff").asBoolean(false);
+  }
+
   private Decision fromRule(AutonomyPolicyEntity policy, GuardrailContext ctx, ActionType type,
                             AgentEntity agent) {
     String label = describe(policy);
     boolean budgeted = !ctx.probe() && GuardrailConditions.hasBudget(policy.getLimits());
     String tool = ctx.toolRef();
     return switch (policy.getRule()) {
-      case DENY -> new Decision(AutonomyRule.DENY,
-          "Your guardrails never let " + agent.getName() + " run " + tool, label, policy.getId(),
-          type, false);
+      case DENY -> handOff(policy)
+          ? new Decision(AutonomyRule.DENY, Decision.HAND_OFF + "your guardrails leave " + tool + " to you, so "
+              + agent.getName() + " prepares it and hands it to you", label, policy.getId(), type, false)
+          : new Decision(AutonomyRule.DENY,
+              "Your guardrails never let " + agent.getName() + " run " + tool, label, policy.getId(),
+              type, false);
       case ASK -> new Decision(AutonomyRule.ASK,
           "Your guardrails ask you before " + agent.getName() + " runs " + tool, label,
           policy.getId(), type, false);
