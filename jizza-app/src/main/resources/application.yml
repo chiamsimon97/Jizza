@@ -388,6 +388,15 @@ jizza:
   org-blueprints:
     enabled: ${JIZZA_ORG_BLUEPRINTS_ENABLED:false}
 
+  # Organization mode (docs/org-mode/). The reach ladder (phase 1) is on by default: it only orders
+  # an app's ways in (MCP, then API, then RPA) and keeps each person's pins; it never widens access.
+  # org-mode.enabled switches on the organization parts that come later (org-owned connections).
+  reach:
+    ladder:
+      enabled: ${JIZZA_REACH_LADDER_ENABLED:true}
+  org-mode:
+    enabled: ${JIZZA_ORG_MODE_ENABLED:false}
+
   # Vita's Health tab (the family health record). Off until the feature is ready: while off,
   # /api/vita/** does not exist, Vita has no health tools and the tab stays hidden.
   # See docs/vita-handoff/.

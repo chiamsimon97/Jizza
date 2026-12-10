@@ -18,6 +18,8 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   functions:     { path: '/functions',     label: 'Functions',     aliases: ['functions', 'function', 'scripts', 'script functions'] },
   forms:         { path: '/forms',         label: 'Forms',         aliases: ['forms', 'form', 'form builder', 'public forms', 'submissions'] },
   devices:       { path: '/settings/devices', label: 'Devices',     aliases: ['devices', 'device', 'agents on my computer', 'paired devices', 'browsers', 'phones'] },
+  add_work:      { path: '/add-work',      label: 'Add a kind of work', aliases: ['add work', 'add a kind of work', 'new kind of work', 'add the work i do'] },
+  ways_in:       { path: '/settings/apps', label: 'Ways into apps', aliases: ['ways into apps', 'reach ladder', 'how jizza reaches apps'] },
   welcome:       { path: '/welcome',       label: 'Get Jizza ready', aliases: ['get started', 'getting started', 'welcome', 'setup', 'set up jizza', 'onboarding'] },
   health:        { path: '/health',        label: 'Health',        aliases: ['health', 'health record', 'medical records', 'vita'] },
   money:         { path: '/money',         label: 'Money',         aliases: ['money', 'portfolio', 'finance', 'investments', 'net worth', 'kai'] },
@@ -28,10 +30,11 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   // Organization Blueprints (also a Family's household jobs). Before the redesign Jizza could not open
   // these by name, and "jobs" went to Tasks.
   jobs:          { path: '/work/jobs',     label: 'Jobs',          aliases: ['jobs', 'all jobs', 'job list', 'household jobs'] },
-  work:          { path: '/work/panel',    label: 'Work',          aliases: ['work', 'blueprint panel', 'where work waits', 'metro map'] },
+  work:          { path: '/work/panel',    label: 'Jobs overview',          aliases: ['work', 'blueprint panel', 'where work waits', 'metro map'] },
   post_job:      { path: '/work/post',     label: 'Post a job',    aliases: ['post a job', 'new job', 'start a job'] },
   org_chart:     { path: '/people/chart',  label: 'Org chart',     aliases: ['org chart', 'teams', 'units', 'seats', 'out of office'] },
   job_titles:    { path: '/people/access', label: 'Job titles and access', aliases: ['job titles', 'positions', 'positions and access', 'levels'] },
+  lent_apps:     { path: '/people/apps',   label: 'Apps for job titles', aliases: ['lend apps', 'lent apps', 'apps for job titles', 'organization connections'] },
   blueprints:    { path: '/blueprints',    label: 'Blueprints',    aliases: ['blueprints', 'blueprint', 'routes'] },
   starter_packs: { path: '/blueprints/templates', label: 'Starter packs', aliases: ['starter packs', 'templates', 'blueprint templates', 'import people'] },
 }

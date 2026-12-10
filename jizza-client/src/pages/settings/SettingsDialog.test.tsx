@@ -85,7 +85,7 @@ describe('Settings dialog', () => {
     expect(dialog.getByText('general section')).toBeInTheDocument()
     const nav = within(dialog.getByRole('navigation', { name: 'Settings' }))
     expect(nav.getAllByRole('link').map(l => l.textContent))
-      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Apps', 'Permissions'])
+      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Apps', 'Ways into apps', 'Permissions'])
     // The page behind is still there, at its own address, with what was typed.
     expect(screen.getByText('chat page at /chat')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Typed 1', hidden: true })).toBeInTheDocument()

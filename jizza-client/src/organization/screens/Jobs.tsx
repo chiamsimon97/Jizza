@@ -14,6 +14,7 @@ import { ConfidentialChip, PriorityChip, StatusChip } from '@/organization/compo
 import { MetroMap } from '@/organization/components/MetroMap'
 import { askAnAdmin, ViewingAs } from '@/organization/components/StatePanels'
 import { WhereWorkWaits } from '@/organization/components/WhereWorkWaits'
+import { HowWorkReachedApps } from '@/organization/components/HowWorkReachedApps'
 import type { JobFilter, JobSummary } from '@/organization/jobTypes'
 import { dateText, stationParts } from '@/organization/model/job'
 import { startable } from '@/organization/model/post'
@@ -180,6 +181,7 @@ export function Jobs({ panel = false }: { panel?: boolean }) {
           )}
 
       {panel && <WhereWorkWaits />}
+      {panel && <HowWorkReachedApps />}
     </div>
   )
 }

@@ -87,6 +87,7 @@ public abstract class E2eSupport {
     registry.add("jizza.health.enabled", () -> "${e2e.health-enabled:true}");
     registry.add("jizza.professional.enabled", () -> "${e2e.professional-enabled:true}");
     registry.add("jizza.org-blueprints.enabled", () -> "${e2e.org-blueprints-enabled:true}");
+    registry.add("jizza.org-mode.enabled", () -> "${e2e.org-mode-enabled:true}");
     registry.add("jizza.security.session.cookie-secure", () -> "false");
     // Every suite registers its own throwaway users and signs in with a password alone. The auth
     // suite switches two-step enforcement on where that is what it is testing.

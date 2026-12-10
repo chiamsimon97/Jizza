@@ -36,6 +36,11 @@ export function useGetReadySteps() {
       to: '/settings/security', action: 'Turn on two-step sign-in', done: security.data?.mfaEnabled,
     },
     {
+      key: 'work', title: 'Add the work you do',
+      text: 'Say what work you do and which apps it uses. Jizza picks the agent for it, drafts a routine and checks how it reaches each app.',
+      to: '/add-work', action: 'Add a kind of work', optional: true,
+    },
+    {
       key: 'about', title: 'Tell Jizza about yourself',
       text: 'A few lines about you, your family and your work. Jizza keeps it in Memory and asks before using anything sensitive.',
       to: '/chat', action: 'Start a chat', optional: true,
@@ -62,7 +67,7 @@ export function GetReadyPage() {
       <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">Getting started</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Get Jizza ready</h1>
       <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-        Five short steps. Only the first is needed to start chatting; do the rest whenever you like.
+        Six short steps. Only the first is needed to start chatting; do the rest whenever you like.
       </p>
       <div className="mt-5 flex gap-1" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
         {steps.map((s, i) => <span key={s.key} className={`h-1 flex-1 rounded-full ${i < done ? 'bg-brand-500' : 'bg-gray-200 dark:bg-gray-800'}`} />)}
@@ -112,7 +117,7 @@ export function GetReadyCard() {
   return (
     <div className="flex w-full max-w-xl items-center gap-3 rounded-panel border border-dashed border-brand-300 bg-brand-50/60 px-4 py-2.5 text-left text-sm dark:border-brand-800 dark:bg-brand-950/40">
       <Sparkles className="h-4 w-4 shrink-0 text-brand-500" />
-      <span className="flex-1 text-gray-700 dark:text-gray-300">New here? Get Jizza ready in five short steps.</span>
+      <span className="flex-1 text-gray-700 dark:text-gray-300">New here? Get Jizza ready in six short steps.</span>
       <Link to="/welcome" className="font-medium text-brand-600 hover:underline dark:text-brand-300">Get Jizza ready</Link>
       <button type="button" onClick={dismiss} aria-label="Hide the getting-started tip"
         className="grid h-6 w-6 place-items-center rounded-md text-gray-400 hover:bg-white hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200">

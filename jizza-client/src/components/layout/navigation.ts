@@ -1,7 +1,7 @@
 import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
-  Cpu, Repeat, Building2, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
+  Cpu, Repeat, Building2, Route, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -137,6 +137,7 @@ const personalSettings: SettingsGroup[] = [
     title: 'Automation',
     items: [
       { to: '/connectors', label: 'Apps', icon: Plug, permission: PERMISSIONS.CONNECTOR_VIEW },
+      { to: '/settings/apps', label: 'Ways into apps', icon: Route },
       { to: '/guardrails', label: 'Permissions', icon: Shield },
     ],
   },
@@ -244,7 +245,7 @@ function withBlueprintsSetup(menu: NavHub[], snapshot: AuthorizationSnapshot | u
   const family = snapshot?.activeWorkspace.type === 'FAMILY'
   const entries = family
     ? [single('/work/panel', 'Household jobs', Workflow)]
-    : [single('/work/panel', 'Work', Briefcase), single('/people/chart', 'People', Network), single('/blueprints', 'Blueprints', Workflow)]
+    : [single('/work/panel', 'Jobs', Briefcase), single('/people/chart', 'People', Network), single('/blueprints', 'Blueprints', Workflow)]
   const at = menu.findIndex(h => h.id === (family ? 'family' : 'notifications'))
   return [...menu.slice(0, at + 1), ...entries, ...menu.slice(at + 1)]
 }

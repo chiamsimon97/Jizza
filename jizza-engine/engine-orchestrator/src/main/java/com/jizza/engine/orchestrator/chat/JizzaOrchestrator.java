@@ -210,6 +210,29 @@ public class JizzaOrchestrator implements Orchestrator {
       Never save the workflow yourself and never use app_open_form here. If the user asks for
       changes after seeing a plan, revise it and propose it again.]""";
 
+  /** The "Add a kind of work" page (Organization mode, phase 2). */
+  static final String ADD_WORK = "add_work";
+
+  /**
+   * How Jizza turns a kind of work the person describes into a draft agent, a draft routine and the
+   * ways into its apps. Everything stays a draft: the person creates and switches on from the cards.
+   */
+  static final String ADD_WORK_GUIDE = """
+      [App context: the user is adding a kind of work they do to their agents, on the Add work page.
+      1. Say back the work in one line. For each outside app it needs, call apps_ways_in to see how
+         Jizza reaches it (MCP connector first, then API connector, then an RPA agent replaying a
+         recording).
+      2. Choose who does it: an agent already on the user's team whose job fits (say which and why),
+         or offer a new one with app_propose_agent, with this work as its responsibilities and the
+         right manager.
+      3. If the work repeats or follows the same steps, offer a routine with app_propose_workflow,
+         made only of built-in steps. Mark each step that changes something outside Jizza.
+      4. For an app with no ready way in, say plainly how to add one: connect it in Apps (an MCP
+         server or an API connector), or record the steps with a paired RPA agent (browser
+         extension, Windows or Mac agent). Never plan a step that has no way to reach its app.
+      If something only the user can decide is open, ask it with app_ask_user, one question at a
+      time. Never create, save or switch on anything yourself: the user does that from the cards.]""";
+
   /** The workflow Builder, with the workflow's steps and settings as context. */
   static final String WORKFLOW_BUILDER = "workflow_builder";
 
@@ -308,6 +331,7 @@ public class JizzaOrchestrator implements Orchestrator {
   static String withScreen(String message, String screen, JsonNode context) {
     if (screen == null || screen.isBlank()) return message;
     if (WORKFLOW_PLANNER.equals(screen)) return message + "\n\n" + PLANNER_GUIDE;
+    if (ADD_WORK.equals(screen)) return message + "\n\n" + ADD_WORK_GUIDE;
     if (stepInFocus(screen, context) != null) {
       return message + "\n\n" + STEP_GUIDE.formatted(described(context));
     }

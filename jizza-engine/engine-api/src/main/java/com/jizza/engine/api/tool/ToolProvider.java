@@ -41,4 +41,20 @@ public interface ToolProvider {
   default String requiredPermission(String toolName) {
     return com.jizza.engine.api.authz.Permissions.CONNECTOR_USE;
   }
+
+  /**
+   * The application a tool reaches and by which way (MCP, API or RPA), for the reach ladder. Empty
+   * for tools that act only inside Jizza.
+   */
+  default java.util.Optional<com.jizza.engine.api.reach.AppWay> appWay(java.util.UUID agentId, String toolName) {
+    return java.util.Optional.empty();
+  }
+
+  /** {@link #appWay} for several of this provider's tools at once; override when one lookup serves all. */
+  default java.util.Map<String, com.jizza.engine.api.reach.AppWay> appWays(java.util.UUID agentId,
+                                                                          java.util.Collection<String> toolNames) {
+    java.util.Map<String, com.jizza.engine.api.reach.AppWay> out = new java.util.LinkedHashMap<>();
+    for (String name : toolNames) appWay(agentId, name).ifPresent(w -> out.put(name, w));
+    return out;
+  }
 }

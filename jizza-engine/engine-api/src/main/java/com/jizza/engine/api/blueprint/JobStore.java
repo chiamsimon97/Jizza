@@ -197,6 +197,11 @@ public interface JobStore {
 
   List<Event> events(UUID workspaceId, UUID jobId);
 
+  /** The organization's events of these kinds since [since], newest first (Organization mode summaries). */
+  default List<Event> eventsOfKinds(UUID workspaceId, java.util.Collection<String> kinds, Instant since, int limit) {
+    return List.of();
+  }
+
   /** Whether the person's view of the job was already written today (confidential jobs, spec 8.4). */
   boolean viewedToday(UUID workspaceId, UUID jobId, UUID userId);
 

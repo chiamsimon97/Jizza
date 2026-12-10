@@ -36,6 +36,8 @@ import { RunHistoryPage } from '@/pages/RunHistoryPage'
 import { SecurityPage } from '@/pages/SecurityPage'
 import { AiModelsPage } from '@/pages/AiModelsPage'
 import { DevicesPage } from '@/pages/DevicesPage'
+import { AppReachPage } from '@/pages/settings/AppReachPage'
+import { AddWorkPage } from '@/pages/AddWorkPage'
 import { SetupTwoStepPage } from '@/pages/SetupTwoStepPage'
 import { MembersPage } from '@/pages/MembersPage'
 import { MyMedicinesPage } from '@/pages/MyMedicinesPage'
@@ -56,6 +58,7 @@ import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
 import { OrgChart } from '@/organization/screens/OrgChart'
 import { Positions } from '@/organization/screens/Positions'
+import { LentApps } from '@/organization/screens/LentApps'
 import { RequireOrgPermission } from '@/organization/RequireOrgPermission'
 import { BlueprintsSettings } from '@/organization/screens/BlueprintsSettings'
 import { WhoseMemory } from '@/organization/screens/WhoseMemory'
@@ -95,6 +98,7 @@ export default function App() {
               <Route path="/my-medicines" element={<MyMedicinesPage />} />
             {/* "Get Jizza ready": the first-run checklist, linked from the empty chat. */}
             <Route path="/welcome" element={<GetReadyPage />} />
+            <Route path="/add-work" element={<AddWorkPage />} />
             {/* Vita's Health and Kai's Money, in the menu; /agents/<id>?tab=health|portfolio redirect here. */}
             <Route path="/health" element={<HealthPage />} />
             <Route path="/money" element={<MoneyPage />} />
@@ -170,6 +174,7 @@ export default function App() {
                 <Route element={<RequireOrgPermission permission={PERMISSIONS.ORG_TREE_VIEW} what="see positions and access" />}>
                   <Route path="/people/access" element={<Positions />} />
                 </Route>
+                <Route path="/people/apps" element={<LentApps />} />
               </Route>
             </Route>
             {/* Organization Blueprints: the blueprints and their designer. */}
@@ -225,6 +230,9 @@ function SettingsOverlay() {
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/security" element={<SecurityPage />} />
         <Route path="/settings/ai-models" element={<AiModelsPage />} />
+        <Route element={<PersonalOnly />}>
+          <Route path="/settings/apps" element={<AppReachPage />} />
+        </Route>
         <Route element={<RequirePermission permission={PERMISSIONS.DEVICE_VIEW} />}>
           <Route path="/settings/devices" element={<DevicesPage />} />
         </Route>

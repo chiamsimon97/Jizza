@@ -100,6 +100,29 @@ public class ServiceActionToolProvider implements ToolProvider {
     return find(agentId, toolName).map(u -> u.service().getWorkspaceId());
   }
 
+  /** A service action reaches the app behind its connector, by the connector's address or name. */
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<com.jizza.engine.api.reach.AppWay> appWay(UUID agentId, String toolName) {
+    return find(agentId, toolName).map(u -> com.jizza.engine.api.reach.AppWay.of(
+        u.service().getBaseUrl(), u.service().getServiceName(),
+        com.jizza.engine.api.reach.ReachMethod.API));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public java.util.Map<String, com.jizza.engine.api.reach.AppWay> appWays(UUID agentId,
+                                                                         java.util.Collection<String> toolNames) {
+    java.util.Map<String, com.jizza.engine.api.reach.AppWay> out = new java.util.LinkedHashMap<>();
+    for (Usable u : usable(agentId)) {
+      if (!toolNames.contains(u.toolName())) continue;
+      var way = com.jizza.engine.api.reach.AppWay.of(u.service().getBaseUrl(),
+          u.service().getServiceName(), com.jizza.engine.api.reach.ReachMethod.API);
+      if (way != null) out.put(u.toolName(), way);
+    }
+    return out;
+  }
+
   private Optional<Usable> find(UUID agentId, String toolName) {
     return usable(agentId).stream().filter(u -> u.toolName().equals(toolName)).findFirst();
   }
