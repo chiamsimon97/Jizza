@@ -170,6 +170,16 @@ class ModuleFlowsE2eTest extends E2eSupport {
   }
 
   @Test
+  void theGuardrailNumbersCountTheLastDays() {
+    var numbers = api.get("/api/guardrails/numbers?days=7");
+    ok(numbers);
+    assertThat(numbers.json().path("days").asInt()).isEqualTo(7);
+    assertThat(numbers.json().has("asked")).isTrue();
+    assertThat(numbers.json().has("handedOff")).isTrue();
+    assertThat(api.get("/api/guardrails/numbers?days=900").json().path("days").asInt()).isEqualTo(90);
+  }
+
+  @Test
   void quietHoursRejectANonsenseTimeZone() {
     var bad = api.put("/api/guardrails/quiet-hours",
         Map.of("start", "22:00", "end", "07:00", "timeZone", "Mars/Olympus_Mons"));

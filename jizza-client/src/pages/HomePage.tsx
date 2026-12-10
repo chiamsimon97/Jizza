@@ -146,6 +146,41 @@ function NeedsAttention() {
   )
 }
 
+/**
+ * Where Jobs wait, by stage (Blueprint 19, organization operations): open, past due and sent back,
+ * with the median working time. Shown only to people who may see the organization's insights.
+ */
+function WhereJobsWait() {
+  const { data, isError } = useQuery({ queryKey: ['home', 'org-insights'], queryFn: organizationApi.insights, retry: false })
+  if (isError || !data || data.rows.length === 0) return null
+  const rows = [...data.rows].sort((a, b) => b.pastDue - a.pastDue || b.open - a.open).slice(0, 5)
+  const hours = (m: number | null) => m == null ? '—' : m < 60 ? `${m} min` : `${Math.round(m / 6) / 10} h`
+  return (
+    <Section title="Where Jobs wait" action={more('/work/panel', 'Jobs panel')}>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-gray-500">
+            <th className="py-1 font-medium">Stage</th><th className="font-medium">Open</th><th className="font-medium">Past due</th>
+            <th className="font-medium">Sent back</th><th className="font-medium">Usual time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={`${r.blueprintId}:${r.stageId}`} className="border-t border-gray-100 dark:border-gray-800">
+              <td className="py-1.5"><span className="text-gray-500">{r.blueprint} ›</span> {r.stage}</td>
+              <td className="tabular-nums">{r.open}</td>
+              <td className={`tabular-nums ${r.pastDue > 0 ? 'text-red-600' : ''}`}>{r.pastDue}</td>
+              <td className="tabular-nums">{r.sentBack}</td>
+              <td className="tabular-nums">{hours(r.medianWorkingMinutes)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs text-gray-500">Last {data.windowDays} days. Stages, not people: nobody is scored.</p>
+    </Section>
+  )
+}
+
 function OrganizationHome({ name }: { name: string }) {
   const jobs = useQuery({ queryKey: ['home', 'org-jobs'], queryFn: () => organizationApi.jobs({ status: 'open', limit: 8 }), retry: false })
   const open = jobs.data?.items ?? []
@@ -191,6 +226,7 @@ function OrganizationHome({ name }: { name: string }) {
             </ul>
           </Section>
         )}
+        <WhereJobsWait />
         <Card padding="lg">
           <h2 className="font-semibold text-gray-900 dark:text-gray-100">Run the organization</h2>
           <ul className="mt-2 space-y-1.5 text-sm">

@@ -75,6 +75,8 @@ export function GuardrailsPage() {
 
           <p className="text-sm text-gray-500 dark:text-gray-400">{data.defaultRule}</p>
 
+          <NumbersCard />
+
           {saveRule.error && <p className="text-sm text-red-500">{saveRule.error.message}</p>}
 
           <section className="space-y-3">
@@ -178,6 +180,30 @@ function AgentCard({ agent, rules, busy, onMode, onLimits }: AgentCardProps) {
           )
         })}
       </div>
+    </Card>
+  )
+}
+
+/** How the guardrails worked lately (Blueprint 19): counts only, from the person's own records. */
+function NumbersCard() {
+  const { data } = useQuery({ queryKey: ['guardrails', 'numbers'], queryFn: () => guardrailsApi.numbers(30), retry: false })
+  if (!data) return null
+  const cells: [string, number][] = [
+    ['Asked you first', data.asked], ['You approved', data.approved], ['You declined', data.declined],
+    ['Stopped by a rule', data.blocked], ['Handed to you', data.handedOff],
+  ]
+  return (
+    <Card padding="md">
+      <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Last {data.days} days</p>
+      <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {cells.map(([label, n]) => (
+          <div key={label}>
+            <dt className="text-xs text-gray-500">{label}</dt>
+            <dd className="text-lg font-semibold tabular-nums text-gray-900 dark:text-gray-100">{n}</dd>
+          </div>
+        ))}
+      </dl>
+      {data.truncated && <p className="mt-1 text-xs text-gray-500">Counted from your newest 20,000 records.</p>}
     </Card>
   )
 }
