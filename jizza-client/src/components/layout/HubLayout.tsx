@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { useBlueprintsEnabled } from '@/organization/useBlueprintsEnabled'
 import { useOrgAccess } from '@/organization/useOrgAccess'
+import { useModulesEnabled } from '@/modules/hooks'
 import { HUBS, menuFor, pathMatches, visibleHub, type HubId } from './navigation'
 
 /**
@@ -15,7 +16,9 @@ export function HubLayout({ hub: id }: { hub: HubId }) {
   const orgPermissions = useOrgAccess(blueprints).data?.permissions
   // With Blueprints on, Members sits under People: the tabs are those of the entry that holds this page.
   const holder = blueprints ? menuFor(snapshot, { blueprints, orgPermissions }).main.find(h => h.tabs.some(t => pathMatches(t, pathname))) : undefined
-  const hub = holder ?? visibleHub(HUBS[id], snapshot, orgPermissions)
+  const modules = useModulesEnabled(id === 'agents')
+  const found = holder ?? visibleHub(HUBS[id], snapshot, orgPermissions)
+  const hub = found && { ...found, tabs: found.tabs.filter(t => t.feature !== 'modules' || modules) }
   if (!hub || hub.tabs.length < 2) return <Outlet />
   const wide = hub.tabs.some(t => t.wide && pathMatches(t, pathname))
   return (

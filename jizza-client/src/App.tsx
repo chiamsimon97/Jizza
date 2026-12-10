@@ -54,6 +54,9 @@ import { SettingsLayout } from '@/pages/settings/SettingsLayout'
 import { GeneralSettingsPage } from '@/pages/settings/GeneralSettingsPage'
 import { GetReadyPage } from '@/components/onboarding/GetReady'
 import { HealthPage, MoneyPage, WorkPage } from '@/pages/AreaPages'
+import { PagesHome } from '@/modules/pages/PagesHome'
+import { ModulePage } from '@/modules/pages/ModulePage'
+import { BuilderPage } from '@/modules/builder/BuilderPage'
 import { FamilyHomePage } from '@/pages/FamilyHomePage'
 import { HomePage } from '@/pages/HomePage'
 import { BlueprintsGate } from '@/organization/BlueprintsGate'
@@ -112,7 +115,11 @@ export default function App() {
                 <Route path="/memory" element={<CosmosView />} />
                 <Route path="/memory/accounts" element={<WhoseMemory />} />
                 <Route path="/memory/:agentId" element={<CosmosView />} />
+                {/* Module Builder (M4): the person's own pages inside their agents' areas. */}
+                <Route path="/pages" element={<PagesHome />} />
               </Route>
+              <Route path="/pages/:moduleId/:slug/edit" element={<BuilderPage />} />
+              <Route path="/pages/:moduleId/:slug?" element={<ModulePage />} />
               <Route path="/agents/new" element={<NewAgentPage />} />
               <Route path="/agents/:agentId" element={<AgentDetailPage />} />
                 <Route path="/build" element={<Navigate to="/workflows" replace />} />

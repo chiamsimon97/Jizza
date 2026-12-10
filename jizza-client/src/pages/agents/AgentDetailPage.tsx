@@ -23,6 +23,7 @@ import { useHealthEnabled } from '@/vita/useHealthEnabled'
 import type { AgentDto, AgentTrial, ConnectorCard } from '@/types'
 import { confirmAction } from '@/components/ui/confirm'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { AgentPagesStrip } from '@/modules/pages/AgentPagesStrip'
 
 const TABS = ['Overview', 'Instructions', 'Tools', 'Permissions', 'Try it', 'Team', 'Portfolio', 'Health'] as const
 type Tab = (typeof TABS)[number]
@@ -97,6 +98,7 @@ export function AgentDetailPage() {
         )}
       </nav>
 
+      {tab === 'Overview' && <AgentPagesStrip agentId={agent.id} agentName={agent.name} />}
       {tab === 'Overview' && <Overview agent={agent} />}
       {tab === 'Instructions' && <Instructions agent={agent} />}
       {tab === 'Tools' && <Tools agent={agent} />}

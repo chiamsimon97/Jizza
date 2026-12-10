@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Fragment, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 
@@ -84,7 +85,8 @@ function blocks(text: string): ReactNode[] {
   return out
 }
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+)\))|(\*[^*\s][^*]*\*)/g
+// Links: web addresses open in a new tab; a path inside Jizza (such as a page Jizza just built, /pages/…) opens here.
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\(((?:https?:\/\/|\/(?![\/\\]))[^\s)]+)\))|(\*[^*\s][^*]*\*)/g
 
 function inline(text: string): ReactNode {
   const parts: ReactNode[] = []
@@ -95,6 +97,7 @@ function inline(text: string): ReactNode {
     const key = parts.length
     if (m[1]) parts.push(<code key={key} className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[0.85em] text-gray-800 dark:bg-gray-800 dark:text-gray-200">{whole.slice(1, -1)}</code>)
     else if (m[2]) parts.push(<strong key={key} className="font-semibold">{inline(whole.slice(2, -2))}</strong>)
+    else if (m[3] && m[4].startsWith('/')) parts.push(<Link key={key} to={m[4]} className="text-brand-600 underline hover:no-underline dark:text-brand-300">{whole.slice(1, whole.indexOf(']'))}</Link>)
     else if (m[3]) parts.push(<a key={key} href={m[4]} target="_blank" rel="noopener noreferrer" className="text-brand-600 underline hover:no-underline dark:text-brand-300">{whole.slice(1, whole.indexOf(']'))}</a>)
     else parts.push(<em key={key}>{whole.slice(1, -1)}</em>)
     last = m.index! + whole.length
