@@ -71,8 +71,8 @@
   --wire-sync-2: 194 65 107;
   --wire-async-2: 37 120 186;
 
-  --app-bg: 243 242 249;
-  --sidebar-bg: 233 231 245;
+  --app-bg: 246 246 249;
+  --sidebar-bg: 239 238 245;
   --nav-active: 255 255 255;
   --card-shadow: 0 1px 2px rgb(21 19 43 / 0.05), 0 3px 10px rgb(21 19 43 / 0.04);
 
@@ -258,7 +258,7 @@
     @apply bg-clip-text text-transparent brand-gradient;
   }
   .page {
-    @apply mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 animate-fade-in-up;
+    @apply mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10 animate-fade-in-up;
   }
   .stagger > * {
     @apply animate-fade-in-up;

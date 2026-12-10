@@ -14,7 +14,7 @@ const unitRow = (extra: Partial<OrgUnit>): OrgUnit => ({
 function open(opts: { tree?: OrgTree; access?: OrgAccessView; role?: 'OWNER' | 'USER'; view?: string } = {}) {
   const tree = vi.spyOn(organizationApi, 'tree').mockResolvedValue(opts.tree ?? acmeTree())
   vi.spyOn(organizationApi, 'access').mockResolvedValue(opts.access ?? accessView())
-  renderWithSnapshot(<OrgChart />, orgSnapshot(opts.role ?? 'OWNER'), `/people/chart${opts.view ? `?view=${opts.view}` : ''}`)
+  renderWithSnapshot(<OrgChart />, orgSnapshot(opts.role ?? 'OWNER'), `/people/chart?view=${opts.view ?? 'tree'}`)
   return { tree }
 }
 
@@ -33,7 +33,7 @@ describe('OrgChart states', () => {
   it('shows an error with a retry that loads the chart', async () => {
     const tree = vi.spyOn(organizationApi, 'tree').mockRejectedValueOnce(new ApiError(500, { type: 'about:blank', title: 'Oops', status: 500 }))
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
-    renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), '/people/chart')
+    renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), '/people/chart?view=tree')
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the org chart")
     tree.mockResolvedValue(acmeTree())
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -55,36 +55,40 @@ describe('OrgChart states', () => {
 
   it('tells someone who may only look to ask an Admin of the account', async () => {
     open({ access: memberOnly(), role: 'USER' })
-    expect(await screen.findByText(/You can look at the chart but not change it\. Ask an Admin of Acme\./)).toBeInTheDocument()
+    expect(await screen.findByText('View only')).toHaveAttribute('title', 'You can look but not change. Ask an Admin of Acme.')
     expect(screen.queryByRole('button', { name: /Add|Rename|Move|Archive|Hand over|Seat a person|Make/ })).not.toBeInTheDocument()
   })
 
   it('says a member has no seat yet, and tells them who to ask', async () => {
     open({ access: memberOnly({ seats: [] }), role: 'USER' })
-    expect(await screen.findByText(/You are a member with no seat yet/)).toHaveTextContent('Ask an Admin of Acme to seat you.')
-    expect(screen.getByText('Viewing as a member with no seat yet')).toBeInTheDocument()
+    expect(await screen.findByText(/You don't have a role here yet/)).toHaveTextContent('Ask an Admin of Acme to give you one.')
+    expect(screen.getByText('You: no role yet')).toBeInTheDocument()
   })
 
   it('tells an Admin with no seat how to take one', async () => {
     open({ access: accessView({ seats: [] }) })
-    expect(await screen.findByText(/You are a member with no seat yet/)).toHaveTextContent('Use "Seat a person" on a vacant seat to take it.')
+    expect(await screen.findByText(/You don't have a role here yet/)).toHaveTextContent('Use "Assign" on an open role to take it.')
   })
 
   it('shows whose seats the page is drawn for, and the notice about names to a seated person', async () => {
     open({ access: memberOnly({ seats: [{ id: 's-lead', title: 'Team Head', unitId: 'u-back', unitName: 'Backend', positionName: 'Team Head' }] }), role: 'USER' })
-    expect(await screen.findByText('Viewing as your seats: Team Head in Backend')).toBeInTheDocument()
+    expect(await screen.findByText('You: Team Head')).toHaveAttribute('title', 'Drawn for your roles: Team Head in Backend')
     expect(screen.getByText('Acme will keep your name on the work you do here, also after you leave.')).toBeInTheDocument()
   })
 })
 
 describe('OrgChart views', () => {
-  it('opens on the tree, and switches to the diagram and the directory', async () => {
-    open()
-    expect(await screen.findByRole('region', { name: 'Backend' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tree' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Diagram' }))
+  it('opens on the chart, and switches to the list, the map and everyone A–Z', async () => {
+    vi.spyOn(organizationApi, 'tree').mockResolvedValue(acmeTree())
+    vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
+    renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), '/people/chart')
+    expect(await screen.findByRole('region', { name: 'Org chart' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chart' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'List' }))
+    expect(screen.getByRole('region', { name: 'Backend' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }))
     expect(screen.getByRole('group', { name: 'Org diagram of teams and their heads' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Directory' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Everyone A–Z' }))
     expect(screen.getByRole('searchbox')).toBeInTheDocument()
     expect(screen.getByText('Showing 1–8 of 8')).toBeInTheDocument()
   })
@@ -106,7 +110,7 @@ describe('OrgChart views', () => {
   it('opens a team from the diagram in the tree', async () => {
     open({ view: 'diagram' })
     fireEvent.click(await screen.findByRole('button', { name: 'Backend, open in the tree' }))
-    expect(screen.getByRole('button', { name: 'Tree' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('region', { name: 'Backend' })).toBeInTheDocument()
   })
 })

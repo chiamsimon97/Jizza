@@ -20,9 +20,9 @@ describe('PersonLine', () => {
 describe('SeatStatus', () => {
   const show = (s: ReturnType<typeof seat>) => render(<SeatStatus seat={s} state={seatState(s)} />)
 
-  it('says Vacant seat in words', () => {
+  it('says Open role in words', () => {
     show(seat('a', 'u', 'QA'))
-    expect(screen.getByText('Vacant seat')).toBeInTheDocument()
+    expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
   })
 
   it('says who a seat is planned for and what became of the invitation', () => {

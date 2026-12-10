@@ -15,7 +15,7 @@ const SEATS = [
 ]
 const FORM = [field('what'), field('why', 'long_text'), field('target_date', 'date', false), field('area', 'choice', true, { choices: ['Web', 'App'] })]
 
-function open(opts: { list?: ReturnType<typeof summary>[] | Error; seats?: typeof SEATS; permissions?: string[] } = {}) {
+function open(opts: { list?: ReturnType<typeof summary>[] | Error; seats?: typeof SEATS; permissions?: string[]; at?: string } = {}) {
   const list = opts.list ?? [
     summary({ id: 'bp-feature', name: 'Feature idea', currentVersion: 4, allowConfidential: true, canStart: true }),
     summary({ id: 'bp-hr', name: 'New hire', currentVersion: 1, canStart: false }),
@@ -34,7 +34,7 @@ function open(opts: { list?: ReturnType<typeof summary>[] | Error; seats?: typeo
     <Routes>
       <Route path="/work/post" element={<PostJob />} />
       <Route path="/work/jobs/:id" element={<p>the job page of the new job</p>} />
-    </Routes>, orgSnapshot('OWNER'), '/work/post')
+    </Routes>, orgSnapshot('OWNER'), opts.at ?? '/work/post')
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -51,6 +51,17 @@ describe('Post a job', () => {
     expect(screen.getByLabelText('Priority')).toHaveValue('normal')
     expect(screen.getByLabelText(/Wanted by/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Confidential/)).toBeInTheDocument()
+  })
+
+  it('starts with the blueprint it was opened for, and ignores one the person may not start', async () => {
+    open({ at: '/work/post?blueprint=bp-quick' })
+    await waitFor(() => expect(screen.getByLabelText('Blueprint')).toHaveValue('bp-quick'))
+    expect(screen.getByRole('heading', { name: 'Start a job' })).toBeInTheDocument()
+  })
+
+  it('falls back to the first blueprint when the one asked for may not be started', async () => {
+    open({ at: '/work/post?blueprint=bp-hr' })
+    await waitFor(() => expect(screen.getByLabelText('Blueprint')).toHaveValue('bp-feature'))
   })
 
   it('shows the route and who gets the first step', async () => {

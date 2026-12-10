@@ -35,10 +35,10 @@ export const PAGES: Record<string, { path: string; label: string; aliases: strin
   work:          { path: '/work/panel',    label: 'Jobs overview',          aliases: ['work', 'blueprint panel', 'where work waits', 'metro map'] },
   post_job:      { path: '/work/post',     label: 'Post a job',    aliases: ['post a job', 'new job', 'start a job'] },
   org_chart:     { path: '/people/chart',  label: 'Org chart',     aliases: ['org chart', 'teams', 'units', 'seats', 'out of office'] },
-  job_titles:    { path: '/people/access', label: 'Job titles and access', aliases: ['job titles', 'positions', 'positions and access', 'levels'] },
-  lent_apps:     { path: '/people/apps',   label: 'Apps for job titles', aliases: ['lend apps', 'lent apps', 'apps for job titles', 'organization connections'] },
+  job_titles:    { path: '/people/access', label: 'Roles and access', aliases: ['roles and access', 'roles', 'job titles and access', 'job titles', 'positions', 'positions and access', 'levels'] },
+  lent_apps:     { path: '/people/apps',   label: 'Shared apps', aliases: ['shared apps', 'lend apps', 'lent apps', 'apps for job titles', 'organization connections'] },
   blueprints:    { path: '/blueprints',    label: 'Blueprints',    aliases: ['blueprints', 'blueprint', 'routes'] },
-  starter_packs: { path: '/blueprints/templates', label: 'Starter packs', aliases: ['starter packs', 'templates', 'blueprint templates', 'import people'] },
+  starter_packs: { path: '/blueprints/templates', label: 'Ready-made blueprints', aliases: ['ready-made blueprints', 'starter packs', 'templates', 'blueprint templates', 'import people'] },
 }
 
 /** The Blueprints pages, which only shared accounts have (and only while Blueprints is available). */

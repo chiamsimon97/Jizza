@@ -29,7 +29,7 @@ function open(opts: { permissions?: string[]; route?: string; awayOf?: Record<st
   })
   const memberAway = vi.spyOn(organizationApi, 'memberAway').mockImplementation(async id => opts.awayOf?.[id] ?? noAway(id))
   vi.spyOn(organizationApi, 'myAway').mockResolvedValue(noAway('user-1'))
-  renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), opts.route ?? '/people/chart')
+  renderWithSnapshot(<OrgChart />, orgSnapshot('OWNER'), opts.route ?? '/people/chart?view=tree')
   return { memberAway }
 }
 
@@ -55,7 +55,7 @@ describe('Org chart: out of office', () => {
 
   it('opens the leave from the page header', async () => {
     open()
-    fireEvent.click(await screen.findByRole('button', { name: 'My out of office' }))
+    fireEvent.click(await screen.findByRole('button', { name: "I'm away…" }))
     expect(await screen.findByRole('dialog', { name: 'Out of office' })).toBeInTheDocument()
   })
 
@@ -76,7 +76,7 @@ describe('Org chart: out of office', () => {
   })
 
   it('opens the dialog when My work sends the person here', async () => {
-    open({ route: '/people/chart?away=me' })
+    open({ route: '/people/chart?view=tree&away=me' })
     expect(await screen.findByRole('dialog', { name: 'Out of office' })).toBeInTheDocument()
   })
 })

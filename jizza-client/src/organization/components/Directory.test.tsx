@@ -29,7 +29,7 @@ describe('Directory', () => {
   it('shows empty seats with who they are for', () => {
     show(acmeTree())
     expect(screen.getByText('for Kavya, invitation sent')).toBeInTheDocument()
-    expect(screen.getByText('Vacant seat')).toBeInTheDocument()
+    expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
   })
 
   it('narrows the list by a search and says when nothing matches', () => {

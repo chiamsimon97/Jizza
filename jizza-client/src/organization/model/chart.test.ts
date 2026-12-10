@@ -12,7 +12,7 @@ describe('seatState and seatStateLine', () => {
     const state = (id: string) => seatState(tree.seats.find(s => s.id === id)!)
     expect(state('s-ceo')).toBe('filled')
     expect(state('s-vac')).toBe('vacant')
-    expect(line('s-vac')).toBe('Vacant seat')
+    expect(line('s-vac')).toBe('Open role, nobody yet')
     expect(state('s-kav')).toBe('invited')
     expect(line('s-kav')).toBe('for Kavya, invitation sent')
     expect(state('s-aar')).toBe('planned')
@@ -101,7 +101,7 @@ describe('directory', () => {
 
   it('describes empty seats with their planned holder', () => {
     expect(rows.filter(r => r.kind === 'vacant').map(r => r.name).sort()).toEqual([
-      'Vacant seat', 'for Aarav, no account', 'for Kavya, invitation sent', 'for Sunita, no invitation waiting',
+      'Open role, nobody yet', 'for Aarav, no account', 'for Kavya, invitation sent', 'for Sunita, no invitation waiting',
     ])
   })
 

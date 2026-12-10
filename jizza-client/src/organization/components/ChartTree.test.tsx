@@ -19,28 +19,24 @@ function renderTree(a = actions(), collapsed = new Set<string>(), toggle = vi.fn
 }
 
 describe('ChartTree', () => {
-  it('shows each team with its kind, head and seat count', () => {
+  it('shows each team with how many roles and teams it holds', () => {
     renderTree()
-    const root = screen.getByRole('region', { name: 'Acme Soft' })
-    expect(within(root).getAllByText('Company')[0]).toBeInTheDocument()
-    expect(within(root).getByText('Head: Asha Rao (CEO)')).toBeInTheDocument()
     const back = screen.getByRole('region', { name: 'Backend' })
-    expect(within(back).getByText('Team')).toBeInTheDocument()
-    expect(within(back).getByText('5 seats')).toBeInTheDocument()
-    expect(within(back).getByText('Head: none')).toBeInTheDocument()
+    expect(within(back).getByText('5 roles')).toBeInTheDocument()
+    expect(within(back).queryByText('Team')).not.toBeInTheDocument()
   })
 
-  it('shows a person with the email under the name, their seat, job title and level', () => {
+  it('shows a person with their role under the name; email and level only on hover', () => {
     renderTree()
     const back = screen.getByRole('region', { name: 'Backend' })
-    expect(within(back).getByText('Ravi Kumar')).toBeInTheDocument()
-    expect(within(back).getByText('ravi@acme.test')).toBeInTheDocument()
-    expect(within(back).getByText('L3 Lead')).toBeInTheDocument()
+    expect(within(back).getByText('Ravi Kumar')).toHaveAttribute('title', 'ravi@acme.test')
+    expect(within(back).queryByText('ravi@acme.test')).not.toBeInTheDocument()
+    expect(within(back).queryByText('L3 Lead')).not.toBeInTheDocument()
   })
 
   it('draws vacant, planned and invited seats in words', () => {
     renderTree()
-    expect(screen.getByText('Vacant seat')).toBeInTheDocument()
+    expect(screen.getByText('Open role, nobody yet')).toBeInTheDocument()
     expect(screen.getByText('for Kavya, invitation sent')).toBeInTheDocument()
     expect(screen.getByText('for Aarav, no account')).toBeInTheDocument()
     expect(screen.getByText('for Sunita, no invitation waiting')).toBeInTheDocument()
@@ -48,7 +44,7 @@ describe('ChartTree', () => {
 
   it('collapses and expands a team', () => {
     const { toggle } = renderTree(actions(), new Set(['u-back']))
-    expect(screen.queryByText('Vacant seat')).not.toBeInTheDocument()
+    expect(screen.queryByText('Open role, nobody yet')).not.toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Expand Backend' })
     expect(button).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(button)
@@ -81,10 +77,10 @@ describe('ChartTree', () => {
     expect(screen.queryByRole('button', { name: 'Archive Acme Soft' })).not.toBeInTheDocument()
   })
 
-  it('marks the head seat and offers "Make head" on the others', () => {
+  it('marks the team lead and offers "Make team lead" on the others', () => {
     const a = actions()
     renderTree(a)
-    expect(screen.getAllByText('Head seat')).toHaveLength(1)
+    expect(screen.getAllByText('Leads')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Make CEO the head of Acme Soft' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Make Team Head the head of Backend' }))
     expect(a.makeHead).toHaveBeenCalled()

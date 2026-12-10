@@ -49,7 +49,7 @@ export function TasksPage() {
       : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-100'}`
   return (
     <div className="[&>.page]:pt-4">
-      <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1680px] px-4 pt-4 sm:px-6 lg:px-8 xl:px-10">
         <nav aria-label="Tasks" className="-mb-2 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
           <Link to="/tasks/waiting" aria-current={active === 'waiting' ? 'page' : undefined} className={tabClass(active === 'waiting')}>
             <Hourglass className="h-4 w-4" />Waiting for me

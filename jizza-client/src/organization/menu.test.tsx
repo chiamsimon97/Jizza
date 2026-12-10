@@ -22,9 +22,9 @@ describe('orgHubs', () => {
     expect(orgHubs().map(h => h.label)).toEqual(['Jobs', 'People', 'Blueprints'])
     expect(orgHubs()[0].tabs.map(t => [t.label, t.to])).toEqual([['Overview', '/work/panel'], ['Jobs', '/work/jobs']])
     expect(orgHubs()[1].tabs.map(t => [t.label, t.to])).toEqual([
-      ['Org chart', '/people/chart'], ['Job titles and access', '/people/access'], ['Apps for job titles', '/people/apps'], ['Members', '/members'],
+      ['Org chart', '/people/chart'], ['Roles and access', '/people/access'], ['Shared apps', '/people/apps'], ['Members', '/members'],
     ])
-    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Starter packs', '/blueprints/templates']])
+    expect(orgHubs()[2].tabs.map(t => [t.label, t.to])).toEqual([['Blueprints', '/blueprints'], ['Ready-made blueprints', '/blueprints/templates']])
   })
 })
 
@@ -60,14 +60,14 @@ describe('menuFor', () => {
   it('gives a Family account the same Blueprints entries, with Members under People (spec 2.12)', () => {
     const { main } = menuFor(makeSnapshot('FAMILY'), { blueprints: true, orgPermissions: ['org_tree_view', 'org_templates_install'] })
     expect(main.map(h => h.label)).toEqual(['Family', 'Jobs', 'People', 'Blueprints', 'Inbox'])
-    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
-    expect(main[3].tabs.map(t => t.label)).toEqual(['Starter packs'])
+    expect(main[2].tabs.map(t => t.label)).toEqual(['Org chart', 'Roles and access', 'Members'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Ready-made blueprints'])
   })
 
   it('adds People and moves Members under it while Blueprints is on', () => {
     const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
     expect(main.map(h => h.label)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Agents', 'Organization'])
-    expect(main[3].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
+    expect(main[3].tabs.map(t => t.label)).toEqual(['Org chart', 'Roles and access', 'Members'])
     expect(main[4].tabs.map(t => t.label)).toEqual(['Agents', 'Memory', 'Pages'])
     expect(main[5].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
@@ -80,13 +80,13 @@ describe('menuFor', () => {
       menuFor(snapshot, { blueprints: true, orgPermissions }).main.find(h => h.id === 'people')?.tabs.map(t => t.label)
     expect(people()).toEqual(['Members'])
     expect(people([])).toEqual(['Members'])
-    expect(people(['org_tree_view'])).toEqual(['Org chart', 'Job titles and access', 'Members'])
+    expect(people(['org_tree_view'])).toEqual(['Org chart', 'Roles and access', 'Members'])
   })
 
   it('still takes Members from the session, which is an account role power', () => {
     const snapshot = { ...orgSnapshot('USER'), permissions: [] }
     const people = menuFor(snapshot, { blueprints: true, orgPermissions: ['org_tree_view'] }).main.find(h => h.id === 'people')
-    expect(people?.tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access'])
+    expect(people?.tabs.map(t => t.label)).toEqual(['Org chart', 'Roles and access'])
   })
 
   it('offers Settings > Blueprints only to a role that may manage it, and only when the server has it', () => {
@@ -168,7 +168,7 @@ describe('the People tabs', () => {
         </Route>
       </Routes>, orgSnapshot('OWNER'), '/members')
     const tabs = within(await screen.findByRole('navigation', { name: 'People' }))
-    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Job titles and access', 'Members'])
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Org chart', 'Roles and access', 'Members'])
     expect(tabs.getByRole('link', { name: 'Members' })).toHaveAttribute('aria-current', 'page')
   })
 
