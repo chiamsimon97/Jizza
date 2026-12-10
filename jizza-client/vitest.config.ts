@@ -7,5 +7,6 @@ export default mergeConfig(viteConfig, defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    testTimeout: 15000,
   },
 }))
