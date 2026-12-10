@@ -1,0 +1,334 @@
+package com.jizza.platform.usecase.modules;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jizza.engine.api.audit.AuditLog;
+import com.jizza.engine.api.dto.AgentDto;
+import com.jizza.engine.api.enums.ActorType;
+import com.jizza.engine.api.enums.WorkspaceRole;
+import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.modules.ModuleStore;
+import com.jizza.engine.api.modules.ModuleStore.Module;
+import com.jizza.engine.api.modules.ModuleStore.Page;
+import com.jizza.engine.api.orchestrator.AgentDirectory;
+import com.jizza.engine.api.util.Json;
+import com.jizza.engine.api.workspace.Membership;
+import com.jizza.engine.api.workspace.WorkspaceDirectory;
+import java.text.Normalizer;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Modules and their pages (Module Builder, M4). A module belongs to one person and one of their
+ * agents; its pages are drafts the builder edits and published versions people see.
+ *
+ * <p>Pages are built in the person's own account. Putting one into an organization, so its members
+ * see it too, waits for that organization's Owner or an Admin to approve (Chiam, 10 Dec 2026).
+ * Members see an approved page with their own connections, never the builder's.
+ */
+@Service
+public class ModuleUseCase {
+
+  public record PageSummary(String slug, String title, int position, boolean published,
+                            int publishedVersion, Instant publishedAt, boolean draftChanged) {}
+
+  public record ModuleView(UUID id, UUID agentId, String agentName, String agentKey, String name,
+                           String icon, JsonNode theme, UUID orgId, String orgName, String orgStatus,
+                           String orgNote, String builtBy, boolean mine, String ownerName,
+                           List<PageSummary> pages, Instant updatedAt) {}
+
+  public record Modules(List<ModuleView> mine, List<ModuleView> shared) {}
+
+  public record PageView(UUID moduleId, String slug, String title, boolean canEdit,
+                         JsonNode draft, JsonNode published, int publishedVersion,
+                         Instant publishedAt, Instant updatedAt, ModuleView module) {}
+
+  public record VersionView(int version, Instant publishedAt, boolean current) {}
+
+  public record OrgReview(ModuleView module, String requestedBy, Instant requestedAt, String note) {}
+
+  public record CreateModule(UUID agentId, String name, String icon, JsonNode theme, String firstPage,
+                             JsonNode definition) {}
+
+  public record UpdateModule(String name, String icon, JsonNode theme, Integer position) {}
+
+  public record SavePage(String title, Integer position, JsonNode draft) {}
+
+  public record OrgRequest(UUID orgId, String note) {}
+
+  public record OrgDecision(boolean approve, String note) {}
+
+  private final ModuleStore store;
+  private final AgentDirectory agents;
+  private final WorkspaceDirectory workspaces;
+  private final AuditLog audit;
+
+  public ModuleUseCase(ModuleStore store, AgentDirectory agents, WorkspaceDirectory workspaces, AuditLog audit) {
+    this.store = store;
+    this.agents = agents;
+    this.workspaces = workspaces;
+    this.audit = audit;
+  }
+
+  // ── Reading ─────────────────────────────────────────────────────────────────
+
+  @Transactional(readOnly = true)
+  public Modules list(UUID userId, UUID agentId) {
+    List<ModuleView> mine = store.modules(userId).stream()
+        .filter(m -> agentId == null || agentId.equals(m.agentId()))
+        .map(m -> view(m, userId)).toList();
+    List<ModuleView> shared = new ArrayList<>();
+    for (Membership ms : workspaces.membershipsOf(userId)) {
+      if (!ms.active()) continue;
+      for (Module m : store.orgModules(ms.workspaceId(), "approved")) {
+        if (m.userId().equals(userId)) continue;
+        ModuleView v = view(m, userId);
+        // Members see a shared module once it has a page they can open.
+        if (v.pages().stream().anyMatch(PageSummary::published)) shared.add(v);
+      }
+    }
+    return new Modules(mine, shared);
+  }
+
+  @Transactional(readOnly = true)
+  public ModuleView get(UUID userId, UUID moduleId) {
+    return view(visible(userId, moduleId), userId);
+  }
+
+  @Transactional(readOnly = true)
+  public PageView page(UUID userId, UUID moduleId, String slug) {
+    Module m = visible(userId, moduleId);
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    boolean mine = m.userId().equals(userId);
+    if (!mine && p.published() == null) throw new NotFoundException("Page", slug);
+    return new PageView(moduleId, p.slug(), p.title(), mine, mine ? p.draft() : null, p.published(),
+        p.publishedVersion(), p.publishedAt(), p.updatedAt(), view(m, userId));
+  }
+
+  @Transactional(readOnly = true)
+  public List<VersionView> versions(UUID userId, UUID moduleId, String slug) {
+    owned(userId, moduleId);
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    return store.versions(p.id()).stream()
+        .map(v -> new VersionView(v.version(), v.publishedAt(), v.version() == p.publishedVersion())).toList();
+  }
+
+  // ── Changing ────────────────────────────────────────────────────────────────
+
+  @Transactional
+  public ModuleView create(UUID userId, CreateModule in, String builtBy) {
+    AgentDto agent = ownAgent(userId, in.agentId());
+    String name = name(in.name(), "My pages");
+    Module m = store.insertModule(userId, agent.id(), name, clip(in.icon(), 40), theme(in.theme()),
+        "jizza".equals(builtBy) ? "jizza" : "user");
+    String title = name(in.firstPage(), "Overview");
+    store.insertPage(m.id(), slug(title, List.of()), title, 0,
+        in.definition() == null ? PageDefinitions.empty() : PageDefinitions.check(in.definition(), false));
+    audit.record(userId, ActorType.USER, userId, "module.created", m.id().toString(), Json.obj().put("name", name));
+    return view(m, userId);
+  }
+
+  @Transactional
+  public ModuleView update(UUID userId, UUID moduleId, UpdateModule in) {
+    owned(userId, moduleId);
+    Module m = store.updateModule(moduleId, in.name() == null ? null : name(in.name(), "My pages"),
+        clip(in.icon(), 40), in.theme() == null ? null : theme(in.theme()), in.position());
+    return view(m, userId);
+  }
+
+  @Transactional
+  public void delete(UUID userId, UUID moduleId) {
+    owned(userId, moduleId);
+    store.deleteModule(moduleId);
+    audit.record(userId, ActorType.USER, userId, "module.deleted", moduleId.toString(), Json.obj());
+  }
+
+  @Transactional
+  public PageView addPage(UUID userId, UUID moduleId, SavePage in) {
+    owned(userId, moduleId);
+    List<Page> pages = store.pages(moduleId);
+    if (pages.size() >= 30) throw new ValidationException("A module holds 30 pages at most");
+    String title = name(in.title(), "New page");
+    Page p = store.insertPage(moduleId, slug(title, pages.stream().map(Page::slug).toList()), title, pages.size(),
+        in.draft() == null ? PageDefinitions.empty() : PageDefinitions.check(in.draft(), false));
+    return page(userId, moduleId, p.slug());
+  }
+
+  @Transactional
+  public PageView savePage(UUID userId, UUID moduleId, String slug, SavePage in) {
+    owned(userId, moduleId);
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    JsonNode draft = in.draft() == null ? null : PageDefinitions.check(in.draft(), false);
+    store.updatePage(p.id(), in.title() == null ? null : name(in.title(), p.title()), in.position(), draft);
+    return page(userId, moduleId, slug);
+  }
+
+  @Transactional
+  public PageView publish(UUID userId, UUID moduleId, String slug) {
+    owned(userId, moduleId);
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    ObjectNode def = PageDefinitions.check(p.draft(), true);
+    store.publish(p.id(), def, userId);
+    audit.record(userId, ActorType.USER, userId, "module.page.published", moduleId + "/" + slug,
+        Json.obj().put("version", p.publishedVersion() + 1));
+    return page(userId, moduleId, slug);
+  }
+
+  @Transactional
+  public PageView restore(UUID userId, UUID moduleId, String slug, int version) {
+    owned(userId, moduleId);
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    var v = store.versions(p.id()).stream().filter(x -> x.version() == version).findFirst()
+        .orElseThrow(() -> new NotFoundException("Version", version));
+    store.updatePage(p.id(), null, null, v.definition());
+    return page(userId, moduleId, slug);
+  }
+
+  @Transactional
+  public void deletePage(UUID userId, UUID moduleId, String slug) {
+    owned(userId, moduleId);
+    if (store.pages(moduleId).size() <= 1) throw new ValidationException("A module keeps at least one page. Delete the module instead.");
+    Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
+    store.deletePage(p.id());
+  }
+
+  // ── Organizations ───────────────────────────────────────────────────────────
+
+  /** Asks an organization the person belongs to to take the module in. */
+  @Transactional
+  public ModuleView requestOrg(UUID userId, UUID moduleId, OrgRequest in) {
+    Module m = owned(userId, moduleId);
+    if (in.orgId() == null) throw new ValidationException("Choose an organization");
+    Membership ms = workspaces.membership(in.orgId(), userId).filter(Membership::active)
+        .orElseThrow(() -> new ValidationException("You are not a member of that organization"));
+    if (!ms.workspaceType().hasMembers()) throw new ValidationException("Only an organization or family can take a page in");
+    boolean admin = ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN;
+    // An admin's own request needs no second person: it is approved as it is made.
+    Module out = store.setOrg(m.id(), in.orgId(), admin ? "approved" : "pending", clip(in.note(), 300), admin ? userId : null);
+    audit.record(userId, ActorType.USER, userId, admin ? "module.org.approved" : "module.org.requested",
+        moduleId.toString(), Json.obj().put("orgId", in.orgId().toString()));
+    return view(out, userId);
+  }
+
+  /** Takes the module back out of its organization, or withdraws a request. */
+  @Transactional
+  public ModuleView leaveOrg(UUID userId, UUID moduleId) {
+    owned(userId, moduleId);
+    return view(store.setOrg(moduleId, null, null, null, null), userId);
+  }
+
+  @Transactional(readOnly = true)
+  public List<OrgReview> reviews(UUID userId) {
+    List<OrgReview> out = new ArrayList<>();
+    for (Membership ms : workspaces.membershipsOf(userId)) {
+      if (!ms.active() || !(ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN)) continue;
+      for (Module m : store.orgModules(ms.workspaceId(), "pending")) {
+        out.add(new OrgReview(view(m, userId), agentsOwnerName(m.userId(), ms.workspaceId()), m.orgRequestedAt(), m.orgNote()));
+      }
+    }
+    return out;
+  }
+
+  @Transactional
+  public ModuleView review(UUID userId, UUID moduleId, OrgDecision in) {
+    Module m = store.module(moduleId).orElseThrow(() -> new NotFoundException("Module", moduleId));
+    if (m.orgId() == null || !"pending".equals(m.orgStatus())) throw new ValidationException("This page is not waiting for approval");
+    Membership ms = workspaces.membership(m.orgId(), userId).filter(Membership::active)
+        .filter(x -> x.role() == WorkspaceRole.OWNER || x.role() == WorkspaceRole.ADMIN)
+        .orElseThrow(() -> new NotFoundException("Module", moduleId));
+    Module out = store.setOrg(moduleId, m.orgId(), in.approve() ? "approved" : "rejected", clip(in.note(), 300), userId);
+    audit.record(userId, ActorType.USER, userId, in.approve() ? "module.org.approved" : "module.org.rejected",
+        moduleId.toString(), Json.obj().put("orgId", ms.workspaceId().toString()));
+    return view(out, userId);
+  }
+
+  // ── Access ──────────────────────────────────────────────────────────────────
+
+  /** The module when the person owns it; otherwise not found. */
+  public Module owned(UUID userId, UUID moduleId) {
+    Module m = store.module(moduleId).orElseThrow(() -> new NotFoundException("Module", moduleId));
+    if (!m.userId().equals(userId)) throw new NotFoundException("Module", moduleId);
+    return m;
+  }
+
+  /** The module when the person owns it or belongs to the organization that approved it. */
+  public Module visible(UUID userId, UUID moduleId) {
+    Module m = store.module(moduleId).orElseThrow(() -> new NotFoundException("Module", moduleId));
+    if (m.userId().equals(userId)) return m;
+    if (m.orgId() != null && "approved".equals(m.orgStatus())
+        && workspaces.membership(m.orgId(), userId).filter(Membership::active).isPresent()) return m;
+    throw new NotFoundException("Module", moduleId);
+  }
+
+  AgentDto ownAgent(UUID userId, UUID agentId) {
+    if (agentId == null) throw new ValidationException("Choose the agent that looks after these pages");
+    return agents.byId(agentId).filter(a -> userId.equals(a.userId()))
+        .orElseThrow(() -> new ValidationException("That agent is not one of yours"));
+  }
+
+  private ModuleView view(Module m, UUID viewer) {
+    Optional<AgentDto> agent = agents.byId(m.agentId());
+    String orgName = m.orgId() == null ? null : workspaces.workspace(m.orgId()).map(WorkspaceDirectory.Workspace::name).orElse(null);
+    boolean mine = m.userId().equals(viewer);
+    List<PageSummary> pages = store.pages(m.id()).stream()
+        .filter(p -> mine || p.published() != null)
+        .map(p -> new PageSummary(p.slug(), p.title(), p.position(), p.published() != null, p.publishedVersion(),
+            p.publishedAt(), p.published() == null || !Objects.equals(p.published(), checkedOrNull(p.draft()))))
+        .toList();
+    return new ModuleView(m.id(), m.agentId(), agent.map(AgentDto::name).orElse(""), agent.map(AgentDto::key).orElse(null),
+        m.name(), m.icon(), m.theme(), m.orgId(), orgName, m.orgStatus(), m.orgNote(), m.builtBy(), mine,
+        mine ? null : agentsOwnerName(m.userId(), m.orgId()), pages, m.updatedAt());
+  }
+
+  private static JsonNode checkedOrNull(JsonNode draft) {
+    try {
+      return PageDefinitions.check(draft, false);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  private String agentsOwnerName(UUID ownerId, UUID orgId) {
+    if (orgId == null) return null;
+    return workspaces.membership(orgId, ownerId).map(Membership::email).orElse(null);
+  }
+
+  private static JsonNode theme(JsonNode t) {
+    if (t == null || !t.isObject()) return Json.obj();
+    ObjectNode o = Json.obj();
+    for (String k : List.of("accent", "density", "radius", "font", "palette", "surface")) {
+      if (t.hasNonNull(k) && t.path(k).isValueNode()) o.put(k, clip(t.path(k).asText(), 40));
+    }
+    return o;
+  }
+
+  static String slug(String title, List<String> taken) {
+    String s = Normalizer.normalize(title, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+        .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+    if (s.isEmpty()) s = "page";
+    if (s.length() > 50) s = s.substring(0, 50);
+    String out = s;
+    int n = 2;
+    while (taken.contains(out)) out = s + "-" + n++;
+    return out;
+  }
+
+  private static String name(String s, String fallback) {
+    String v = s == null || s.isBlank() ? fallback : s.strip();
+    return v.length() > 80 ? v.substring(0, 80) : v;
+  }
+
+  private static String clip(String s, int max) {
+    if (s == null) return null;
+    String v = s.strip();
+    return v.length() > max ? v.substring(0, max) : v;
+  }
+}

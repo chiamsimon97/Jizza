@@ -409,6 +409,12 @@ jizza:
   professional:
     enabled: ${JIZZA_PROFESSIONAL_ENABLED:false}
 
+  # Module Builder: user-made pages inside an agent's area (lists, tables, forms, charts bound to
+  # the user's tools). Off until ready: while off, /api/modules/** and /api/record-types/** do not
+  # exist and agents have no page/record tools. See docs/module-builder/.
+  modules:
+    enabled: ${JIZZA_MODULES_ENABLED:false}
+
   platform:
     queue:
       enabled: true

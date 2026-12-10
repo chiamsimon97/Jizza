@@ -86,6 +86,7 @@ public abstract class E2eSupport {
     registry.add("jizza.finance.enabled", () -> "${e2e.finance-enabled:true}");
     registry.add("jizza.health.enabled", () -> "${e2e.health-enabled:true}");
     registry.add("jizza.professional.enabled", () -> "${e2e.professional-enabled:true}");
+    registry.add("jizza.modules.enabled", () -> "${e2e.modules-enabled:true}");
     registry.add("jizza.org-blueprints.enabled", () -> "${e2e.org-blueprints-enabled:true}");
     registry.add("jizza.org-mode.enabled", () -> "${e2e.org-mode-enabled:true}");
     registry.add("jizza.security.session.cookie-secure", () -> "false");
