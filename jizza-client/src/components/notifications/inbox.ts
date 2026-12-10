@@ -254,6 +254,12 @@ export function detailsOf(n: NotificationDto): { label: string; value: string }[
   }
   add('Action', c.tool)
   add('Kind of action', c.actionType)
+  // Blueprint 8.10: the app and the way in, and whose access it is.
+  if (typeof c.app === 'string' && c.app.trim()) {
+    rows.push({ label: 'App', value: typeof c.method === 'string' && c.method ? `${c.app}, through its ${c.method}` : c.app })
+  }
+  if (c.access === 'organization') add('Access', "Your organization's, lent for its Jobs")
+  else if (c.access === 'personal') add('Access', 'Yours')
   add('Asked for', c.what)
   add('Why', c.why ?? c.reason)
   add('Guardrail', c.guardrail)

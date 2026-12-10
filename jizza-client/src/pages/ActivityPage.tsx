@@ -70,6 +70,8 @@ export function ActivityPage() {
   const severities = params.getAll('sev') as ActivitySeverity[]
   const actors = params.getAll('who') as ActorType[]
   const q = params.get('q') ?? ''
+  const apps = params.getAll('app')
+  const job = params.get('job') ?? ''
   const view = (params.get('view') as View) || 'time'
 
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -80,10 +82,10 @@ export function ActivityPage() {
   const setList = (key: string, values: string[]) => update(p => { p.delete(key); values.forEach(v => p.append(key, v)) })
 
   const query = useInfiniteQuery({
-    queryKey: ['activity', 'explore', range, categories, groups, severities, actors, q],
+    queryKey: ['activity', 'explore', range, categories, groups, severities, actors, q, apps, job],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => activityApi.explore({
-      ...rangeParams(range), categories, groups, severities, actors, q, limit: PAGE, offset: pageParam,
+      ...rangeParams(range), categories, groups, severities, actors, q, apps, job: job || undefined, limit: PAGE, offset: pageParam,
     }),
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((n, p) => n + p.items.length, 0)
@@ -95,7 +97,7 @@ export function ActivityPage() {
   const items = useMemo(() => query.data?.pages.flatMap(p => p.items) ?? [], [query.data])
   const facets = first?.categories ?? []
   const bundles = useMemo(() => bundle(items, view, facets), [items, view, facets])
-  const filtered = categories.length + groups.length + severities.length + actors.length > 0 || q !== ''
+  const filtered = categories.length + groups.length + severities.length + actors.length + apps.length > 0 || q !== '' || job !== ''
 
   const timelineSeries = facets.map(c => ({ key: c.key, label: c.label, color: categoryColor(c.key) }))
   const timelineBuckets = (first?.buckets ?? []).map(b => ({ start: b.start, values: b.byCategory }))
@@ -177,6 +179,18 @@ export function ActivityPage() {
               ))}
             </div>
           </div>
+          {(Object.keys(first?.apps ?? {}).length > 0 || apps.length > 0) && (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">App</p>
+              <div className="flex flex-wrap gap-1.5">
+                {[...new Set([...Object.keys(first?.apps ?? {}), ...apps])].map(a => (
+                  <FilterChip key={a} active={apps.includes(a)} count={first?.apps?.[a] ?? 0} onClick={() => setList('app', toggled(apps, a))}>
+                    {a}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
 
         <section className="min-w-0 space-y-4">
@@ -199,6 +213,8 @@ export function ActivityPage() {
                 ...groups.map(g => ({ k: 'grp', v: g, label: facets.flatMap(f => f.groups.map(x => ({ key: `${f.key}/${x.key}`, label: x.label }))).find(x => x.key === g)?.label ?? g })),
                 ...severities.map(s => ({ k: 'sev', v: s, label: SEVERITY[s].label })),
                 ...actors.map(a => ({ k: 'who', v: a, label: ACTOR_LABEL[a] })),
+                ...apps.map(a => ({ k: 'app', v: a, label: a })),
+                ...(job ? [{ k: 'job', v: job, label: 'One Job' }] : []),
                 ...(q ? [{ k: 'q', v: q, label: `“${q}”` }] : []),
               ].map(f => (
                 <button key={`${f.k}:${f.v}`} onClick={() => update(p => { const rest = p.getAll(f.k).filter(x => x !== f.v); p.delete(f.k); rest.forEach(x => p.append(f.k, x)) })}
@@ -206,7 +222,7 @@ export function ActivityPage() {
                   {f.label}<X className="h-3 w-3" />
                 </button>
               ))}
-              <button onClick={() => update(p => { ['cat', 'grp', 'sev', 'who', 'q'].forEach(k => p.delete(k)) })} className="text-brand-600 hover:underline dark:text-brand-300">Clear all</button>
+              <button onClick={() => update(p => { ['cat', 'grp', 'sev', 'who', 'app', 'job', 'q'].forEach(k => p.delete(k)) })} className="text-brand-600 hover:underline dark:text-brand-300">Clear all</button>
             </div>
           )}
 

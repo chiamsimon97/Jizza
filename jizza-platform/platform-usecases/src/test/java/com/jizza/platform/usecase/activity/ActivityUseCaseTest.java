@@ -181,4 +181,26 @@ class ActivityUseCaseTest {
     assertThat(result.intact()).isFalse();
     assertThat(result.firstBrokenEntryId()).isEqualTo(brokenId);
   }
+
+  @Test
+  void callsCanBeFilteredByTheAppTheyReachedAndTheJob() {
+    var gmail = new AuditEntryDto(UUID.randomUUID(), ActorType.AGENT, null, null, "tool.call", "send",
+        com.jizza.engine.api.util.Json.obj().put("app", "Gmail").put("orgJobId", "job-1"), "r", "h", Instant.now());
+    var jira = new AuditEntryDto(UUID.randomUUID(), ActorType.AGENT, null, null, "tool.call", "issue",
+        com.jizza.engine.api.util.Json.obj().put("app", "Jira"), "r", "h", Instant.now());
+    when(audit.between(org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of(gmail, jira));
+
+    var all = useCase.explore(userId, new ActivityExplorer.Query(null, null, Set.of(), Set.of(), Set.of(), Set.of(),
+        null, 50, 0, ZoneOffset.UTC, Set.of(), null));
+    assertThat(all.apps()).containsEntry("Gmail", 1L).containsEntry("Jira", 1L);
+
+    var onlyJira = useCase.explore(userId, new ActivityExplorer.Query(null, null, Set.of(), Set.of(), Set.of(), Set.of(),
+        null, 50, 0, ZoneOffset.UTC, Set.of("Jira"), null));
+    assertThat(onlyJira.items()).extracting(ActivityExplorer.Item::target).containsExactly("issue");
+
+    var forJob = useCase.explore(userId, new ActivityExplorer.Query(null, null, Set.of(), Set.of(), Set.of(), Set.of(),
+        null, 50, 0, ZoneOffset.UTC, Set.of(), "job-1"));
+    assertThat(forJob.items()).extracting(ActivityExplorer.Item::target).containsExactly("send");
+  }
 }

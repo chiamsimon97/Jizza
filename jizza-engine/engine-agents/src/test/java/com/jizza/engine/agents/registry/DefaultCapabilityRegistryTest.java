@@ -134,6 +134,38 @@ class DefaultCapabilityRegistryTest {
   }
 
   @Test
+  void anApprovalNamesTheAppTheWayInAndWhoseAccessItIs() {
+    UUID orgId = UUID.randomUUID();
+    var lent = new RecordingProvider(SEND_EMAIL) {
+      @Override
+      public Optional<com.jizza.engine.api.reach.AppWay> appWay(UUID agentId, String toolName) {
+        return Optional.of(new com.jizza.engine.api.reach.AppWay("gmail.com", "Gmail",
+            com.jizza.engine.api.reach.ReachMethod.API));
+      }
+
+      @Override
+      public Optional<UUID> workspaceOf(UUID agentId, String toolName) {
+        return Optional.of(orgId);
+      }
+    };
+    AgentRepository agents = mock(AgentRepository.class);
+    when(agents.findById(agent.getId())).thenReturn(Optional.of(agent));
+    registry = new DefaultCapabilityRegistry(providers(lent), agents,
+        mock(AgentCapabilityRepository.class), gate, killSwitch, audit, busProvider(bus));
+    gate.rule = AutonomyRule.ASK;
+    var captor = org.mockito.ArgumentCaptor.forClass(com.jizza.engine.api.notification.NotificationContext.class);
+    when(bus.raise(eq(NotificationKind.PERMISSION_REQUEST), eq(agent.getId()), captor.capture()))
+        .thenReturn(notification(UUID.randomUUID()));
+
+    registry.invoke(agent.getId(), validCall());
+
+    var detail = captor.getValue().detail();
+    assertThat(detail.path("app").asText()).isEqualTo("Gmail");
+    assertThat(detail.path("method").asText()).isNotBlank();
+    assertThat(detail.path("access").asText()).isEqualTo("organization");
+  }
+
+  @Test
   void argumentsAreValidatedAgainstTheSchemaBeforeExecution() {
     var badCall = new ToolCall("call-2", "send_email", Json.obj().put("recipient", "oops"));
 

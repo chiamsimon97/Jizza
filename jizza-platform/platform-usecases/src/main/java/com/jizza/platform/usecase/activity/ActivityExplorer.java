@@ -24,12 +24,22 @@ public final class ActivityExplorer {
    * @param actors     actor types to keep; empty for all
    * @param search     text matched against the label, action, target, actor and request id
    * @param zone       the viewer's time zone, for daily timeline slices
+   * @param apps       app names to keep (an agent's call names the app it reached); empty for all
+   * @param job        an organization's Job id to keep; null for all
    */
   public record Query(Instant from, Instant to, Set<String> categories, Set<String> groups,
                       Set<Severity> severities, Set<ActorType> actors, String search,
-                      int limit, int offset, ZoneId zone) {
+                      int limit, int offset, ZoneId zone, Set<String> apps, String job) {
+
+    public Query(Instant from, Instant to, Set<String> categories, Set<String> groups,
+                 Set<Severity> severities, Set<ActorType> actors, String search,
+                 int limit, int offset, ZoneId zone) {
+      this(from, to, categories, groups, severities, actors, search, limit, offset, zone, Set.of(), null);
+    }
 
     public Query {
+      apps = apps == null ? Set.of() : Set.copyOf(apps);
+      job = job == null || job.isBlank() ? null : job.strip();
       categories = categories == null ? Set.of() : Set.copyOf(categories);
       groups = groups == null ? Set.of() : Set.copyOf(groups);
       severities = severities == null ? Set.of() : Set.copyOf(severities);
@@ -58,7 +68,15 @@ public final class ActivityExplorer {
    */
   public record Page(List<Item> items, long total, List<CategoryCount> categories,
                      Map<Severity, Long> severities, Map<ActorType, Long> actors,
-                     String bucketUnit, List<Bucket> buckets, boolean truncated) {}
+                     String bucketUnit, List<Bucket> buckets, boolean truncated,
+                     Map<String, Long> apps) {
+
+    public Page(List<Item> items, long total, List<CategoryCount> categories,
+                Map<Severity, Long> severities, Map<ActorType, Long> actors,
+                String bucketUnit, List<Bucket> buckets, boolean truncated) {
+      this(items, total, categories, severities, actors, bucketUnit, buckets, truncated, Map.of());
+    }
+  }
 
   /** The catalog the filter panel is drawn from. */
   public record Catalog(List<CategoryCount> categories, List<Severity> severities,

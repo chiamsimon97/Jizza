@@ -111,6 +111,9 @@ function JobBody({ view }: { view: JobView }) {
         <p className="text-sm text-gray-700 dark:text-gray-300">
           You can see this because {whyYouCanSee(view, { userId: me, isOwner })}.{levelHelp(view.level) && ` ${levelHelp(view.level)}`}
         </p>
+        <p className="text-xs">
+          <Link to={`/activity?job=${view.id}`} className="text-brand-600 hover:underline dark:text-brand-400">What your agents did for this Job</Link>
+        </p>
       </header>
 
       {filesFailed ? <Callout tone="warn" role="alert">The job was posted, but {filesFailed} file{filesFailed === 1 ? '' : 's'} could not be added. Add {filesFailed === 1 ? 'it' : 'them'} again under Activity.</Callout> : null}

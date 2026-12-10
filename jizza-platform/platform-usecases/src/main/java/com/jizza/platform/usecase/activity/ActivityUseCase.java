@@ -83,10 +83,18 @@ public class ActivityUseCase {
     Predicate<Item> byActor = i -> query.actors().isEmpty()
         || query.actors().contains(i.actorType());
     Predicate<Item> bySearch = searchFilter(query.search());
+    Predicate<Item> byJob = i -> query.job() == null || query.job().equals(text(i, "orgJobId"));
+    Predicate<Item> byApp = i -> query.apps().isEmpty() || query.apps().contains(text(i, "app"));
+    bySearch = bySearch.and(byJob);
 
     // Each facet is counted under every filter but its own.
     List<Item> forCategories = all.stream().filter(inSeverity.and(byActor).and(bySearch)).toList();
-    List<Item> matched = forCategories.stream().filter(inCategory.and(inGroup)).toList();
+    List<Item> matched = forCategories.stream().filter(inCategory.and(inGroup).and(byApp)).toList();
+    Map<String, Long> apps = new java.util.TreeMap<>();
+    forCategories.stream().filter(inCategory.and(inGroup)).forEach(i -> {
+      String app = text(i, "app");
+      if (app != null) apps.merge(app, 1L, Long::sum);
+    });
     Map<Severity, Long> severities = new EnumMap<>(Severity.class);
     all.stream().filter(inCategory.and(inGroup).and(byActor).and(bySearch))
         .forEach(i -> severities.merge(i.severity(), 1L, Long::sum));
@@ -104,7 +112,7 @@ public class ActivityUseCase {
     TimeBuckets slices = TimeBuckets.covering(from, to, query.zone());
 
     return new Page(page, matched.size(), categoryCounts(forCategories), severities, actors,
-        slices.unitName(), buckets(matched, slices), truncated);
+        slices.unitName(), buckets(matched, slices), truncated, apps);
   }
 
   /** Recomputes the chain so the user can confirm nothing has been altered or removed (R14). */
@@ -158,6 +166,12 @@ public class ActivityUseCase {
           byCategory.values().stream().mapToLong(Long::longValue).sum(), byCategory));
     }
     return out;
+  }
+
+  private static String text(Item i, String field) {
+    if (i.detail() == null || !i.detail().hasNonNull(field)) return null;
+    String v = i.detail().get(field).asText();
+    return v.isBlank() ? null : v;
   }
 
   private static Predicate<Item> searchFilter(String search) {

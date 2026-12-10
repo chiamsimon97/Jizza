@@ -311,3 +311,24 @@ describe('a gate of Organization Blueprints', () => {
     expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled()
   })
 })
+
+describe('an approval for a lent app', () => {
+  it('names the app, the way in, whose access it is and the Job', () => {
+    const LENT = {
+      id: 'l1', kind: 'PERMISSION_REQUEST', status: 'UNREAD', createdAt: '2026-12-10T10:00:00Z', body: 'Jizza needs approval',
+      context: {
+        tool: 'lent_12345678__create_issue', reason: 'Acme Soft asks first', app: 'Acme Jira', method: 'MCP connector',
+        access: 'organization', orgJobId: '00000000-0000-0000-0000-0000000000aa',
+      },
+    } as unknown as NotificationDto
+    render(
+      <MemoryRouter>
+        <NotificationItem n={LENT} now={Date.parse('2026-12-10T10:01:00Z')} actions={actions()}
+          focused={false} onFocus={() => {}} command={null} onCommandHandled={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Acme Jira, through its MCP connector')).toBeInTheDocument()
+    expect(screen.getByText("Your organization's, lent for its Jobs")).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the Job' })).toHaveAttribute('href', '/work/jobs/00000000-0000-0000-0000-0000000000aa')
+  })
+})

@@ -293,6 +293,8 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
     ObjectNode detail = Json.obj().put("autonomous", autonomous)
         .put("decision", approvedBy != null ? "APPROVED" : decision.rule().name());
     if (approvedBy != null) detail.put("approval", approvedBy.toString());
+    // The app, the way in and the Job, so Activity can be filtered by them (Blueprint 8.11).
+    describeReach(agentId, call, detail);
     audit.record(agent.getUserId(), ActorType.AGENT, agentId, "tool.call", call.name(),
         detail.set("args", provider.redactArguments(call.name())
             ? Json.obj().put("redacted", true) : call.args()));
@@ -526,6 +528,7 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
       detail.put("actionType", decision.actionType().name().toLowerCase(Locale.ROOT));
     }
     detail.set("args", call.args());
+    describeReach(agent.getId(), call, detail);
     var notification = bus.raise(NotificationKind.PERMISSION_REQUEST, agent.getId(),
         new NotificationContext(agent.getUserId(),
             nameWithTeam(agent) + " needs approval to run " + call.name(), detail,
@@ -535,5 +538,29 @@ public class DefaultCapabilityRegistry implements CapabilityRegistry {
         .put("notificationId", notification.id().toString()).put("tool", call.name())
         .put("label", label(call.name())).put("reason", decision.reason()));
     return ToolResult.error(PERMISSION_REQUIRED + notification.id());
+  }
+
+  /**
+   * What an approval needs to say besides the tool (Blueprint 8.10): the app and the way in, whether
+   * the access is the person's own or an organization's, and the organization's Job it is for.
+   */
+  private void describeReach(UUID agentId, ToolCall call, ObjectNode detail) {
+    try {
+      ToolProvider provider = providerFor(agentId, call.name());
+      if (provider == null) return;
+      provider.appWay(agentId, call.name()).ifPresent(way -> detail.put("app", way.appName())
+          .put("appKey", way.appKey()).put("method", way.method().label()));
+      var workspace = provider.workspaceOf(agentId, call.name());
+      if (workspace.isPresent()) {
+        detail.put("access", "organization").put("workspaceId", workspace.get().toString());
+      } else if (detail.has("app")) {
+        detail.put("access", "personal");
+      }
+      if (call.args() != null && call.args().hasNonNull("orgJobId")) {
+        detail.put("orgJobId", call.args().get("orgJobId").asText());
+      }
+    } catch (RuntimeException e) {
+      // The approval still asks; it only says less.
+    }
   }
 }

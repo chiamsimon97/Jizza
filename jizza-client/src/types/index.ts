@@ -1251,6 +1251,8 @@ export interface ActivityPage {
   bucketUnit: 'hour' | 'day'
   buckets: ActivityBucket[]
   truncated: boolean
+  /** Calls per app the agents reached, under the other filters. */
+  apps?: Record<string, number>
 }
 
 export interface ActivityCatalog {
