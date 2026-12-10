@@ -252,6 +252,7 @@ export function detailsOf(n: NotificationDto): { label: string; value: string }[
     if (typeof v === 'string' && v.trim()) rows.push({ label, value: v })
     else if (typeof v === 'number') rows.push({ label, value: String(v) })
   }
+  if (c.handOff === true) rows.push({ label: 'You do it', value: 'Nothing was run. The details below are ready for you to do it yourself.' })
   add('Action', c.tool)
   add('Kind of action', c.actionType)
   // Blueprint 8.10: the app and the way in, and whose access it is.

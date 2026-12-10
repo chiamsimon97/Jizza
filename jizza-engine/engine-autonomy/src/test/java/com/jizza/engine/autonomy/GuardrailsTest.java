@@ -406,6 +406,18 @@ class GuardrailsTest {
   }
 
   @Test
+  void aYouDoItRuleNeverRunsButHandsTheActionOver() {
+    rule(vita.getId(), "gmail_send", AutonomyRule.DENY, 0, Json.obj().put("handOff", true));
+    Decision d = gate.evaluate(vita.getId(), "gmail_send", null);
+    assertThat(d.denied()).isTrue();
+    assertThat(d.handsOff()).isTrue();
+    // A plain Never does not hand anything over.
+    rows.clear();
+    rule(vita.getId(), "gmail_send", AutonomyRule.DENY, 0, null);
+    assertThat(gate.evaluate(vita.getId(), "gmail_send", null).handsOff()).isFalse();
+  }
+
+  @Test
   void anOrganizationsCeilingBindsTheAppsItLends() {
     UUID workspaceId = UUID.randomUUID();
     AutonomyPolicyEntity ceiling = new AutonomyPolicyEntity();

@@ -16,6 +16,20 @@ export const MODE_HINTS: Record<GuardrailMode, string> = {
   DENY: 'The agent never does this, even if you approve it in the moment.',
 }
 
+/** "You do it" (Blueprint 8.9): a Never rule whose limits say handOff. */
+export const HAND_OFF_LABEL = 'You do it'
+export const HAND_OFF_HINT = 'The agent prepares it with everything filled in and hands it to you. It never does it itself.'
+
+/** True for a rule that hands the action to the person instead of only refusing it. */
+export function handsOff(rule?: { rule?: GuardrailMode; limits?: GuardrailLimits | Record<string, unknown> | null } | null): boolean {
+  return rule?.rule === 'DENY' && rule.limits?.handOff === true
+}
+
+/** The rule's name in words, telling "You do it" apart from a plain Never. */
+export function ruleLabel(rule: { rule: GuardrailMode; limits?: GuardrailLimits | Record<string, unknown> | null }): string {
+  return handsOff(rule) ? HAND_OFF_LABEL : MODE_LABELS[rule.rule]
+}
+
 export const MODE_BADGE: Record<GuardrailMode, 'success' | 'warning' | 'info' | 'danger'> = {
   ALLOW: 'success',
   ASK: 'warning',

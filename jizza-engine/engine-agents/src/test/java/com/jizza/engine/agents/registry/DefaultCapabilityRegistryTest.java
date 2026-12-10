@@ -118,6 +118,23 @@ class DefaultCapabilityRegistryTest {
   }
 
   @Test
+  void aYouDoItRuleOffersTheToolButHandsTheCallToThePerson() {
+    gate.decision = new com.jizza.engine.api.autonomy.Decision(AutonomyRule.DENY,
+        com.jizza.engine.api.autonomy.Decision.HAND_OFF + "left to you", "rule");
+    assertThat(registry.toolsFor(agent.getId())).extracting(ToolSpec::name).contains("send_email");
+    when(bus.raise(eq(NotificationKind.INFO), eq(agent.getId()), any()))
+        .thenReturn(notification(UUID.randomUUID()));
+
+    var result = registry.invoke(agent.getId(), validCall());
+
+    assertThat(provider.invocations).as("the agent never runs it").isEmpty();
+    assertThat(result.ok()).isTrue();
+    assertThat(result.output().path("handedOff").asBoolean()).isTrue();
+    verify(bus).raise(eq(NotificationKind.INFO), eq(agent.getId()), any());
+    verify(audit).record(any(), any(), any(), eq("tool.handed_off"), eq("send_email"), any());
+  }
+
+  @Test
   void anAskRuleRaisesAPermissionRequestInsteadOfRunning() {
     gate.rule = AutonomyRule.ASK;
     UUID notificationId = UUID.randomUUID();

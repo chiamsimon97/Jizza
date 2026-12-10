@@ -12,7 +12,7 @@ import { guardrailsApi, type RuleInput } from '@/api/guardrails'
 import { ModeSelect } from '@/components/guardrails/ModeSelect'
 import { LimitsDialog } from '@/components/guardrails/LimitsDialog'
 import {
-  ACTION_LABELS, ACTION_TYPES, MODE_BADGE, MODE_LABELS, describeLimits, describeScope, tokenFor,
+  ACTION_LABELS, ACTION_TYPES, MODE_BADGE, MODE_LABELS, describeLimits, describeScope, handsOff, ruleLabel, tokenFor,
 } from '@/components/guardrails/labels'
 import type {
   ActionType, AgentGuardrails, AutonomyRuleDto, GuardrailDecision, GuardrailLimits, GuardrailMode, GuardrailsOverview,
@@ -39,11 +39,13 @@ export function GuardrailsPage() {
   const names = useMemo(() => new Map(data?.agents.map(a => [a.id, a.name]) ?? []), [data])
   const agentName = (id: string) => names.get(id) ?? 'An agent'
 
-  const changeMode = (agent: AgentGuardrails, type: ActionType, mode: GuardrailMode) => {
+  const changeMode = (agent: AgentGuardrails, type: ActionType, mode: GuardrailMode, handOff = false) => {
     const existing = agentRule(data?.rules ?? [], agent.id, type)
+    const { handOff: _was, ...rest } = (existing?.limits as Record<string, unknown> | null) ?? {}
+    const limits = handOff ? { ...rest, handOff: true } : Object.keys(rest).length ? rest : null
     saveRule.mutate({
       id: existing?.id, agentId: agent.id, toolRef: tokenFor(type), rule: mode,
-      limits: (existing?.limits as Record<string, unknown> | null) ?? null,
+      limits,
       precedence: existing?.precedence ?? 10, locked: existing?.locked ?? false,
     })
   }
@@ -78,7 +80,7 @@ export function GuardrailsPage() {
           <section className="space-y-3">
             {data.agents.map(agent => (
               <AgentCard key={agent.id} agent={agent} rules={data.rules} busy={saveRule.isPending}
-                onMode={(type, mode) => changeMode(agent, type, mode)}
+                onMode={(type, mode, handOff) => changeMode(agent, type, mode, handOff)}
                 onLimits={type => setEditing({ agent, type })} />
             ))}
           </section>
@@ -129,7 +131,7 @@ interface AgentCardProps {
   agent: AgentGuardrails
   rules: AutonomyRuleDto[]
   busy: boolean
-  onMode: (type: ActionType, mode: GuardrailMode) => void
+  onMode: (type: ActionType, mode: GuardrailMode, handOff?: boolean) => void
   onLimits: (type: ActionType) => void
 }
 
@@ -165,7 +167,8 @@ function AgentCard({ agent, rules, busy, onMode, onLimits }: AgentCardProps) {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <ModeSelect label={`${agent.name}: ${ACTION_LABELS[type].label}`} value={cell.rule} disabled={busy}
-                  exclude={agent.orchestrator ? ['JIZZA'] : []} onChange={mode => onMode(type, mode)} />
+                  exclude={agent.orchestrator ? ['JIZZA'] : []} onChange={mode => onMode(type, mode)}
+                  handOff={handsOff(own)} onHandOff={type === 'READ' || type === 'DRAFT' ? undefined : () => onMode(type, 'DENY', true)} />
                 <Button size="sm" variant="ghost" aria-label={`Limits for ${ACTION_LABELS[type].label}`}
                   title="Limits and conditions" disabled={busy || !looser} onClick={() => onLimits(type)}>
                   <SlidersHorizontal className="h-4 w-4" />
@@ -198,7 +201,7 @@ function RulesList({ rules, agentName, onDelete, deleting }: {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {rule.locked && <Badge>Locked</Badge>}
-                <Badge variant={MODE_BADGE[rule.rule]}>{MODE_LABELS[rule.rule]}</Badge>
+                <Badge variant={MODE_BADGE[rule.rule]}>{ruleLabel(rule)}</Badge>
                 <Button size="sm" variant="ghost" aria-label="Remove rule" disabled={deleting}
                   onClick={() => rule.id && onDelete(rule.id)}>
                   <Trash2 className="h-4 w-4" />

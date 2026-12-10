@@ -97,10 +97,13 @@ public final class AgentTestFixtures {
 
   public static final class FixedGate implements AutonomyGate {
     public AutonomyRule rule = AutonomyRule.ALLOW;
+    /** When set, returned as is instead of a decision made from {@link #rule}. */
+    public Decision decision;
     public boolean agentEnabled = true;
 
     @Override
     public Decision evaluate(UUID agentId, String toolRef, JsonNode args) {
+      if (decision != null) return decision;
       return switch (rule) {
         case ALLOW -> Decision.allow("test");
         case ASK -> Decision.ask("needs approval", "test");
