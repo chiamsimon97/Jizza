@@ -7,7 +7,7 @@ import { useMyWork } from '@/organization/useMyWork'
 import { Spinner } from '@/components/ui/Spinner'
 import { WAIT_LABEL, waitingFromNotifications, waitingFromWork, type WaitItem, type WaitKind } from './waiting'
 
-const ICON: Record<WaitKind, LucideIcon> = {
+export const WAIT_ICON: Record<WaitKind, LucideIcon> = {
   approval: ClipboardCheck, question: MessageCircleQuestion, review: GitBranch, handoff: Hand, failed: TriangleAlert, stage: Briefcase,
 }
 
@@ -22,7 +22,7 @@ export function useWaitingForMe() {
   return { items, loading: inbox.isLoading, error: inbox.error }
 }
 
-function ago(at: string): string {
+export function ago(at: string): string {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000))
   if (mins < 60) return mins <= 1 ? 'just now' : `${mins} min ago`
   const hours = Math.round(mins / 60)
@@ -59,7 +59,7 @@ export function WaitingList({ limit }: { limit?: number }) {
 }
 
 function WaitRow({ item }: { item: WaitItem }) {
-  const Icon = ICON[item.kind]
+  const Icon = WAIT_ICON[item.kind]
   return (
     <li>
       <Link to={item.to} className="flex items-start gap-3 rounded-md px-1 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50">

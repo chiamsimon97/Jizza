@@ -33,7 +33,7 @@ describe('menuFor', () => {
     const snapshot = orgSnapshot('OWNER')
     const labelsFor = (orgPermissions?: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions }).main.map(h => h.label)
     expect(labelsFor(['org_tree_view'])).not.toContain('Blueprints')
-    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Blueprints', 'Organization'])
+    expect(labelsFor(['org_tree_view', 'blueprint_view'])).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Blueprints', 'Agents', 'Organization'])
     expect(menuFor(snapshot, { blueprints: true, orgPermissions: ['blueprint_view'] }).main.find(h => h.id === 'blueprints')?.tabs.map(t => t.to)).toEqual(['/blueprints'])
     // Apps for job titles shows only while Organization mode is on (access/me says so).
     const people = (perms: string[]) => menuFor(snapshot, { blueprints: true, orgPermissions: perms }).main.find(h => h.id === 'people')?.tabs.map(t => t.to)
@@ -52,7 +52,7 @@ describe('menuFor', () => {
 
   it('is the old menu while Blueprints is off, and an Individual account never gains entries', () => {
     const off = menuFor(orgSnapshot('OWNER')).main.map(h => h.label)
-    expect(off).toEqual(['Home', 'Inbox', 'Organization'])
+    expect(off).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
     expect(menuFor(makeSnapshot('PERSONAL'), { blueprints: true }).main.map(h => h.label)).not.toContain('People')
     expect(menuFor(makeSnapshot('FAMILY')).main.map(h => h.label)).toEqual(['Family', 'Members', 'Inbox'])
   })
@@ -66,9 +66,10 @@ describe('menuFor', () => {
 
   it('adds People and moves Members under it while Blueprints is on', () => {
     const { main } = menuFor(orgSnapshot('OWNER'), { blueprints: true, orgPermissions: ['org_tree_view'] })
-    expect(main.map(h => h.label)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Organization'])
+    expect(main.map(h => h.label)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Agents', 'Organization'])
     expect(main[3].tabs.map(t => t.label)).toEqual(['Org chart', 'Job titles and access', 'Members'])
-    expect(main[4].tabs.map(t => t.label)).toEqual(['Public listing'])
+    expect(main[4].tabs.map(t => t.label)).toEqual(['Agents', 'Memory', 'Pages'])
+    expect(main[5].tabs.map(t => t.label)).toEqual(['Public listing'])
   })
 
   it('draws the org tabs from access/me, not from the session permission list (E-3)', () => {
@@ -110,7 +111,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockRejectedValue(notFound())
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
     expect(nav.queryByRole('link', { name: 'People' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Jobs' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Blueprints' })).not.toBeInTheDocument()
@@ -120,7 +121,7 @@ describe('Sidebar', () => {
     const status = vi.spyOn(organizationApi, 'status').mockResolvedValue({ server: true, organization: false })
     const nav = renderSidebar()
     await waitFor(() => expect(status).toHaveBeenCalled())
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Agents', 'Organization'])
   })
 
   it('shows Work and People, linked to the panel and the org chart, once Blueprints is on; Blueprints stays hidden', async () => {
@@ -128,7 +129,7 @@ describe('Sidebar', () => {
     vi.spyOn(organizationApi, 'access').mockResolvedValue(accessView())
     const nav = renderSidebar()
     await waitFor(() => expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people/chart'))
-    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Organization'])
+    expect(labels(nav)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Agents', 'Organization'])
     expect(nav.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/work/panel')
     expect(nav.getByRole('link', { name: 'Organization' })).toHaveAttribute('href', '/organization/listing')
   })
@@ -256,7 +257,7 @@ describe('BlueprintsGate', () => {
 describe('menuFor before Blueprints is turned on', () => {
   it('shows Jobs, People and Blueprints to an Organization so people know they exist', () => {
     const { main } = menuFor(makeSnapshot('ORGANIZATION', 'OWNER'), { blueprintsSetup: true })
-    expect(main.map(h => h.label)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Blueprints', 'Organization'])
+    expect(main.map(h => h.label)).toEqual(['Home', 'Inbox', 'Jobs', 'People', 'Blueprints', 'Agents', 'Organization'])
     expect(main.find(h => h.label === 'Jobs')?.tabs[0].to).toBe('/work/panel')
   })
 

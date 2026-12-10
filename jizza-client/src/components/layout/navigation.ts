@@ -110,10 +110,15 @@ export const CAREER_HUB: NavHub = single('/career', 'Work', BriefcaseBusiness)
 /** "My medicines today" (Vita 7.20), first in the menu for a person linked to their own health record. */
 export const MY_MEDICINES_HUB: NavHub = single('/my-medicines', 'My medicines', Pill)
 
-/** An Organization account's menu. */
+/**
+ * An Organization account's menu. The organization has no agents of its own (spec 2.12): its work is
+ * done by each member's own agents, so Agents here opens the person's own agents, Memory and Pages
+ * (with pages shared to this organization and, for Owners and Admins, pages waiting for approval).
+ */
 const organizationMenu: NavHub[] = [
   HOME_HUB,
   INBOX,
+  HUBS.agents,
   HUBS.organization,
 ]
 
@@ -218,14 +223,17 @@ export function pathMatches(tab: NavTab, pathname: string): boolean {
 }
 
 /**
- * An Organization account's menu once Blueprints is on: Work, People and Blueprints join it, and
+ * An Organization account's menu once Blueprints is on: Jobs, People and Blueprints join it after the Inbox, and
  * Members moves under People so the Organization entry keeps the public listing and agent templates.
  */
 function withBlueprints(menu: NavHub[]): NavHub[] {
   const out: NavHub[] = []
+  const org = menu.some(h => h.id === 'organization')
   for (const h of menu) {
-    if (h.id === 'organization') {
-      out.push(...orgHubs())
+    if (org && h.id === 'notifications') {
+      // Jobs, People and Blueprints come straight after the Inbox, as they do before it is turned on.
+      out.push(h, ...orgHubs())
+    } else if (h.id === 'organization') {
       out.push({ ...h, tabs: h.tabs.filter(t => t.to !== MEMBERS_PATH) })
     } else if (h.tabs.length === 1 && h.tabs[0].to === MEMBERS_PATH) {
       // A Family account's lone Members entry: People holds Members once Blueprints is on.
