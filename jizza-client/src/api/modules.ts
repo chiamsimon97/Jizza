@@ -131,6 +131,19 @@ export interface CreateModule {
 
 const page = (moduleId: string, slug: string) => `/api/modules/${moduleId}/pages/${encodeURIComponent(slug)}`
 
+export interface ToolPick { serverId: string; tool: string }
+export interface GenerateRequest { agentId?: string; moduleId?: string; slug?: string; prompt: string; tools?: ToolPick[] }
+export interface Wire { componentId: string; title: string; kind: string; role: 'reads' | 'sends'; serverName: string; tool: string; fields: string[] }
+export interface GenerateResult {
+  moduleId: string; slug: string; title: string; link: string; changed: boolean
+  notes: string[]; wires: Wire[]; notReadyToKeep: string | null
+}
+export interface ToolUse {
+  kind: 'mcp' | 'api' | 'records' | 'workflow' | 'record'; serverId: string | null; tool: string | null; target: string | null
+  moduleId: string; moduleName: string; slug: string; pageTitle: string; componentId: string; componentTitle: string
+  role: 'reads' | 'sends'; actionLabel: string | null; fields: string[]
+}
+
 export const modulesApi = {
   status: () => api.get<{ enabled: boolean }>('/api/modules/status'),
   list: (agentId?: string) => api.get<ModulesList>(`/api/modules${agentId ? `?agentId=${agentId}` : ''}`),
@@ -164,6 +177,8 @@ export const modulesApi = {
     api.post<ModuleView>(`/api/modules/org-reviews/${id}`, { approve, note }),
 
   sources: () => api.get<Sources>('/api/modules/sources'),
+  generate: (body: GenerateRequest) => api.post<GenerateResult>('/api/modules/generate', body),
+  toolUses: () => api.get<ToolUse[]>('/api/modules/tool-uses'),
   preview: (source: Source) => api.post<Preview>('/api/modules/sources/preview', { source }),
 }
 

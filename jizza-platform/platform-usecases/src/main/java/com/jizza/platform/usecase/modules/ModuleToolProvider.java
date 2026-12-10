@@ -77,21 +77,9 @@ public class ModuleToolProvider implements ToolProvider, ActionTypeSource {
             + "the field names with guessed kinds, and 3 sample rows. source = {kind: mcp|api|records, serverId, tool, "
             + "serviceId, actionId, recordTypeId, args, path}.", schema("""
                 {"source":{"type":"object"}}""", List.of("source")), false, true),
-        new ToolSpec(BUILD, """
-            Build a page for the person from fixed components (no code). Creates a draft marked Built by Jizza \
-            that the person reviews and keeps; it shows nothing to anyone else and runs nothing by itself. \
-            definition = {components:[{id, kind, variant, title, width (1-12), source, fields:[{field,label,format}], \
-            helpers:{search, filters:[field], groupBy, sort:{field,dir}}, options, actions:[{id,label,on,style,target,inputs,confirm}]}]}. \
-            kinds and variants: list(plain|avatar|badge|two-line|timeline), table(compact|comfortable|striped|borderless), \
-            cards(tile|media|stat|compact), kanban(plain|counts; options.statusField), calendar(agenda|month; options.dateField), \
-            tree(indented|outline; options.idField,parentField), detail(two-column|sections|single), form(single|steps|inline; \
-            fields with format, submit action on:'submit'), keyvalue(plain|boxed), stat(number|ring|meter; options.valueField, \
-            options.agg sum|avg|count|min|max|first, options.target), chart(line|area|bar|hbar|donut; options.xField, options.yField, \
-            options.agg), button, alert(info|warning|danger|success; options.field, op, value, message), text(plain|callout; \
-            options.content), section, filterbar. formats: text, number, money, percent, date, datetime, relative, boolean, url, \
-            email, badge, image. action target kinds: mcp{serverId,tool}, api{serviceId,actionId}, workflow{workflowId}, \
-            record{recordTypeId, op create|update|delete}; inputs map the tool's input names to {{ row.field }} or \
-            {{ form.field }}. Anything that changes something outside Jizza always asks the person to confirm.""",
+        new ToolSpec(BUILD, "Build a page for the person from fixed components (no code). Creates a draft marked Built by Jizza "
+            + "that the person reviews and keeps; it shows nothing to anyone else and runs nothing by itself. "
+            + "Call pages_sources first, and pages_try on each read tool to learn its fields. " + PageCatalogue.TEXT,
             schema("""
                 {"agentKey":{"type":"string","description":"Which agent owns the page: finance, health, professional, a custom agent's key, or empty for this agent"},
                  "moduleId":{"type":"string","description":"Add the page to this existing module instead of a new one"},
@@ -161,8 +149,12 @@ public class ModuleToolProvider implements ToolProvider, ActionTypeSource {
       ObjectNode o = mcp.addObject();
       o.put("serverId", server.serverId().toString()).put("name", server.name()).put("ready", server.ready());
       ArrayNode tools = o.putArray("tools");
-      server.tools().forEach(t -> tools.addObject().put("tool", t.name()).put("label", t.label())
-          .put("reads", t.reads()).put("actionType", t.actionType()));
+      server.tools().forEach(t -> {
+        ObjectNode tool = tools.addObject().put("tool", t.name()).put("label", t.label())
+            .put("reads", t.reads()).put("actionType", t.actionType());
+        if (t.description() != null) tool.put("description", PageGenerator.clip(t.description(), 300));
+        tool.set("inputs", PageGenerator.inputs(t.inputSchema()));
+      });
     });
     ArrayNode api = out.putArray("api");
     s.api().forEach(svc -> {

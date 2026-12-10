@@ -6,6 +6,7 @@ import com.jizza.engine.security.session.CurrentUser;
 import com.jizza.engine.security.session.SessionService;
 import com.jizza.platform.usecase.modules.ModuleDataUseCase;
 import com.jizza.platform.usecase.modules.ModuleUseCase;
+import com.jizza.platform.usecase.modules.PageGenerator;
 import com.jizza.platform.usecase.modules.RecordRows;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,11 @@ public class ModuleController {
   private final ModuleDataUseCase data;
   private final RecordRows records;
   private final SessionService sessions;
+  private final PageGenerator generator;
 
-  public ModuleController(ModuleUseCase modules, ModuleDataUseCase data, RecordRows records, SessionService sessions) {
+  public ModuleController(ModuleUseCase modules, ModuleDataUseCase data, RecordRows records, SessionService sessions,
+                          PageGenerator generator) {
+    this.generator = generator;
     this.modules = modules;
     this.data = data;
     this.records = records;
@@ -159,6 +163,17 @@ public class ModuleController {
   @GetMapping("/api/modules/sources")
   public ModuleDataUseCase.Sources sources() {
     return data.sources(me());
+  }
+
+  @GetMapping("/api/modules/tool-uses")
+  public List<ModuleUseCase.ToolUse> toolUses() {
+    return modules.toolUses(me());
+  }
+
+  /** Describe a page: Jizza builds (or changes) a draft from the person's words and chosen tools. */
+  @PostMapping("/api/modules/generate")
+  public PageGenerator.Result generate(@RequestBody PageGenerator.Request body) {
+    return generator.generate(me(), body);
   }
 
   @PostMapping("/api/modules/sources/preview")

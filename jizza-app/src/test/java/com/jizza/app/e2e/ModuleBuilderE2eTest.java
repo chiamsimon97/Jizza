@@ -31,6 +31,7 @@ class ModuleBuilderE2eTest extends E2eSupport {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private AgentDirectory agents;
   @Autowired private ModuleToolProvider tools;
+  @Autowired private E2eSupport.ScriptedLlmClient model;
 
   private record Account(ApiClient api, UUID id, UUID jizza) {}
 
@@ -251,5 +252,90 @@ class ModuleBuilderE2eTest extends E2eSupport {
     ToolResult notMine = tools.invoke(b.jizza(), new ToolCall("t4", "records_query",
         Json.read("{\"recordType\":\"Lead\"}")));
     assertThat(notMine.ok()).isFalse();
+  }
+
+  @Test
+  void describeAPageBuildsADraftFromTheChosenToolsAndCanChangeIt() throws Exception {
+    Account a = signUp();
+    model.reset();
+    try (StubMcpServer kite = new StubMcpServer()) {
+      kite.kiteShares = "[{\"tradingsymbol\":\"INFY\",\"quantity\":10,\"last_price\":1500.5},"
+          + "{\"tradingsymbol\":\"TCS\",\"quantity\":4,\"last_price\":3800}]";
+      java.util.Map<String, Object> server = new java.util.HashMap<>();
+      server.put("name", "Kite");
+      server.put("url", kite.url());
+      server.put("authType", "NONE");
+      a.api().post("/api/auth/step-up", Map.of("password", "Correct-Horse-92"));
+      String serverId = ok(a.api().post("/api/mcp-servers", server)).path("id").asText();
+      JsonNode src = ok(a.api().get("/api/modules/sources"));
+      assertThat(src.path("mcp").get(0).path("tools").toString()).contains("get_holdings").contains("place_order");
+
+      String page = """
+          {"pageTitle":"My holdings","moduleName":"Zerodha","notes":["Shows your shares."],
+           "definition":{"components":[
+            {"id":"count","kind":"stat","variant":"number","title":"Holdings","width":3,
+             "source":{"kind":"mcp","serverId":"%1$s","tool":"get_holdings"},"options":{"measure":"count"}},
+            {"id":"shares","kind":"table","variant":"striped","title":"Shares","width":9,
+             "source":{"kind":"mcp","serverId":"%1$s","tool":"get_holdings"},
+             "fields":[{"field":"tradingsymbol","label":"Symbol","format":"text"},{"field":"quantity","label":"Qty","format":"number"}],
+             "actions":[{"id":"sell","label":"Sell","on":"row","confirm":false,
+               "target":{"kind":"mcp","serverId":"%1$s","tool":"place_order"},
+               "inputs":{"symbol":"{{ row.tradingsymbol }}","quantity":"{{ row.quantity }}"},
+               "confirmText":"Sell {{ row.tradingsymbol }}?"}]},
+            {"id":"oops","kind":"list","variant":"plain","title":"Orders",
+             "source":{"kind":"mcp","serverId":"%1$s","tool":"place_order"}},
+            {"id":"ghost","kind":"list","variant":"plain","title":"Ghost",
+             "source":{"kind":"mcp","serverId":"%1$s","tool":"not_a_tool"}}]}}""".formatted(serverId);
+      model.script(com.jizza.engine.api.llm.LlmResponse.text("```json\n" + page + "\n```"));
+
+      JsonNode built = ok(a.api().post("/api/modules/generate", Map.of("agentId", a.jizza().toString(),
+          "prompt", "Show my Zerodha holdings and let me sell one",
+          "tools", List.of(Map.of("serverId", serverId, "tool", "get_holdings"), Map.of("serverId", serverId, "tool", "place_order")))));
+      assertThat(model.everythingTheModelSaw()).as("Jizza tried the read tool and showed its fields")
+          .contains("tradingsymbol").contains("Show my Zerodha holdings");
+      assertThat(kite.calls).anyMatch(c -> c.startsWith("get_holdings")).noneMatch(c -> c.startsWith("place_order"));
+      assertThat(built.path("title").asText()).isEqualTo("My holdings");
+      assertThat(built.path("notes").toString()).contains("Shows your shares").contains("changes things").contains("don't have");
+      assertThat(built.path("wires").toString()).contains("\"role\":\"reads\"").contains("\"role\":\"sends\"");
+
+      String moduleId = built.path("moduleId").asText();
+      String base = "/api/modules/" + moduleId + "/pages/" + built.path("slug").asText();
+      JsonNode view = ok(a.api().get(base));
+      assertThat(view.path("module").path("builtBy").asText()).isEqualTo("jizza");
+      assertThat(view.path("publishedVersion").asInt()).as("a draft until they keep it").isZero();
+      JsonNode comps = view.path("draft").path("components");
+      assertThat(comps.get(2).path("source").path("kind").asText()).as("a tool that changes things never fills a part").isEqualTo("none");
+      assertThat(comps.get(3).path("source").path("kind").asText()).isEqualTo("none");
+      assertThat(comps.get(1).path("actions").get(0).path("confirm").asBoolean()).as("selling always asks").isTrue();
+      Account b = signUp();
+      assertThat(b.api().get(base).status()).isEqualTo(404);
+      JsonNode uses = ok(a.api().get("/api/modules/tool-uses"));
+      assertThat(uses.toString()).contains("\"tool\":\"get_holdings\"").contains("\"actionLabel\":\"Sell\"");
+      assertThat(ok(b.api().get("/api/modules/tool-uses"))).isEmpty();
+
+      // The draft's data comes from the tool; the sell button asks first.
+      JsonNode rows = ok(a.api().post(base + "/data", Map.of("componentId", "shares", "draft", true))).path("rows");
+      assertThat(rows).hasSize(2);
+      JsonNode ask = ok(a.api().post(base + "/actions", Map.of("componentId", "shares", "actionId", "sell",
+          "row", rows.get(0), "draft", true)));
+      // Jizza's own guardrails never move money, so its page's Sell is blocked; it never just runs.
+      assertThat(ask.path("status").asText()).isIn("confirm", "blocked");
+      assertThat(kite.calls).noneMatch(c -> c.startsWith("place_order"));
+
+      // "Change it": a first answer that isn't a page gets one more try.
+      String changed = page.replace("\"Shares\"", "\"My shares\"").replace("\"striped\"", "\"compact\"");
+      model.script(com.jizza.engine.api.llm.LlmResponse.text("Sure! Here you go."),
+          com.jizza.engine.api.llm.LlmResponse.text(changed));
+      JsonNode again = ok(a.api().post("/api/modules/generate", Map.of("moduleId", moduleId,
+          "slug", built.path("slug").asText(), "prompt", "Call the table My shares and make it compact")));
+      assertThat(again.path("changed").asBoolean()).isTrue();
+      JsonNode table = ok(a.api().get(base)).path("draft").path("components").get(1);
+      assertThat(table.path("title").asText()).isEqualTo("My shares");
+      assertThat(table.path("variant").asText()).isEqualTo("compact");
+      assertThat(b.api().post("/api/modules/generate", Map.of("moduleId", moduleId,
+          "slug", built.path("slug").asText(), "prompt", "Make it mine")).ok()).isFalse();
+    } finally {
+      model.reset();
+    }
   }
 }
