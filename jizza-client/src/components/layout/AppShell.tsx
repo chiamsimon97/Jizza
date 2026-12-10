@@ -8,6 +8,8 @@ import { StepUpDialog } from './StepUpDialog'
 import { IdleSignOut } from '@/components/security/IdleSignOut'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { TopBar } from './TopBar'
+import { WorkspaceLinkGuard } from './WorkspaceLinkGuard'
+import { LiveAnnouncer } from './LiveAnnouncer'
 
 const COLLAPSED_KEY = 'jizza-sidebar-collapsed'
 
@@ -67,6 +69,8 @@ export function AppShell() {
         </header>
 
         <TopBar />
+        <WorkspaceLinkGuard />
+        <LiveAnnouncer />
 
         <main className="flex-1 overflow-y-auto">
           <ErrorBoundary resetKey={location.pathname}>

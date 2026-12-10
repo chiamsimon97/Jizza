@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { withWorkspace } from '@/components/layout/WorkspaceLinkGuard'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Briefcase, Route, RotateCcw } from 'lucide-react'
 import { organizationApi } from '@/api/organization'
@@ -112,7 +113,7 @@ function JobBody({ view }: { view: JobView }) {
           You can see this because {whyYouCanSee(view, { userId: me, isOwner })}.{levelHelp(view.level) && ` ${levelHelp(view.level)}`}
         </p>
         <p className="text-xs">
-          <Link to={`/activity?job=${view.id}`} className="text-brand-600 hover:underline dark:text-brand-400">What your agents did for this Job</Link>
+          <Link to={withWorkspace(`/activity?job=${view.id}`, snapshot?.workspaces.find(w => w.type === 'PERSONAL')?.id)} className="text-brand-600 hover:underline dark:text-brand-400">What your agents did for this Job</Link>
         </p>
       </header>
 

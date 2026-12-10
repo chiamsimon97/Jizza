@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { withWorkspace } from '@/components/layout/WorkspaceLinkGuard'
 import { Link } from 'react-router-dom'
 import {
   AlarmClock, Archive, ArchiveRestore, Bell, Check, ChevronDown, Clock, GitBranch, History,
@@ -73,7 +74,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
   const details = detailsOf(n)
   // An approval for an organization's Job links to it (Blueprint 8.10).
   const jobLink = typeof n.context?.orgJobId === 'string' && /^[0-9a-f-]{36}$/i.test(n.context.orgJobId)
-    ? `/work/jobs/${n.context.orgJobId}` : null
+    ? withWorkspace(`/work/jobs/${n.context.orgJobId}`, typeof n.context?.workspaceId === 'string' ? n.context.workspaceId : null) : null
   const inputs = argsOf(n)
   const fixLink = fixLinkOf(n)
   const signInLink = signInLinkOf(n)
@@ -253,7 +254,7 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
           )}
 
           {outcome && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite">
               <Badge variant={outcome.tone}>{outcome.text}</Badge>
               {n.answeredAt && <span className="text-gray-500 dark:text-gray-400">{ago(n.answeredAt, now)}</span>}
               {n.responseNote && n.status !== 'EXPIRED' && <span className="text-gray-600 dark:text-gray-300">“{n.responseNote}”</span>}
