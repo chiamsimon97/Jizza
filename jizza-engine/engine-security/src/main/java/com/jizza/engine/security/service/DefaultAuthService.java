@@ -51,6 +51,10 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
   private static final String DUMMY_HASH =
       "$argon2id$v=19$m=16384,t=2,p=1$YWJjZGVmZ2hpamtsbW5vcA$0zaLTPNBg0kFLTVLtLFhLXFXTHWfnDStPjVBSDJi9wA";
 
+  /** The one answer to every refused sign-in: wrong password, unknown, locked or disabled. */
+  public static final String SIGN_IN_REFUSED = "Invalid email or password. After several wrong "
+      + "tries, sign-in pauses for a few minutes; you can also reset your password.";
+
   private final UserRepository users;
   private final PasswordResetTokenRepository resetTokens;
   private final PasswordEncoder passwordEncoder;
@@ -99,7 +103,10 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
   }
 
   /**
-   * Deliberately not annotated: the user row has to be committed before anything can reference it.
+   * Returns the new account's id, or null when the address already has an account: that case
+   * answers like a success (the owner is told by email) so registration cannot reveal who has one.
+   *
+   * <p>Deliberately not annotated: the user row has to be committed before anything can reference it.
    * The audit log and the provisioning listeners both write rows with a foreign key to
    * {@code users}, so they run after the transaction that creates it, not inside it.
    */
@@ -131,8 +138,20 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
           "Registration is closed", "This Jizza already has its owner. Sign in instead.");
     }
     passwordPolicy.validate(password);
-    if (users.existsByEmailIgnoreCase(email)) {
-      throw new com.jizza.engine.api.error.ConflictException("That email is already registered");
+    var existing = users.findByEmailIgnoreCase(email);
+    if (existing.isPresent()) {
+      // The answer is the same as for a new account, so the form cannot be used to find out who
+      // has one. The address's owner hears about it instead, off the request thread so the
+      // response time says nothing either.
+      UserEntity owner = existing.get();
+      audit.record(owner.getId(), ActorType.SYSTEM, null, "auth.register.existing_email", email,
+          null);
+      Thread.ofVirtual().start(() -> alerts.alert(owner.getId(), owner.getEmail(),
+          "Someone tried to sign up with your address",
+          "Someone tried to create a Jizza account with this email address, which already has "
+              + "one. If it was you, sign in, or reset your password if you have forgotten it. "
+              + "If not, you can ignore this message."));
+      return null;
     }
 
     UUID userId = transactions.execute(status -> {
@@ -181,26 +200,26 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     throttle.check("account:" + String.valueOf(email).toLowerCase(java.util.Locale.ROOT));
 
     var maybeUser = users.findByEmailIgnoreCase(email == null ? "" : email);
-    if (maybeUser.isEmpty()) {
-      // Spend the same work as a real verification so timing does not disclose account existence.
-      passwordEncoder.matches(password == null ? "" : password, DUMMY_HASH);
-      throw new AuthException("Invalid email or password");
-    }
+    // The password is always checked first, against a dummy hash for an unknown address, and every
+    // refusal says the same thing: neither the answer nor its timing tells a stranger whether the
+    // account exists, is disabled or is locked. The real reason goes to the audit log.
+    boolean passwordOk = passwordEncoder.matches(password == null ? "" : password,
+        maybeUser.map(UserEntity::getPasswordHash).orElse(DUMMY_HASH));
+    if (maybeUser.isEmpty()) throw new AuthException(SIGN_IN_REFUSED);
     UserEntity user = maybeUser.get();
 
     if (user.getStatus() == UserStatus.DISABLED) {
       attempts.recordRefusal(user.getId(), "auth.login.disabled", email);
-      throw new AuthException("This account is disabled");
+      throw new AuthException(SIGN_IN_REFUSED);
     }
     if (isLockedOut(user)) {
       attempts.recordRefusal(user.getId(), "auth.login.locked_out", email);
-      throw new AuthException("account-locked",
-          "Too many failed attempts. Try again after " + user.getLockedUntil());
+      throw new AuthException(SIGN_IN_REFUSED);
     }
 
-    if (!passwordEncoder.matches(password == null ? "" : password, user.getPasswordHash())) {
+    if (!passwordOk) {
       attempts.recordFailure(user.getId());
-      throw new AuthException("Invalid email or password");
+      throw new AuthException(SIGN_IN_REFUSED);
     }
 
     // With two-step sign-in the password is only half the answer: the failure count carries on
@@ -276,9 +295,17 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     if (step.isEmpty()) return false;
     Long last = user.getMfaLastStep();
     if (last != null && step.getAsLong() <= last) return false;
+    // Claimed in the database: two requests with the same code at the same moment cannot both pass.
+    if (users.advanceMfaStep(user.getId(), step.getAsLong()) == 0) return false;
     user.setMfaLastStep(step.getAsLong());
     users.save(user);
     return true;
+  }
+
+  /** Authenticator codes checked from a signed-in session: a few per person per window. */
+  private void limitCodeChecks(UUID userId) {
+    throttle.check("mfa-code:" + userId, props.getMfa().getMaxCodeChecks(),
+        props.getMfa().getCodeCheckWindow());
   }
 
   private void recoveryCodeSpent(UserEntity user) {
@@ -297,8 +324,18 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
    */
   @Override
   @Transactional
-  public MfaSetup setupMfa(UUID userId) {
+  public MfaSetup setupMfa(UUID userId, String currentCode) {
     UserEntity user = users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
+    if (user.isMfaEnabled()) {
+      // A password (and a stolen session) is not enough to swap the second factor: the current
+      // authenticator, or a recovery code, has to agree.
+      limitCodeChecks(userId);
+      if (currentCode == null || currentCode.isBlank() || !secondFactorOk(user, currentCode)) {
+        attempts.recordRefusal(userId, "auth.mfa.replace.refused", user.getEmail());
+        throw new AuthException("mfa-current-code",
+            "Enter a code from your current authenticator app, or a recovery code");
+      }
+    }
     String secret = totp.newSecret();
     // Staged, not swapped in: an authenticator already protecting the account stays in force until
     // a code from the new one is proven.
@@ -316,6 +353,7 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     String pending = encryption.decryptString(user.getMfaPendingSecret());
     // The step counter belongs to the old secret; the new one starts fresh.
     user.setMfaLastStep(null);
+    users.clearMfaStep(userId);
     if (!totpOk(user, pending, code)) {
       throw new AuthException("That verification code is not valid");
     }
@@ -347,6 +385,7 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
   public List<String> regenerateRecoveryCodes(UUID userId, String code) {
     UserEntity user = users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
     if (!user.isMfaEnabled()) throw new ValidationException("Turn on two-step sign-in first");
+    limitCodeChecks(userId);
     if (!totpOk(user, secretOf(user), code)) {
       attempts.recordRefusal(userId, "auth.mfa.recovery_codes.refused", user.getEmail());
       throw new AuthException("That verification code is not valid");
@@ -369,6 +408,7 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     }
     UserEntity user = users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
     if (!user.isMfaEnabled()) return;
+    limitCodeChecks(userId);
     if (!secondFactorOk(user, code)) {
       attempts.recordRefusal(userId, "auth.mfa.disable.refused", user.getEmail());
       throw new AuthException("That verification code is not valid");
@@ -477,6 +517,8 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     random.nextBytes(raw);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
 
+    // Only the newest link works: any earlier one still in a mailbox is retired.
+    resetTokens.invalidateAllForUser(maybeUser.get().getId());
     PasswordResetTokenEntity entity = new PasswordResetTokenEntity();
     entity.setUserId(maybeUser.get().getId());
     entity.setTokenHash(Hashing.sha256Hex(token));
@@ -498,6 +540,10 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
         .filter(t -> !t.isUsed())
         .filter(t -> t.getExpiresAt().isAfter(Instant.now()))
         .orElseThrow(() -> new AuthException("That reset link is no longer valid"));
+    // Spent in the database first: two requests with the same link cannot both set a password.
+    if (resetTokens.markUsed(entity.getId()) == 0) {
+      throw new AuthException("That reset link is no longer valid");
+    }
 
     UserEntity user = users.findById(entity.getUserId())
         .orElseThrow(() -> new NotFoundException("User", entity.getUserId()));
@@ -508,7 +554,7 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     users.save(user);
 
     entity.setUsed(true);
-    resetTokens.save(entity);
+    resetTokens.invalidateAllForUser(user.getId());
 
     // A password reset invalidates every existing session: the old credential may be compromised.
     sessions.revokeAll(user.getId());
@@ -531,6 +577,8 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     passwordPolicy.validate(newPassword);
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     users.save(user);
+    // A reset link asked for before the change must not undo it.
+    resetTokens.invalidateAllForUser(userId);
     // Anyone who knew the old password and signed in with it is signed out with it.
     int revoked = sessionId == null ? sessions.revokeAll(userId)
         : sessions.revokeAllExcept(userId, sessionId);

@@ -329,6 +329,11 @@ public class McpServerService implements McpServers, StoredMcpServers {
       throw new AuthException("oauth-state",
           com.jizza.engine.connectors.oauth.OAuthBrowserBinding.MISMATCH);
     }
+    // Spent in the database: two callbacks with the same state cannot both exchange a code.
+    if (servers.claimOauthState(entity.getId(), state) == 0) {
+      throw new AuthException("oauth-state",
+          "That sign-in attempt is not recognised or was already used. Start it again.");
+    }
     try {
       oauth.complete(entity, code);
     } finally {

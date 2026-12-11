@@ -198,6 +198,15 @@ class SmartSignInServiceTest {
   }
 
   @Test
+  void aPasswordLockoutSomeoneElseCausedDoesNotBlockAnApprovedSignIn() {
+    var started = approved(Via.BROWSER, true);
+    user.setStatus(UserStatus.LOCKED);
+    user.setLockedUntil(clock.instant().plus(Duration.ofMinutes(10)));
+    assertThat(service.complete(started.id(), started.pollToken(), CHROME, laptop).userId())
+        .isEqualTo(user.getId());
+  }
+
+  @Test
   void anUnknownCodeIsNotFound() {
     assertThatThrownBy(() -> service.scan("nope", user.getId(), phone))
         .isInstanceOf(JizzaException.class)

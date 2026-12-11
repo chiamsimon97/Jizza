@@ -508,7 +508,7 @@ class AuthAndSecurityE2eTest extends E2eSupport {
     }
     var locked = api.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
     assertThat(locked.status()).isEqualTo(401);
-    assertThat(locked.json().path("detail").asText()).contains("Too many failed attempts");
+    assertThat(locked.json().path("detail").asText()).contains("Invalid email or password");
     assertThat(users.findByEmailIgnoreCase(email).orElseThrow().getStatus())
         .isEqualTo(com.jizza.engine.api.enums.UserStatus.LOCKED);
   }

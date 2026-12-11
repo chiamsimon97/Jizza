@@ -16,14 +16,22 @@ public interface AuthService {
     return register(RegistrationRequest.individual(email, password));
   }
 
-  /** Creates the account, its personal workspace and, for an organization sign-up, the organization. */
+  /**
+   * Creates the account, its personal workspace and, for an organization sign-up, the organization.
+   * Returns null, without an error, when the address already has an account: the owner is emailed
+   * instead, so the sign-up form cannot reveal who has one.
+   */
   UUID register(RegistrationRequest request);
 
   LoginResult login(String email, String password, String device, InetAddress ip, String clientKey);
 
   LoginResult verifyMfa(String mfaToken, String code, String device, InetAddress ip, String clientKey);
 
-  MfaSetup setupMfa(UUID userId);
+  /**
+   * Starts enrolling an authenticator. Replacing one that already protects the account needs a
+   * code from it (or a recovery code) as {@code currentCode}; the first one needs none.
+   */
+  MfaSetup setupMfa(UUID userId, String currentCode);
 
   /**
    * Prove a code from the staged authenticator and switch two-step sign-in on. The session that did

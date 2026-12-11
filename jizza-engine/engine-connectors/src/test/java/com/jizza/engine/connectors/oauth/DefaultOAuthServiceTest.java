@@ -90,6 +90,12 @@ class DefaultOAuthServiceTest {
     });
     when(states.findByState(any())).thenAnswer(inv ->
         stateRows.stream().filter(s -> s.getState().equals(inv.getArgument(0))).findFirst());
+    when(states.markUsed(any())).thenAnswer(inv -> stateRows.stream()
+        .filter(s -> s.getId().equals(inv.getArgument(0)) && !s.isUsed())
+        .findFirst().map(s -> {
+          s.setUsed(true);
+          return 1;
+        }).orElse(0));
 
     http = mock(GuardedHttpClient.class);
     audit = mock(AuditLog.class);
@@ -225,6 +231,19 @@ class DefaultOAuthServiceTest {
     verify(http, never()).send(any(), any(), any(), any(), any());
     assertThat(stateRows.get(0).isUsed()).isTrue();
     verify(audit).record(eq(userId), any(), any(), eq("connection.auth_wrong_browser"), any(), any());
+  }
+
+  @Test
+  void twoCallbacksRacingWithOneStateExchangeOnlyOnce() {
+    oauth.startAuth(connection.getId(), UUID.randomUUID());
+    OAuthStateEntity stored = stateRows.get(0);
+    // The other callback spent the state in the database after this one had read the row.
+    when(states.markUsed(stored.getId())).thenReturn(0);
+
+    assertThatThrownBy(() -> oauth.completeCallback(stored.getState(), "code", stored.getState()))
+        .isInstanceOf(AuthException.class)
+        .hasMessageContaining("already been used");
+    verify(http, never()).send(any(), any(), any(), any(), any());
   }
 
   @Test

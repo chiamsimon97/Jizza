@@ -135,17 +135,20 @@ public class AuthController {
   /**
    * Starts enrolling an authenticator. The first one needs no re-authentication: the user has just
    * signed in with their password, and until it is set up the password is the only factor anyway.
-   * Replacing one that already protects the account needs a fresh step-up first.
+   * Replacing one that already protects the account needs a fresh step-up first, and a code from
+   * the current authenticator (or a recovery code).
    */
   @AuthenticatedOnly
   @PostMapping("/mfa/setup")
-  public Responses.MfaSetup setupMfa() {
+  public Responses.MfaSetup setupMfa(
+      @RequestBody(required = false) Requests.MfaSetupStart request) {
     var principal = CurrentUser.require();
     if (auth.status(principal.userId(), principal.sessionId()).mfaEnabled()
         && !sessions.stepUpFresh(principal.sessionId())) {
       throw new StepUpRequiredException();
     }
-    var setup = auth.setupMfa(CurrentUser.userId());
+    var setup = auth.setupMfa(CurrentUser.userId(),
+        request == null ? null : request.currentCode());
     return new Responses.MfaSetup(setup.secret(), setup.provisioningUri());
   }
 
@@ -237,9 +240,18 @@ public class AuthController {
         log.warn("A password reset was requested but no mail sender is configured");
         return;
       }
-      // Mail the address on record, not the one typed in the form.
-      sender.send(issued.sendTo(), "Reset your Jizza password",
-          "Use this code to set a new password. It is valid for 30 minutes.\n\n" + issued.token());
+      // Sent off the request thread: a slow or failing mail server must not make the answer for
+      // a real account look different from the answer for an unknown one. Mailed to the address
+      // on record, not the one typed in the form.
+      Thread.ofVirtual().start(() -> {
+        try {
+          sender.send(issued.sendTo(), "Reset your Jizza password",
+              "Use this code to set a new password. It is valid for 30 minutes.\n\n"
+                  + issued.token());
+        } catch (RuntimeException e) {
+          log.warn("Could not send a password reset email", e);
+        }
+      });
     });
     return new Responses.Message(
         "If that address has an account, a reset link is on its way.");

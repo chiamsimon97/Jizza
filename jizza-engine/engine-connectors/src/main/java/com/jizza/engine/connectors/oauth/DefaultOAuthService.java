@@ -133,8 +133,11 @@ public class DefaultOAuthService implements OAuthService {
     if (stored.getExpiresAt().isBefore(Instant.now())) {
       throw new AuthException("oauth-state", "That authorization attempt expired. Try again.");
     }
+    // Spent in the database: two callbacks with the same state cannot both go on to the exchange.
+    if (states.markUsed(stored.getId()) == 0) {
+      throw new AuthException("oauth-state", "That authorization attempt has already been used");
+    }
     stored.setUsed(true);
-    states.save(stored);
     if (!OAuthBrowserBinding.matches(state, browserState)) {
       // Someone else's browser is finishing this handshake, typically a provider link that the
       // person who started it sent on. The state is burned so the link cannot be tried again.

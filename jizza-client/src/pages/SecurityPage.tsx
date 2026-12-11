@@ -90,7 +90,7 @@ function TwoStepCard() {
       {newCodes && <RecoveryCodesPanel codes={newCodes} onDone={() => setNewCodes(null)} />}
 
       {!newCodes && (!status.mfaEnabled || mode === 'replace') && (
-        <TwoStepSetup onFinished={() => { reset(); refresh() }} onCancel={status.mfaEnabled ? reset : undefined} />
+        <TwoStepSetup replacing={status.mfaEnabled} onFinished={() => { reset(); refresh() }} onCancel={status.mfaEnabled ? reset : undefined} />
       )}
 
       {!newCodes && status.mfaEnabled && mode === 'idle' && (

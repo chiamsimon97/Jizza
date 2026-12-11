@@ -74,6 +74,16 @@ public class SecurityProperties {
     private boolean required = true;
     /** How many one-time recovery codes are issued at a time. */
     private int recoveryCodes = 8;
+    /**
+     * Authenticator codes a signed-in person may try per {@link #codeCheckWindow} on the settings
+     * screens (new recovery codes, turning two-step off, replacing the authenticator).
+     */
+    private int maxCodeChecks = 10;
+    private java.time.Duration codeCheckWindow = java.time.Duration.ofMinutes(15);
+    public int getMaxCodeChecks() { return maxCodeChecks; }
+    public void setMaxCodeChecks(int v) { this.maxCodeChecks = v; }
+    public java.time.Duration getCodeCheckWindow() { return codeCheckWindow; }
+    public void setCodeCheckWindow(java.time.Duration v) { this.codeCheckWindow = v; }
     public boolean isRequired() { return required; }
     public void setRequired(boolean v) { this.required = v; }
     public int getRecoveryCodes() { return recoveryCodes; }

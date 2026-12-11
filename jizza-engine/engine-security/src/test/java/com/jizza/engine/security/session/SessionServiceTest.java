@@ -36,6 +36,31 @@ class SessionServiceTest {
     props.getStepUp().setFreshness(Duration.ofMinutes(5));
     service = new SessionService(repository, props);
     when(repository.save(any(SessionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+    // The column updates behave like the database: they change the stored row and nothing else.
+    when(repository.markStepUp(any(), any(), any())).thenAnswer(inv -> row(inv.getArgument(0))
+        .map(r -> {
+          r.setStepUpAt(inv.getArgument(1));
+          r.setStepUpUntil(inv.getArgument(2));
+          r.setStepUpFailures(0);
+          return 1;
+        }).orElse(0));
+    when(repository.addStepUpFailure(any())).thenAnswer(inv -> row(inv.getArgument(0))
+        .map(r -> {
+          r.setStepUpFailures(r.getStepUpFailures() + 1);
+          return 1;
+        }).orElse(0));
+    when(repository.stepUpFailures(any())).thenAnswer(inv -> row(inv.getArgument(0))
+        .map(SessionEntity::getStepUpFailures).orElse(null));
+    when(repository.revokeOne(any())).thenAnswer(inv -> row(inv.getArgument(0))
+        .map(r -> {
+          r.setRevoked(true);
+          return 1;
+        }).orElse(0));
+  }
+
+  private Optional<SessionEntity> row(UUID id) {
+    Optional<SessionEntity> found = repository.findById(id);
+    return found == null ? Optional.empty() : found;
   }
 
   private static final String TOKEN = "a-cookie-token";
@@ -107,6 +132,16 @@ class SessionServiceTest {
     assertThat(service.recordStepUpFailure(session.getId())).isFalse();
     assertThat(service.recordStepUpFailure(session.getId())).isTrue();
     assertThat(session.isRevoked()).isTrue();
+  }
+
+  @Test
+  void aStepUpNeverRewritesTheWholeSession() {
+    // A whole-row save from a step-up could bring back a session revoked a moment earlier.
+    SessionEntity session = live();
+    when(repository.findById(session.getId())).thenReturn(Optional.of(session));
+    service.markStepUp(session.getId());
+    service.recordStepUpFailure(session.getId());
+    org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
   }
 
   @Test

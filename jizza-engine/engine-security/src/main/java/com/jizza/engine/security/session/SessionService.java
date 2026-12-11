@@ -146,13 +146,10 @@ public class SessionService {
    */
   @Transactional
   public void markStepUp(UUID sessionId, java.time.Duration window) {
-    sessions.findById(sessionId).ifPresent(s -> {
-      Instant now = Instant.now();
-      s.setStepUpAt(now);
-      s.setStepUpUntil(window == null ? null : now.plus(window));
-      s.setStepUpFailures(0);
-      sessions.save(s);
-    });
+    // Only the step-up columns are written: a whole-row save could undo a revocation that another
+    // request made in the meantime.
+    Instant now = Instant.now();
+    sessions.markStepUp(sessionId, now, window == null ? null : now.plus(window));
   }
 
   /**
@@ -163,23 +160,18 @@ public class SessionService {
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean recordStepUpFailure(UUID sessionId) {
-    return sessions.findById(sessionId).map(s -> {
-      int failures = s.getStepUpFailures() + 1;
-      s.setStepUpFailures(failures);
-      boolean revoke = failures >= props.getStepUp().getMaxFailures();
-      if (revoke) s.setRevoked(true);
-      sessions.save(s);
-      return revoke;
-    }).orElse(false);
+    // Counted in the database, so wrong answers sent at the same moment all count.
+    if (sessions.addStepUpFailure(sessionId) == 0) return false;
+    Integer failures = sessions.stepUpFailures(sessionId);
+    boolean revoke = failures != null && failures >= props.getStepUp().getMaxFailures();
+    if (revoke) sessions.revokeOne(sessionId);
+    return revoke;
   }
 
   /** The session has now passed (or set up) the second factor. */
   @Transactional
   public void markMfaSatisfied(UUID sessionId) {
-    sessions.findById(sessionId).ifPresent(s -> {
-      s.setMfaSatisfied(true);
-      sessions.save(s);
-    });
+    sessions.markMfaSatisfied(sessionId);
   }
 
   @Transactional(readOnly = true)

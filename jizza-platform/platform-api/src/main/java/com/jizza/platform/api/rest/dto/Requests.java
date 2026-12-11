@@ -54,6 +54,9 @@ public final class Requests {
 
   public record MfaCode(@NotBlank @Size(max = 32) String code) {}
 
+  /** Starting authenticator setup: a code from the current one when replacing it. */
+  public record MfaSetupStart(@Size(max = 32) String currentCode) {}
+
   /**
    * {@code rememberMinutes}: 15, 60 or 180 to skip asking again for that long ("Auto-approve");
    * 0 for this action only; absent for the server's configured freshness.

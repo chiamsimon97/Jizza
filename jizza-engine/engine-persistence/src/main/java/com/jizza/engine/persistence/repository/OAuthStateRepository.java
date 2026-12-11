@@ -13,6 +13,11 @@ public interface OAuthStateRepository extends JpaRepository<OAuthStateEntity, UU
 
   Optional<OAuthStateEntity> findByState(String state);
 
+  /** Spends the state only if nobody else has: 1 for the callback that won, 0 for a replay. */
+  @Modifying
+  @Query("update OAuthStateEntity s set s.used = true where s.id = :id and s.used = false")
+  int markUsed(@Param("id") UUID id);
+
   @Modifying
   @Query("delete from OAuthStateEntity s where s.expiresAt < :cutoff")
   int deleteExpired(@Param("cutoff") Instant cutoff);

@@ -25,8 +25,9 @@ export const authApi = {
   me: () =>
     api.get<SecurityStatus>('/api/auth/me'),
 
-  setupMfa: () =>
-    api.post<MfaSetup>('/api/auth/mfa/setup'),
+  /** `currentCode`: when replacing an authenticator, a code from the current one or a recovery code. */
+  setupMfa: (currentCode?: string) =>
+    api.post<MfaSetup>('/api/auth/mfa/setup', currentCode ? { currentCode } : {}),
 
   confirmMfa: (code: string) =>
     api.post<{ codes: string[] }>('/api/auth/mfa/confirm', { code }),

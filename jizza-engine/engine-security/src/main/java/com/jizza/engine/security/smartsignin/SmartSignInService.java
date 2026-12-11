@@ -257,7 +257,7 @@ public class SmartSignInService {
 
   /**
    * The browser that showed the QR collects its session. Works once: the attempt is gone after it.
-   * The account is checked again here, so one disabled or locked in the meantime stays out.
+   * The account is checked again here, so one disabled in the meantime stays out.
    */
   @Transactional
   public LoginResult complete(UUID id, String pollToken, String device, InetAddress ip) {
@@ -279,11 +279,9 @@ public class SmartSignInService {
     UserEntity user = users.findById(userId)
         .orElseThrow(() -> new AuthException("Not authenticated"));
     if (user.getStatus() == UserStatus.DISABLED) throw new AuthException("This account is disabled");
-    if (user.getStatus() == UserStatus.LOCKED && user.getLockedUntil() != null
-        && clock.instant().isBefore(user.getLockedUntil())) {
-      throw new AuthException("account-locked",
-          "Too many failed attempts. Try again after " + user.getLockedUntil());
-    }
+    // A password lockout is deliberately not checked: anyone who knows the address can trigger
+    // one, and an approval from the person's own signed-in, password-confirmed phone is the way
+    // back in while it lasts.
     user.setLastLoginAt(clock.instant());
     users.save(user);
     UUID workspace = workspaces.lastActiveWorkspace(userId)
