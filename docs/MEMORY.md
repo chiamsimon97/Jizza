@@ -373,6 +373,22 @@ POST /api/memory/review/proposals/{id}/approve   {content?}: the user's edited w
 POST /api/memory/review/proposals/{id}/dismiss
 ```
 
+## Days (diary)
+
+Each night at 00:30 Asia/Kolkata, `DiaryService` writes yesterday's entry in `day_notes` (one row per
+user and day, in the user's own time zone) for users active in the last two days. The facts are the
+user's chat messages, workflow runs and answered notifications; the routing (cheap) model turns them
+into a few lines, with plain lines as the fallback. An entry the user edited (`edited = true`) is
+never rewritten. `DefaultWorkingNotesProvider` adds the latest two entries to Jizza's (the
+orchestrator's) working notes under "## Recent days"; other agents don't get them.
+
+```
+GET    /api/memory/days?limit=60     newest first
+PATCH  /api/memory/days/{id}         {text}: marks it edited
+DELETE /api/memory/days/{id}
+POST   /api/memory/days/write?day=   write (or rewrite, if not edited) a day now; default today
+```
+
 ## Configuration (`jizza.memory.*`)
 
 | Key | Default | Meaning |

@@ -16,6 +16,9 @@ export const chatApi = {
 
   cancel: (jobId: string) => api.post<void>(`/api/chat/jobs/${jobId}/cancel`),
 
+  /** Continue a reply that a restart cut off; the new reply arrives like any other. */
+  resume: (jobId: string) => api.post<TurnRef>(`/api/chat/jobs/${jobId}/continue`),
+
   /** Start on a start card: runs the workflow with the values and browser as they are on the card. */
   startRun: (body: { conversationId: string; planId: string; workflowId: string; inputs: Record<string, unknown>; browserId?: string }) =>
     api.post<RunDto>('/api/chat/runs', body),

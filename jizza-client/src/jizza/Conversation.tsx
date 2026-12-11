@@ -1,6 +1,7 @@
 import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { takeChatDraft } from './chatDraft'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, CornerUpLeft, FileText, Folder, FolderPlus, FolderSymlink, Globe, Image, Languages, Laptop, Loader2, Mic, MicOff, Paperclip, Pencil, Plus, Reply, RotateCcw, ScrollText, Send, ShieldQuestion, Sparkles, Split, Square, SquareSlash, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { chatApi } from '@/api/chat'
 import { Link } from 'react-router-dom'
 import { GetReadyCard } from '@/components/onboarding/GetReady'
 import { notificationsApi } from '@/api/notifications'
@@ -569,6 +570,32 @@ export function Conversation({ compact = false, autoFocus = false, onOpenJob, in
   )
 }
 
+/** G21: a reply a restart cut off. Continue picks it up from the steps that had finished. */
+function InterruptedNote({ jobId, continued }: { jobId: string; continued: boolean }) {
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>(continued ? 'sent' : 'idle')
+  const go = async () => {
+    setState('sending')
+    try {
+      await chatApi.resume(jobId)
+      setState('sent')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <span>Jizza was interrupted by a restart.</span>
+      {state === 'sent' ? <span className="text-gray-500 dark:text-gray-400">Continued below.</span> : (
+        <button type="button" onClick={() => void go()} disabled={state === 'sending'}
+          className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2 py-0.5 font-medium text-red-700 hover:bg-red-100 disabled:opacity-60 dark:border-red-500/40 dark:bg-transparent dark:text-red-200">
+          {state === 'sending' ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />} Continue
+        </button>
+      )}
+      {state === 'failed' && <span role="alert">Couldn’t continue. Try again in a moment.</span>}
+    </span>
+  )
+}
+
 function MessageBubble({ msg, compact, onChoose, onOpenJob, inlineDiscussion, onRevise, onSendMany, onTryAgain, onKeep, onReply, onEdit, onRate, sentToThread, busy }: {
   msg: AssistantMessage; compact: boolean; busy?: boolean; onChoose: (text: string) => void; onOpenJob?: (jobId: string) => void
   inlineDiscussion?: boolean; onRevise?: () => void
@@ -679,6 +706,7 @@ function MessageBubble({ msg, compact, onChoose, onOpenJob, inlineDiscussion, on
           {msg.streaming && !msg.text && <TypingDots />}
           {msg.streaming && msg.text && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-brand-500/70" />}
           {msg.stopped && <span className="mt-1 block text-xs text-gray-400 dark:text-gray-500">Stopped</span>}
+          {msg.error && msg.interrupted && msg.jobId && <InterruptedNote jobId={msg.jobId} continued={msg.interrupted === 'continued'} />}
         </div>
         {current && !msg.streaming && msg.sources && msg.sources.length > 0 && <Sources sources={msg.sources} />}
         {(versionCount > 1 || (!msg.streaming && msg.text && !msg.error) || onTryAgain) && (

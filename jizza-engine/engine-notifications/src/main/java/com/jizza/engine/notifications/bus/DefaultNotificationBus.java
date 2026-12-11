@@ -121,6 +121,11 @@ public class DefaultNotificationBus implements NotificationBus {
     entity.setStatus(NotificationStatus.UNREAD);
     entity.setEscalationState(EscalationState.NONE);
     entity.setPriority(ctx.priority() == null ? NotificationPriority.NORMAL : ctx.priority());
+    boolean held = heldForBrief(kind, entity, ctx);
+    if (!held && ctx.detail() != null && ctx.detail().isObject()) {
+      if ("digest".equals(ctx.detail().path("brief").asText(null))) entity.setProactive("digest");
+      else if (ctx.detail().path("checkIn").asBoolean(false)) entity.setProactive("check-in");
+    }
     // Only blocking items expire: an informational note has nothing to hold up.
     if (kind.blocking()) {
       Duration ttl = ctx.expiresIn() == null ? props.expiryFor(kind) : ctx.expiresIn();
@@ -133,7 +138,8 @@ public class DefaultNotificationBus implements NotificationBus {
         kind.name().toLowerCase(java.util.Locale.ROOT),
         Json.obj().put("notificationId", entity.getId().toString()));
 
-    publishRaised(kind, dto);
+    // A note kept for the brief reaches no phone now: the brief is what reaches them.
+    if (!held) publishRaised(kind, dto);
     // Something urgent is not left for the next reminder sweep: it is nudged out of the app as
     // soon as the work that raised it commits.
     if (entity.getPriority() == NotificationPriority.URGENT) {
@@ -142,6 +148,45 @@ public class DefaultNotificationBus implements NotificationBus {
     // Pushed immediately so a paused run surfaces the moment it stops, not at the next poll (R43).
     realtime.ifAvailable(gateway -> gateway.publish(ctx.userId(), "notifications", dto));
     return dto;
+  }
+
+  private ObjectProvider<com.jizza.engine.api.notification.Proactive> proactive;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setProactive(ObjectProvider<com.jizza.engine.api.notification.Proactive> proactive) {
+    this.proactive = proactive;
+  }
+
+  /**
+   * G33: an informational note at low priority ("save for my brief"), or a routine one when the
+   * person chose that, is kept quietly for the morning brief: already read, no push, and marked
+   * {@code context.brief = held}. The brief itself, and anything urgent or with buttons, never is.
+   */
+  private boolean heldForBrief(NotificationKind kind, NotificationEntity entity, NotificationContext ctx) {
+    if (kind != NotificationKind.INFO || ctx.userId() == null || proactive == null) return false;
+    if (entity.getPriority() == NotificationPriority.URGENT) return false;
+    if (entity.getContext() != null && entity.getContext().has("brief")) return false;
+    var p = proactive.getIfAvailable();
+    if (p == null) return false;
+    boolean actionable = ctx.detail() != null && ctx.detail().isObject()
+        && ACTIONABLE.stream().anyMatch(ctx.detail()::has);
+    boolean hold;
+    try {
+      hold = !actionable && p.holdsForBrief(ctx.userId(),
+          entity.getPriority() == NotificationPriority.LOW, true);
+    } catch (RuntimeException e) {
+      log.debug("Could not read brief settings for {}: {}", ctx.userId(), e.getMessage());
+      return false;
+    }
+    if (!hold) return false;
+    com.fasterxml.jackson.databind.node.ObjectNode context = entity.getContext() != null
+        && entity.getContext().isObject()
+        ? ((com.fasterxml.jackson.databind.node.ObjectNode) entity.getContext()).deepCopy() : Json.obj();
+    context.put("brief", "held");
+    entity.setContext(context);
+    entity.setProactive("held");
+    entity.setStatus(NotificationStatus.READ);
+    return true;
   }
 
   /**

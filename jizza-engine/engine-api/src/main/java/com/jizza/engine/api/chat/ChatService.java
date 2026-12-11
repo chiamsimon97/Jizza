@@ -27,4 +27,9 @@ public interface ChatService {
 
   /** Asks a running job to stop. Stopping a finished job does nothing. */
   void cancel(UUID userId, UUID jobId);
+
+  /** G21: continues a reply that a restart cut off, once. */
+  default TurnRef resume(UUID userId, UUID jobId) {
+    throw new UnsupportedOperationException("Continuing after a restart is not available");
+  }
 }

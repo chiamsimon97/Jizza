@@ -648,6 +648,8 @@ export interface MessageDto {
   jobId?: string
   /** What the reply looked like live: who helped and what it did on screen. */
   metadata?: {
+    /** Cut off by a restart (G21): true offers Continue. */
+    interrupted?: boolean | 'continued'
     contributors?: Contribution[]; actions?: UiAction[]; jobId?: string; notificationId?: string; parentJobId?: string; approved?: boolean
     /** A reply in a thread, written by its lead. */
     lead?: { agentId: string; key: string; name: string }

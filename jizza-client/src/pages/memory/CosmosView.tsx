@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownUp, Brain, Lightbulb, List, Maximize2, Minus, Orbit, Pause, Play, Plus, RotateCcw, X, ZoomIn } from 'lucide-react'
+import { ArrowDownUp, Brain, CalendarDays, Lightbulb, List, Maximize2, Minus, Orbit, Pause, Play, Plus, RotateCcw, X, ZoomIn } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Spinner } from '@/components/ui/Spinner'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -15,6 +15,7 @@ import { CosmosFilters, filterCount, matchesFilters, type CosmosAgentOption } fr
 import { CosmosListView } from '@/components/cosmos/CosmosListView'
 import { MemoryPassportDrawer } from '@/components/cosmos/MemoryPassportDrawer'
 import { MemoryTransferPanel } from '@/components/cosmos/MemoryTransferPanel'
+import { DaysPanel } from '@/components/cosmos/DaysPanel'
 import { MemoryReviewPanel } from '@/components/cosmos/MemoryReviewPanel'
 import { memoryReviewApi } from '@/api/memoryReview'
 import { useMyWorkEnabled } from '@/organization/useMyWork'
@@ -57,6 +58,7 @@ export function CosmosView() {
   const [drift, setDrift] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [daysOpen, setDaysOpen] = useState(false)
   const reviewOpen = params.get('review') === 'open'
   const setReviewOpen = (on: boolean) => {
     const next = new URLSearchParams(params)
@@ -207,6 +209,9 @@ export function CosmosView() {
               <span className="ml-1 rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{openSuggestions}</span>
             )}
           </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDaysOpen(true)}>
+            <CalendarDays className="h-4 w-4" /> Days
+          </Button>
           <Button size="sm" variant="ghost" onClick={() => setTransferOpen(true)}>
             <ArrowDownUp className="h-4 w-4" /> Import / export
           </Button>
@@ -314,6 +319,7 @@ export function CosmosView() {
         onClose={() => setSelected(null)}
         onLocate={selected ? () => { const n = selected; setSelected(null); locate(n) } : undefined} />
       <MemoryTransferPanel open={transferOpen} onClose={() => setTransferOpen(false)} />
+      <DaysPanel open={daysOpen} onClose={() => setDaysOpen(false)} />
       <MemoryReviewPanel open={reviewOpen} onClose={() => setReviewOpen(false)} />
     </div>
   )

@@ -46,6 +46,10 @@ public class ChatUseCase {
     chat.cancel(userId, jobId);
   }
 
+  public TurnRef resume(UUID userId, UUID jobId) {
+    return chat.resume(userId, jobId);
+  }
+
   private static TurnSubmission checked(TurnSubmission s) {
     if (s.text() == null || s.text().isBlank()) throw new ValidationException("Type a message first");
     if (s.text().length() > MAX_MESSAGE_CHARS) {

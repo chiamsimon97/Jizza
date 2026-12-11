@@ -185,7 +185,21 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
             )}
           </div>
 
-          {n.body && <p className={`mt-1.5 text-sm leading-relaxed ${unread || open ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>{n.body}</p>}
+          {n.body && <p className={`mt-1.5 text-sm leading-relaxed ${briefItemsOf(n).length ? '' : 'whitespace-pre-line'} ${unread || open ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>{briefItemsOf(n).length ? n.body.split('\n')[0] : n.body}</p>}
+          {briefItemsOf(n).length > 0 && (
+            <ul className="mt-2 space-y-1 text-sm">
+              {briefItemsOf(n).map(b => (
+                <li key={b.id} className="flex gap-1.5">
+                  <span className="shrink-0 text-gray-500">{b.from}:</span>
+                  <Link to={b.link} className="min-w-0 text-gray-800 hover:text-brand-600 hover:underline dark:text-gray-200">{b.text}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {n.context?.checkIn === true && typeof n.context?.why === 'string' && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Check-in · why: {n.context.why}</p>
+          )}
+          {n.context?.brief === 'held' && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Kept for your morning brief</p>}
 
           {details.length > 0 && n.kind !== 'INFO' && (
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-800/50">
@@ -501,4 +515,12 @@ function ItemMenu({ n, now, disabled, onSnooze, onToggleRead }: {
 export function repeatsOf(n: { context?: Record<string, unknown> | null }): number {
   const r = n.context?.repeats
   return typeof r === 'number' && r > 1 ? r : 1
+}
+
+/** G33: the updates a morning brief collected, each linking to the note itself. */
+export function briefItemsOf(n: { context?: Record<string, unknown> | null }): { id: string; from: string; text: string; link: string }[] {
+  if (n.context?.brief !== 'digest' || !Array.isArray(n.context.items)) return []
+  return (n.context.items as Record<string, unknown>[]).filter(i => typeof i?.id === 'string').map(i => ({
+    id: String(i.id), from: String(i.from ?? 'Jizza'), text: String(i.text ?? ''), link: String(i.link ?? '/notifications'),
+  }))
 }

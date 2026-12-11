@@ -71,6 +71,8 @@ export interface AssistantMessage {
   handback?: { conversationId: string; reason?: string }
   error?: boolean
   stopped?: boolean
+  /** Cut off by a restart: true offers Continue, 'continued' once it was. */
+  interrupted?: boolean | 'continued'
   /** The answers "Try again" replaced, oldest first, to page back to. */
   versions?: ReplyVersion[]
   /** This answer came from the deeper model. */
@@ -863,6 +865,7 @@ function messageFromDto(m: MessageDto): AssistantMessage {
     jobId: m.jobId ?? m.metadata?.jobId,
     streaming: m.status === 'streaming',
     error: m.status === 'failed',
+    ...(m.status === 'failed' && m.metadata?.interrupted ? { interrupted: m.metadata.interrupted } : {}),
     stopped: m.status === 'cancelled',
     steps: steps.length ? steps : undefined,
     question,

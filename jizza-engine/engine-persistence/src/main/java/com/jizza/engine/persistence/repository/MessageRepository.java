@@ -40,7 +40,8 @@ public interface MessageRepository extends JpaRepository<MessageEntity, UUID> {
 
   /** Replies left mid-stream by a process that stopped. */
   @Modifying
-  @Query("update MessageEntity m set m.status = 'failed' where m.status = 'streaming'")
+  @Query(value = "update messages set status = 'failed', metadata = coalesce(metadata, '{}'::jsonb)"
+      + " || '{\"interrupted\": true}'::jsonb where status = 'streaming'", nativeQuery = true)
   int failAbandoned();
 
   @Modifying

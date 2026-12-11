@@ -64,6 +64,19 @@ public class WorkflowController {
     this.serviceTriggers = serviceTriggers;
   }
 
+  private org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.mcp.McpTriggers> mcpTriggers;
+
+  /** G27: MCP "when something new arrives" triggers join the "Starts when" list. */
+  @org.springframework.beans.factory.annotation.Autowired
+  void setMcpTriggers(org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.mcp.McpTriggers> mcpTriggers) {
+    this.mcpTriggers = mcpTriggers;
+  }
+
+  private java.util.List<com.jizza.engine.api.mcp.McpTriggers.Trigger> mcpChoices() {
+    var m = mcpTriggers == null ? null : mcpTriggers.getIfAvailable();
+    return m == null ? java.util.List.of() : m.list(CurrentUser.userId());
+  }
+
   /**
    * Turns the workflow on or off for its triggers. On holds for its current steps; saving new
    * steps in the builder keeps it on.
@@ -91,11 +104,22 @@ public class WorkflowController {
   /** Starts the workflow whenever the service trigger fires (only while the workflow is on). */
   @PutMapping("/workflows/{id}/service-trigger")
   public WorkflowDto setServiceTrigger(@PathVariable UUID id, @RequestBody SetServiceTrigger request) {
-    if (request.triggerId() != null && serviceTriggers.triggerChoices(CurrentWorkspace.access())
+    UUID userId = CurrentUser.userId();
+    boolean mcp = request.triggerId() != null
+        && mcpChoices().stream().anyMatch(t -> t.id().equals(request.triggerId()));
+    if (request.triggerId() != null && !mcp && serviceTriggers.triggerChoices(CurrentWorkspace.access())
         .stream().noneMatch(t -> t.triggerId().equals(request.triggerId()))) {
       throw new com.jizza.engine.api.error.NotFoundException("Trigger", request.triggerId());
     }
-    return workflows.setServiceTrigger(CurrentUser.userId(), id, request.triggerId());
+    // One event starts a workflow: picking one clears the other kind.
+    var m = mcpTriggers == null ? null : mcpTriggers.getIfAvailable();
+    if (mcp) {
+      workflows.setServiceTrigger(userId, id, null);
+      m.setWorkflowTrigger(userId, id, request.triggerId());
+      return workflows.get(userId, id);
+    }
+    if (m != null) m.setWorkflowTrigger(userId, id, null);
+    return workflows.setServiceTrigger(userId, id, request.triggerId());
   }
 
   public record SetServiceTrigger(UUID triggerId) {}
@@ -103,7 +127,12 @@ public class WorkflowController {
   /** Every trigger of the person's services, for the workflow's "Starts when" choice. */
   @GetMapping("/service-triggers")
   public java.util.List<com.jizza.platform.usecase.connector.ConnectorServiceUseCase.TriggerChoice> serviceTriggers() {
-    return serviceTriggers.triggerChoices(CurrentWorkspace.access());
+    var out = new java.util.ArrayList<>(serviceTriggers.triggerChoices(CurrentWorkspace.access()));
+    for (var t : mcpChoices()) {
+      out.add(new com.jizza.platform.usecase.connector.ConnectorServiceUseCase.TriggerChoice(
+          t.serverId(), t.serverName(), t.id(), t.label(), "mcp", t.enabled(), true, t.workflowIds()));
+    }
+    return out;
   }
 
   /**

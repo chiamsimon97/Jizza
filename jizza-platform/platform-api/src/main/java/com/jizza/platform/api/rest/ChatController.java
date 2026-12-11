@@ -70,4 +70,11 @@ public class ChatController {
   public void cancel(@PathVariable UUID jobId) {
     chat.cancel(CurrentUser.userId(), jobId);
   }
+
+  /** G21: continue a reply that a restart cut off. The new reply arrives on the chat queue. */
+  @PostMapping("/jobs/{jobId}/continue")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public TurnRef resume(@PathVariable UUID jobId) {
+    return chat.resume(CurrentUser.userId(), jobId);
+  }
 }
