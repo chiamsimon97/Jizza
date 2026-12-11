@@ -27,6 +27,10 @@ import org.springframework.stereotype.Service;
  * <p>What is decided here: a person sees and changes their own devices, and the account's shared
  * ones; someone with {@code device_manage} sees and changes every device of the account; a device
  * of another account reads as missing.
+ *
+ * <p>On a shared device, the commands (their input and output), their files and cancelling them
+ * belong to whoever sent them: other members see and touch only their own, unless they manage the
+ * account's devices (JZ-29). Another member's command reads as missing.
  */
 @Service
 public class DeviceUseCase {
@@ -123,13 +127,18 @@ public class DeviceUseCase {
   }
 
   public List<DeviceCommandDto> commands(Access access, UUID deviceId, int limit) {
-    return commands.recent(visible(access, deviceId).id(), Math.max(1, Math.min(limit, 200)));
+    DeviceDto device = visible(access, deviceId);
+    int capped = Math.max(1, Math.min(limit, 200));
+    return seesEveryCommand(access, device) ? commands.recent(device.id(), capped)
+        : commands.recentBy(device.id(), access.userId(), capped);
   }
 
   public DeviceCommandDto cancelCommand(Access access, UUID deviceId, UUID commandId) {
     DeviceDto device = visible(access, deviceId);
+    boolean all = seesEveryCommand(access, device);
     DeviceCommandDto command = commands.find(commandId)
         .filter(c -> c.deviceId().equals(device.id()))
+        .filter(c -> all || access.userId().equals(c.userId()))
         .orElseThrow(() -> new NotFoundException("Device command", commandId));
     commands.cancel(command.id(), "Cancelled in Settings");
     return commands.find(command.id()).orElse(command);
@@ -148,7 +157,9 @@ public class DeviceUseCase {
 
   public Devices.DeviceFile file(Access access, UUID deviceId, UUID fileId) {
     DeviceDto device = visible(access, deviceId);
+    boolean all = seesEveryCommand(access, device);
     return devices.file(fileId).filter(f -> f.deviceId().equals(device.id()))
+        .filter(f -> all || sentBy(access, f.commandId()))
         .orElseThrow(() -> new NotFoundException("Device file", fileId));
   }
 
@@ -183,6 +194,20 @@ public class DeviceUseCase {
         .filter(action -> action.description() == null
             || !action.description().startsWith("Deprecated:"))
         .toList();
+  }
+
+  /**
+   * Whether the caller sees every command on the device: it is their own device (only they send to
+   * it), or they manage the account's devices. Otherwise, on a shared device, only their own.
+   */
+  private boolean seesEveryCommand(Access access, DeviceDto device) {
+    return access.userId().equals(device.ownerUserId()) || manager(access);
+  }
+
+  /** Whether the caller sent the command a file belongs to. A file of no command is no one's. */
+  private boolean sentBy(Access access, UUID commandId) {
+    return commandId != null && commands.find(commandId)
+        .map(c -> access.userId().equals(c.userId())).orElse(false);
   }
 
   private boolean manager(Access access) {

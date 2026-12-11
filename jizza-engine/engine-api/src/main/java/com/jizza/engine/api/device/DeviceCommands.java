@@ -48,6 +48,9 @@ public interface DeviceCommands {
 
   List<DeviceCommandDto> recent(UUID deviceId, int limit);
 
+  /** The device's latest commands that {@code userId} sent, newest first. */
+  List<DeviceCommandDto> recentBy(UUID deviceId, UUID userId, int limit);
+
   /** Waits up to {@code wait} for the command to finish, for a chat turn; returns it either way. */
   DeviceCommandDto await(UUID commandId, Duration wait);
 }
