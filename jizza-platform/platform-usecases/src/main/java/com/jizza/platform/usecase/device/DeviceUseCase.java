@@ -12,12 +12,14 @@ import com.jizza.engine.api.device.DeviceDto;
 import com.jizza.engine.api.device.Devices;
 import com.jizza.engine.api.enums.ActorType;
 import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.error.StepUpRequiredException;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.util.Json;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -80,10 +82,23 @@ public class DeviceUseCase {
     return devices.installers();
   }
 
+  /** Changes a device. Loosening its guardrails needs a fresh step-up, which this cannot see. */
   public DeviceDto update(Access access, UUID deviceId, Devices.DeviceChanges changes) {
+    return update(access, deviceId, changes, () -> false);
+  }
+
+  /**
+   * Changes a device. Unblocking an action or turning shell on widens what the device can be told
+   * to do, so either needs a fresh step-up (JZ-08); renaming, tagging or blocking more does not.
+   */
+  public DeviceDto update(Access access, UUID deviceId, Devices.DeviceChanges changes,
+                          BooleanSupplier stepUpFresh) {
     DeviceDto device = writable(access, deviceId);
     if (changes.name() != null && changes.name().isBlank()) {
       throw new ValidationException("Give the device a name");
+    }
+    if (loosens(device, changes) && !stepUpFresh.getAsBoolean()) {
+      throw new StepUpRequiredException();
     }
     DeviceDto updated = devices.update(device.id(), changes);
     audit.record(access.userId(), ActorType.USER, null, "device.updated", updated.name(),
@@ -208,6 +223,16 @@ public class DeviceUseCase {
   private boolean sentBy(Access access, UUID commandId) {
     return commandId != null && commands.find(commandId)
         .map(c -> access.userId().equals(c.userId())).orElse(false);
+  }
+
+  /** Whether the change unblocks an action that is blocked now, or turns shell on. */
+  static boolean loosens(DeviceDto device, Devices.DeviceChanges changes) {
+    if (Boolean.TRUE.equals(changes.shellEnabled()) && !device.shellEnabled()) return true;
+    if (changes.blockedActions() == null || device.blockedActions() == null) return false;
+    java.util.Set<String> after = changes.blockedActions().stream()
+        .filter(java.util.Objects::nonNull).map(String::trim)
+        .collect(java.util.stream.Collectors.toSet());
+    return device.blockedActions().stream().anyMatch(a -> !after.contains(a.trim()));
   }
 
   private boolean manager(Access access) {

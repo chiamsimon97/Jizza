@@ -18,6 +18,7 @@ export const devicesApi = {
   pairing: (pairingId: string) => api.get<DevicePairingStatus>(`/api/devices/pairings/${pairingId}`),
   /** Download links by platform and architecture (windows-x64, macos-arm64, android, ...). */
   installers: () => api.get<Record<string, string>>('/api/devices/installers'),
+  /** Asks for step-up when it unblocks an action (that loosens the device's guardrails). */
   update: (id: string, body: { name?: string; tags?: string[]; shellEnabled?: false; blockedActions?: string[]; autoUpdate?: boolean }) =>
     api.patch<Device>(base(id), body),
   /** Asks for step-up. What a tool the device added itself does; null goes back to moving money. */
