@@ -148,6 +148,7 @@ public class SmartSignInController {
       @RequestBody Scan body, HttpServletRequest http) {
     var caller = caller(authorization);
     var owner = personalOwner(caller);
+    requireOffProbation(caller);
     if (body == null || body.code() == null) throw new ValidationException("code is required");
     return smartSignIn.scan(body.code(), owner.userId(), ipOf(http));
   }
@@ -163,6 +164,7 @@ public class SmartSignInController {
       @RequestBody DeviceDecide body) {
     var caller = caller(authorization);
     var owner = personalOwner(caller);
+    requireOffProbation(caller);
     if (body == null || body.code() == null || body.approve() == null) {
       throw new ValidationException("code and approve are required");
     }
@@ -179,6 +181,13 @@ public class SmartSignInController {
       throw new AuthException("device_token", "A valid device token is required");
     }
     return devices.authenticate(authorization.substring(7).trim());
+  }
+
+  private void requireOffProbation(DeviceAgentGateway.Caller caller) {
+    if (!devices.mayApproveSignIn(caller)) {
+      throw new AuthException("device_on_probation", "This device was paired recently. It can "
+          + "approve sign-ins after 24 hours, or once you confirm it in Settings > Devices.");
+    }
   }
 
   private DeviceAgentGateway.Owned personalOwner(DeviceAgentGateway.Caller caller) {

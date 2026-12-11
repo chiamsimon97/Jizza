@@ -80,6 +80,15 @@ public interface DeviceAgentGateway {
   }
 
   /**
+   * Whether this device may approve a smart sign-in now. A newly paired personal device may not
+   * until its probation ends or its owner confirms it in Settings > Devices (JZ-03). The device
+   * registry supplies the real rule; this default lets every device through.
+   */
+  default boolean mayApproveSignIn(Caller caller) {
+    return true;
+  }
+
+  /**
    * Whether {@code signature} (base64) is the device's current key signing {@code text}'s UTF-8
    * bytes.
    */
