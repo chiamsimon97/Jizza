@@ -441,6 +441,14 @@ public final class RunContext {
 
   public int depth() { return root.path("depth").asInt(0); }
 
+  /**
+   * How many copies of this run its run tree can hold at most: the product of the item counts of
+   * the For each steps above it (1 for a run nobody started as a step).
+   */
+  public long fanOut() { return Math.max(1, root.path("fanOut").asLong(1)); }
+
+  public void setFanOut(long fanOut) { root.put("fanOut", fanOut); }
+
   /** Sets a run variable, which later steps read as {@code vars.<name>}. */
   public void setVar(String name, JsonNode value) {
     ObjectNode vars = root.has("vars") && root.get("vars").isObject()

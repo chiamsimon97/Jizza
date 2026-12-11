@@ -368,6 +368,8 @@ jizza:
   # same time, up to max-concurrent-steps per run (1 runs them one after another). A Join stops
   # waiting default-timeout after the first path reaches it, unless the step sets its own.
   workflow:
+    # The most runs one run tree may start through nested For each steps (items multiply).
+    max-fan-out: ${JIZZA_WORKFLOW_MAX_FAN_OUT:10000}
     parallel:
       max-concurrent-steps: ${JIZZA_WORKFLOW_MAX_CONCURRENT_STEPS:8}
     join:
