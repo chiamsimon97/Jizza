@@ -150,7 +150,10 @@ public class GlobalExceptionHandler {
   @ExceptionHandler({org.springframework.dao.OptimisticLockingFailureException.class,
       org.springframework.dao.DataIntegrityViolationException.class})
   public ProblemDetail handleConflict(Exception e, HttpServletRequest request) {
-    log.info("Conflicting write on {}: {}", request.getRequestURI(), e.getMessage());
+    // The database's own message names the constraint and often the value (an email address, a
+    // key), so only the kind of conflict is logged at INFO and the full text at DEBUG.
+    log.info("Conflicting write on {}: {}", request.getRequestURI(), e.getClass().getSimpleName());
+    log.debug("Conflicting write on {}", request.getRequestURI(), e);
     String detail = e instanceof org.springframework.dao.OptimisticLockingFailureException
         ? "This was changed by another request at the same time. Reload and try again."
         : "That conflicts with something already saved. Reload and try again.";
