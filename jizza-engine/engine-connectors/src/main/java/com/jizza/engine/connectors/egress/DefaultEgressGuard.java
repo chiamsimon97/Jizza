@@ -2,11 +2,16 @@ package com.jizza.engine.connectors.egress;
 
 import com.jizza.engine.api.connector.EgressGuard;
 import com.jizza.engine.api.error.EgressBlockedException;
+import com.jizza.engine.api.net.EgressDns;
+import com.jizza.engine.api.net.SpecialAddresses;
 import com.jizza.engine.connectors.config.ConnectorProperties;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,26 +22,40 @@ import org.springframework.stereotype.Component;
  * <ol>
  *   <li>the scheme must be https (plain http only where explicitly enabled for development);</li>
  *   <li>the host must resolve, and <em>every</em> address it resolves to must be publicly
- *       routable -- loopback, link-local, site-local, unique-local, CGNAT, multicast and the cloud
- *       metadata address are all refused;</li>
+ *       routable -- everything on IANA's special-purpose lists (loopback, link-local, private,
+ *       unique-local, CGNAT, benchmarking, documentation, 6to4, Teredo and so on), multicast and the
+ *       cloud metadata addresses are all refused (see {@link SpecialAddresses});</li>
  *   <li>where the connection declares a host, the target must be that host or a subdomain of it,
  *       so a tool cannot be pointed somewhere the user never connected;</li>
  *   <li>anything that cannot be resolved or parsed is refused rather than attempted.</li>
  * </ol>
  *
- * <p>DNS is resolved here and the result is what is checked, which is what closes the
- * "resolves to a public address, then to 169.254.169.254" rebinding gap for the check itself.
+ * <p>DNS is resolved here and the result is what is checked. A host that passes is remembered by
+ * {@link EgressDns}, whose resolver applies the same rule to the lookup the HTTP client makes when
+ * it connects, which closes the "resolves to a public address, then to 169.254.169.254" rebinding
+ * gap between the check and the connection.
  */
 @Component
 public class DefaultEgressGuard implements EgressGuard {
 
-  /** The cloud instance-metadata address, the classic SSRF target. */
-  private static final String METADATA_IPV4 = "169.254.169.254";
+  private static final Logger log = LoggerFactory.getLogger(DefaultEgressGuard.class);
+
+  /** Name lookup, replaceable in tests. */
+  interface Lookup {
+    InetAddress[] all(String host) throws UnknownHostException;
+  }
 
   private final ConnectorProperties props;
+  private final Lookup lookup;
+  private final AtomicBoolean warned = new AtomicBoolean();
 
   public DefaultEgressGuard(ConnectorProperties props) {
+    this(props, InetAddress::getAllByName);
+  }
+
+  DefaultEgressGuard(ConnectorProperties props, Lookup lookup) {
     this.props = props;
+    this.lookup = lookup;
   }
 
   @Override
@@ -64,7 +83,7 @@ public class DefaultEgressGuard implements EgressGuard {
 
     InetAddress[] addresses;
     try {
-      addresses = InetAddress.getAllByName(host);
+      addresses = lookup.all(host);
     } catch (UnknownHostException e) {
       throw new EgressBlockedException("Refused " + host + ": the host does not resolve");
     }
@@ -76,6 +95,14 @@ public class DefaultEgressGuard implements EgressGuard {
         throw new EgressBlockedException("Refused " + host + ": it resolves to the non-public "
             + "address " + address.getHostAddress());
       }
+    }
+    // From here on every lookup of this name must pass the same rule, so the connection that
+    // follows cannot be pointed somewhere else by a second, different DNS answer.
+    EgressDns.remember(host, EgressDns.Rule.PUBLIC_ONLY);
+    if (!EgressDns.resolverActive() && warned.compareAndSet(false, true)) {
+      log.warn("The egress DNS resolver is not active, so outbound hosts are checked when a request "
+          + "starts but not again when it connects. Check that engine-api's META-INF/services entry "
+          + "for java.net.spi.InetAddressResolverProvider is on the classpath.");
     }
   }
 
@@ -90,41 +117,7 @@ public class DefaultEgressGuard implements EgressGuard {
   }
 
   boolean isPubliclyRoutable(InetAddress address) {
-    if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isMulticastAddress()
-        || address.isLinkLocalAddress() || address.isSiteLocalAddress()) {
-      return false;
-    }
-    if (METADATA_IPV4.equals(address.getHostAddress())) return false;
-
-    byte[] bytes = address.getAddress();
-    if (bytes.length == 4) {
-      int first = bytes[0] & 0xFF;
-      int second = bytes[1] & 0xFF;
-      // 100.64.0.0/10 carrier-grade NAT: not private per InetAddress, not publicly routable either.
-      if (first == 100 && second >= 64 && second <= 127) return false;
-      // 0.0.0.0/8 "this network" and 240.0.0.0/4 reserved.
-      if (first == 0 || first >= 240) return false;
-    } else if (bytes.length == 16) {
-      // fc00::/7 unique local addresses.
-      if ((bytes[0] & 0xFE) == 0xFC) return false;
-      // IPv4-mapped IPv6 hides a v4 address behind a v6 shape; re-check the embedded address.
-      if (isIpv4Mapped(bytes)) {
-        byte[] embedded = new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
-        try {
-          return isPubliclyRoutable(InetAddress.getByAddress(embedded));
-        } catch (UnknownHostException e) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  private boolean isIpv4Mapped(byte[] bytes) {
-    for (int i = 0; i < 10; i++) {
-      if (bytes[i] != 0) return false;
-    }
-    return (bytes[10] & 0xFF) == 0xFF && (bytes[11] & 0xFF) == 0xFF;
+    return SpecialAddresses.isPublic(address);
   }
 
   private String normaliseHost(String hostOrUrl) {

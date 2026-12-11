@@ -169,7 +169,7 @@ public class DefaultOAuthService implements OAuthService {
   /** Refresh with rotation. Called by the tool executor just before it needs a live token. */
   @Transactional
   public ConnectionEntity refresh(ConnectionEntity connection) {
-    String refreshToken = encryption.decryptString(connection.getRefreshToken());
+    String refreshToken = encryption.decryptString(connection.getRefreshToken(), refreshContext(connection));
     if (refreshToken == null) {
       connection.setStatus(ConnectionStatus.NEEDS_REAUTH);
       connections.save(connection);
@@ -292,7 +292,7 @@ public class DefaultOAuthService implements OAuthService {
     URI uri = URI.create(config.path("url").asText());
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("accept", "application/json");
-    String accessToken = encryption.decryptString(connection.getAccessToken());
+    String accessToken = encryption.decryptString(connection.getAccessToken(), accessContext(connection));
     if (accessToken != null) headers.put("authorization", "Bearer " + accessToken);
     return http.send(method, uri, headers, null, declaredHost(connection));
   }
@@ -323,12 +323,12 @@ public class DefaultOAuthService implements OAuthService {
       throw new AuthException("oauth-token", connection.getServiceName()
           + " did not return an access token");
     }
-    connection.setAccessToken(encryption.encryptString(accessToken));
+    connection.setAccessToken(encryption.encryptString(accessToken, accessContext(connection)));
 
     String refreshToken = tokens.path("refresh_token").asText(null);
     if (refreshToken != null) {
       // Rotation: a provider that issues a new refresh token has invalidated the previous one.
-      connection.setRefreshToken(encryption.encryptString(refreshToken));
+      connection.setRefreshToken(encryption.encryptString(refreshToken, refreshContext(connection)));
     } else if (initial) {
       connection.setRefreshToken(null);
     }
@@ -370,5 +370,15 @@ public class DefaultOAuthService implements OAuthService {
           .append(URLEncoder.encode(value, StandardCharsets.UTF_8));
     });
     return sb.toString();
+  }
+
+  /** Where a connection's access token is bound: the column and its owner. */
+  public static String accessContext(ConnectionEntity connection) {
+    return EncryptionService.context("connections.access_token", connection.getUserId());
+  }
+
+  /** Where a connection's refresh token is bound: the column and its owner. */
+  public static String refreshContext(ConnectionEntity connection) {
+    return EncryptionService.context("connections.refresh_token", connection.getUserId());
   }
 }

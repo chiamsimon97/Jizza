@@ -1,13 +1,17 @@
 package com.jizza.engine.mcp;
 
 import com.jizza.engine.api.connector.EgressGuard;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * Opens sessions, first putting the address of a server added in the app through the egress guard:
  * https only, and never a private, loopback or metadata address, exactly as a connector's calls.
- * A configured server is the owner's own decision and may be local, so it is not checked.
+ * A configured server is the owner's own decision and may be local, so it is not checked. The
+ * address is checked again before each request the session makes.
  */
 public class GuardedMcpSessions implements McpSession.Factory {
 
@@ -32,8 +36,45 @@ public class GuardedMcpSessions implements McpSession.Factory {
       if (guard == null) {
         throw new IllegalStateException("The egress guard is unavailable, so the server is not reached");
       }
-      guard.check(URI.create(server.getUrl()), null);
+      URI address = URI.create(server.getUrl());
+      guard.check(address, null);
+      return new Rechecked(delegate.open(name, server), guard, address);
     }
     return delegate.open(name, server);
+  }
+
+  /**
+   * A session that puts the server's address through the guard again before every request, not
+   * only when it opened: the SDK looks the name up again for later requests, and the answer may
+   * have changed since.
+   */
+  static final class Rechecked implements McpSession {
+    private final McpSession session;
+    private final EgressGuard guard;
+    private final URI address;
+
+    Rechecked(McpSession session, EgressGuard guard, URI address) {
+      this.session = session;
+      this.guard = guard;
+      this.address = address;
+    }
+
+    @Override
+    public List<McpSchema.Tool> listTools() {
+      guard.check(address, null);
+      return session.listTools();
+    }
+
+    @Override
+    public McpSchema.CallToolResult callTool(String name, Map<String, Object> arguments) {
+      guard.check(address, null);
+      return session.callTool(name, arguments);
+    }
+
+    @Override
+    public McpSchema.Implementation serverInfo() { return session.serverInfo(); }
+
+    @Override
+    public void close() { session.close(); }
   }
 }

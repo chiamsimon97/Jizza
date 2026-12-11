@@ -122,4 +122,41 @@ class DefaultEgressGuardTest {
     props.getEgress().setAllowHosts(List.of("localhost"));
     assertThatCode(() -> check("https://localhost:9000/mock")).doesNotThrowAnyException();
   }
+
+  @Test
+  void blocksTheRestOfTheSpecialPurposeRanges() {
+    for (String host : List.of("198.18.0.1", "198.19.255.1", "192.0.0.8", "192.0.2.1", "198.51.100.7",
+        "203.0.113.9", "192.88.99.1", "168.63.129.16", "100.100.100.200", "[64:ff9b::a00:1]",
+        "[64:ff9b::a9fe:a9fe]", "[2002:c000:201::1]", "[2001:0:4136:e378::1]", "[2001:db8::1]",
+        "[fec0::1]", "[100::1]", "[::a00:1]")) {
+      assertThatThrownBy(() -> check("https://" + host + "/x"))
+          .as(host).isInstanceOf(EgressBlockedException.class);
+    }
+    // A NAT64 address of a public IPv4 host is how an IPv6-only network reaches it: still allowed.
+    assertThatCode(() -> check("https://[64:ff9b::5db8:d822]/x")).doesNotThrowAnyException();
+    assertThatCode(() -> check("https://[2606:4700::1111]/x")).doesNotThrowAnyException();
+  }
+
+  @Test
+  void aHostThatPassesIsHeldToTheSameRuleWhenTheConnectionLooksItUpAgain() throws Exception {
+    java.net.InetAddress publicAddress = java.net.InetAddress.getByName("93.184.216.34");
+    DefaultEgressGuard checking = new DefaultEgressGuard(props, host -> new java.net.InetAddress[] {publicAddress});
+
+    checking.check(URI.create("https://rebind-guard-test.example/x"), null);
+
+    org.assertj.core.api.Assertions.assertThat(
+            com.jizza.engine.api.net.EgressDns.ruleFor("rebind-guard-test.example"))
+        .isEqualTo(com.jizza.engine.api.net.EgressDns.Rule.PUBLIC_ONLY);
+  }
+
+  @Test
+  void aHostThatFailsIsNotRememberedSoTheAppsOwnLookupsOfItAreUntouched() {
+    DefaultEgressGuard checking = new DefaultEgressGuard(props, host -> new java.net.InetAddress[] {
+        java.net.InetAddress.getByName("10.0.0.7")});
+
+    assertThatThrownBy(() -> checking.check(URI.create("https://internal-db-test.example/x"), null))
+        .isInstanceOf(EgressBlockedException.class);
+    org.assertj.core.api.Assertions.assertThat(
+        com.jizza.engine.api.net.EgressDns.ruleFor("internal-db-test.example")).isNull();
+  }
 }
