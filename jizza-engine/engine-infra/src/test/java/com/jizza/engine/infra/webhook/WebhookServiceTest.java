@@ -160,7 +160,7 @@ class WebhookServiceTest {
   }
 
   @Test
-  void aBadSignatureIsRecordedAndDroppedWithoutFiringAnything() {
+  void aBadSignatureIsDroppedWithoutFiringOrStoringAnything() {
     var subscription = subscribeSigned();
 
     var delivery = service.receive(subscription.endpointToken(), "{\"event\":\"spoofed\"}",
@@ -169,8 +169,103 @@ class WebhookServiceTest {
     assertThat(delivery.accepted()).isFalse();
     assertThat(delivery.reason()).contains("Signature verification failed");
     verify(engine, never()).start(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
-    assertThat(eventRows).hasSize(1);
-    assertThat(eventRows.get(0).getVerified()).isFalse();
+    assertThat(eventRows).isEmpty();
+  }
+
+  @Test
+  void theSigningSecretIsStoredEncryptedNotInPlainText() {
+    subscribeSigned();
+
+    var stored = subscriptionRows.get(0).getVerifyConfig();
+    assertThat(stored.has("secret")).isFalse();
+    assertThat(stored.path("secretEncrypted").asText()).isNotBlank()
+        .doesNotContain(SECRET);
+  }
+
+  private com.jizza.engine.api.dto.WebhookSubscriptionDto subscribeTimestamped() {
+    return service.subscribe(userId, UUID.randomUUID(), workflowId,
+        Json.obj().put("type", "hmac_sha256").put("header", "X-Signature")
+            .put("timestampHeader", "X-Timestamp").put("secret", SECRET).put("prefix", "sha256="));
+  }
+
+  private void clockAt(long epochSecond) {
+    service.setClock(java.time.Clock.fixed(Instant.ofEpochSecond(epochSecond),
+        java.time.ZoneOffset.UTC));
+  }
+
+  @Test
+  void aTimestampedDeliveryInsideTheWindowIsAccepted() {
+    clockAt(1_800_000_000L);
+    var subscription = subscribeTimestamped();
+    String body = "{\"id\":\"evt_1\"}";
+    String ts = "1799999900";
+
+    var delivery = service.receive(subscription.endpointToken(), body,
+        Map.of("x-signature", sign(ts + "." + body), "x-timestamp", ts));
+
+    assertThat(delivery.accepted()).isTrue();
+  }
+
+  @Test
+  void aTimestampOlderThanFiveMinutesIsRefused() {
+    clockAt(1_800_000_000L);
+    var subscription = subscribeTimestamped();
+    String body = "{\"id\":\"evt_1\"}";
+    String ts = "1799999600";
+
+    var delivery = service.receive(subscription.endpointToken(), body,
+        Map.of("x-signature", sign(ts + "." + body), "x-timestamp", ts));
+
+    assertThat(delivery.accepted()).isFalse();
+  }
+
+  @Test
+  void aMissingTimestampIsRefusedWhenOneIsConfigured() {
+    clockAt(1_800_000_000L);
+    var subscription = subscribeTimestamped();
+    String body = "{}";
+
+    assertThat(service.receive(subscription.endpointToken(), body,
+        Map.of("x-signature", sign(body))).accepted()).isFalse();
+  }
+
+  @Test
+  void theSameSignedDeliveryIsAcceptedOnlyOnce() {
+    clockAt(1_800_000_000L);
+    var subscription = subscribeTimestamped();
+    String body = "{\"id\":\"evt_1\"}";
+    String ts = "1800000000";
+    Map<String, String> headers = Map.of("x-signature", sign(ts + "." + body), "x-timestamp", ts);
+
+    assertThat(service.receive(subscription.endpointToken(), body, headers).accepted()).isTrue();
+    assertThat(service.receive(subscription.endpointToken(), body, headers).accepted()).isFalse();
+  }
+
+  @Test
+  void aStripeStyleHeaderCarriesItsOwnTimestamp() {
+    clockAt(1_800_000_000L);
+    var subscription = service.subscribe(userId, UUID.randomUUID(), workflowId,
+        Json.obj().put("type", "hmac_sha256").put("format", "stripe").put("secret", SECRET));
+    String body = "{\"id\":\"evt_1\"}";
+    String fresh = "1800000010";
+    String stale = "1700000000";
+
+    assertThat(service.receive(subscription.endpointToken(), body, Map.of("stripe-signature",
+        "t=" + fresh + ",v1=" + sign(fresh + "." + body).substring(7))).accepted()).isTrue();
+    assertThat(service.receive(subscription.endpointToken(), body, Map.of("stripe-signature",
+        "t=" + stale + ",v1=" + sign(stale + "." + body).substring(7))).accepted()).isFalse();
+  }
+
+  @Test
+  void eachEndpointTakesALimitedNumberOfDeliveriesPerMinute() {
+    var subscription = service.subscribe(userId, null, null, null);
+    for (int i = 0; i < 120; i++) {
+      service.receive(subscription.endpointToken(), "{}", Map.of());
+    }
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        service.receive(subscription.endpointToken(), "{}", Map.of()))
+        .isInstanceOf(com.jizza.engine.api.error.RateLimitedException.class);
   }
 
   @Test
