@@ -235,7 +235,10 @@ public class ModuleDataUseCase {
       if (m.userId().equals(userId)) return PageDefinitions.check(p.draft(), false);
       throw new NotFoundException("Page", slug);
     }
-    return p.published();
+    // Members run the version their organization approved, not a later unreviewed publish.
+    ModuleUseCase.Shown shown = modules.shown(userId, m, p);
+    if (shown == null) throw new NotFoundException("Page", slug);
+    return shown.definition();
   }
 
   /**
