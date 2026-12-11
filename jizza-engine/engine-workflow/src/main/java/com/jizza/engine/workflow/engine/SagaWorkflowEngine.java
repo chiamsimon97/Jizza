@@ -326,9 +326,10 @@ public class SagaWorkflowEngine implements WorkflowEngine,
     // A run started by anything other than a person must use an approved version. Manual runs of a
     // draft are how a user tests what they are building. The one other way is the user allowing a
     // library workflow to run on a schedule, which holds only for the steps they allowed it with.
+    // The approval checked is that of the version being run: an older version keeps the status it
+    // had, so naming a draft or rejected one cannot borrow the current version's approval.
     boolean manual = triggerSource != null && triggerSource.startsWith("manual");
-    if (!manual && !partOfParent
-        && workflow.getStatus() != com.jizza.engine.api.enums.WorkflowStatus.APPROVED
+    if (!manual && !partOfParent && !versionApproved(workflow, version)
         && !allowedUnattended(workflow, version, triggerSource)) {
       throw new ValidationException("Workflow '" + workflow.getName()
           + "' is not approved, so it cannot run unattended");
@@ -1758,6 +1759,15 @@ public class SagaWorkflowEngine implements WorkflowEngine,
   private UUID owningAgentOf(WorkflowRunEntity run) {
     return workflows.findById(run.getWorkflowId())
         .map(WorkflowEntity::getActingAgentId).orElse(null);
+  }
+
+  private boolean versionApproved(WorkflowEntity workflow, int version) {
+    if (version == workflow.getVersion()) {
+      return workflow.getStatus() == com.jizza.engine.api.enums.WorkflowStatus.APPROVED;
+    }
+    return versions.findByWorkflowIdAndVersion(workflow.getId(), version)
+        .map(v -> v.getStatus() == com.jizza.engine.api.enums.WorkflowStatus.APPROVED)
+        .orElse(false);
   }
 
   private WorkflowGraph graphFor(WorkflowEntity workflow, int version) {
