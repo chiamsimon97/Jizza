@@ -910,8 +910,20 @@ export interface ShareLink {
   granteeUserId: string
   granteeEmail: string | null
   asSelf: boolean
+  /** True while the member has not accepted the share yet: it gives them nothing until then. */
+  pending?: boolean
   sections: Partial<Record<ShareSection, ShareAccess>>
   shares: { id: string; section: ShareSection; access: ShareAccess; grantedAt: string }[]
+}
+
+/** A record shared with the caller that waits for them to accept or decline. */
+export interface ShareInvite {
+  personId: string
+  personName: string
+  managerEmail: string | null
+  asSelf: boolean
+  grantedAt: string
+  sections: Partial<Record<ShareSection, ShareAccess>>
 }
 
 export interface SharesView {

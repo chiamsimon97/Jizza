@@ -17,7 +17,7 @@ public class JdbcVitaShares implements VitaShares {
 
   private static final String COLS = """
       id, user_id, workspace_id, person_id, grantee_user_id, as_self, section, access, granted_at, ended_at,
-      ended_reason""";
+      ended_reason, accepted_at""";
 
   private final JdbcTemplate jdbc;
 
@@ -28,15 +28,40 @@ public class JdbcVitaShares implements VitaShares {
   @Override
   @Transactional(readOnly = true)
   public List<Share> activeFor(UUID granteeUserId) {
-    return jdbc.query("select " + COLS + " from vita_share where grantee_user_id = ? and ended_at is null order by granted_at",
-        JdbcVitaShares::row, granteeUserId);
+    return jdbc.query("select " + COLS + " from vita_share where grantee_user_id = ? and ended_at is null "
+        + "and accepted_at is not null order by granted_at", JdbcVitaShares::row, granteeUserId);
   }
 
   @Override
   @Transactional(readOnly = true)
   public List<Share> activeFor(UUID granteeUserId, UUID personId) {
-    return jdbc.query("select " + COLS + " from vita_share where grantee_user_id = ? and person_id = ? and ended_at is null",
-        JdbcVitaShares::row, granteeUserId, personId);
+    return jdbc.query("select " + COLS + " from vita_share where grantee_user_id = ? and person_id = ? and ended_at is null "
+        + "and accepted_at is not null", JdbcVitaShares::row, granteeUserId, personId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Share> pendingFor(UUID granteeUserId) {
+    return jdbc.query("select " + COLS + " from vita_share where grantee_user_id = ? and ended_at is null "
+        + "and accepted_at is null order by granted_at", JdbcVitaShares::row, granteeUserId);
+  }
+
+  @Override
+  @Transactional
+  public int accept(UUID granteeUserId, UUID personId) {
+    return jdbc.update("""
+        update vita_share set accepted_at = now(), updated_at = now()
+         where grantee_user_id = ? and person_id = ? and ended_at is null and accepted_at is null""",
+        granteeUserId, personId);
+  }
+
+  @Override
+  @Transactional
+  public int decline(UUID granteeUserId, UUID personId) {
+    return jdbc.update("""
+        update vita_share set ended_at = now(), ended_reason = 'declined', updated_at = now()
+         where grantee_user_id = ? and person_id = ? and ended_at is null and accepted_at is null""",
+        granteeUserId, personId);
   }
 
   @Override
@@ -70,15 +95,15 @@ public class JdbcVitaShares implements VitaShares {
   @Override
   @Transactional
   public Share grant(UUID ownerUserId, UUID workspaceId, UUID personId, UUID granteeUserId, boolean asSelf,
-                     String section, String access) {
+                     String section, String access, boolean accepted) {
     jdbc.update("""
         update vita_share set ended_at = now(), ended_reason = 'replaced', updated_at = now()
          where user_id = ? and person_id = ? and grantee_user_id = ? and section = ? and ended_at is null""",
         ownerUserId, personId, granteeUserId, section);
     UUID id = jdbc.queryForObject("""
-        insert into vita_share (user_id, workspace_id, person_id, grantee_user_id, as_self, section, access)
-        values (?, ?, ?, ?, ?, ?, ?) returning id""", UUID.class,
-        ownerUserId, workspaceId, personId, granteeUserId, asSelf, section, access);
+        insert into vita_share (user_id, workspace_id, person_id, grantee_user_id, as_self, section, access, accepted_at)
+        values (?, ?, ?, ?, ?, ?, ?, case when ? then now() end) returning id""", UUID.class,
+        ownerUserId, workspaceId, personId, granteeUserId, asSelf, section, access, accepted);
     return get(ownerUserId, id).orElseThrow();
   }
 
@@ -183,6 +208,10 @@ public class JdbcVitaShares implements VitaShares {
         rs.getObject("workspace_id", UUID.class), rs.getObject("person_id", UUID.class),
         rs.getObject("grantee_user_id", UUID.class), rs.getBoolean("as_self"), rs.getString("section"),
         rs.getString("access"), rs.getTimestamp("granted_at").toInstant(), ended == null ? null : ended.toInstant(),
-        rs.getString("ended_reason"));
+        rs.getString("ended_reason"), at(rs.getTimestamp("accepted_at")));
+  }
+
+  private static java.time.Instant at(Timestamp t) {
+    return t == null ? null : t.toInstant();
   }
 }

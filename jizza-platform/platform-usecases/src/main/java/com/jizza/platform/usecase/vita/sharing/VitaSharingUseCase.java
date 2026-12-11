@@ -10,7 +10,10 @@ import com.jizza.engine.api.error.ConflictException;
 import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.error.StepUpRequiredException;
 import com.jizza.engine.api.error.ValidationException;
+import com.jizza.engine.api.enums.NotificationKind;
 import com.jizza.engine.api.notification.NotificationBus;
+import com.jizza.engine.api.notification.NotificationContext;
+import com.jizza.engine.api.orchestrator.AgentDirectory;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.api.vita.VitaRecords;
 import com.jizza.engine.api.vita.VitaShares;
@@ -27,6 +30,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -98,15 +103,22 @@ public class VitaSharingUseCase {
   private final VitaRecords records;
   private final NotificationBus bus;
   private final AuditLog audit;
+  /** A new share waits for the member to accept it (JZ-34); off, it is live at once as before. */
+  private final boolean consentRequired;
+  private final ObjectProvider<AgentDirectory> agents;
 
   public VitaSharingUseCase(VitaScopeResolver scopes, VitaShares shares, WorkspaceDirectory workspaces,
-                            VitaRecords records, NotificationBus bus, AuditLog audit) {
+                            VitaRecords records, NotificationBus bus, AuditLog audit,
+                            @Value("${jizza.vita.share-consent:true}") boolean consentRequired,
+                            ObjectProvider<AgentDirectory> agents) {
     this.scopes = scopes;
     this.shares = shares;
     this.workspaces = workspaces;
     this.records = records;
     this.bus = bus;
     this.audit = audit;
+    this.consentRequired = consentRequired;
+    this.agents = agents;
   }
 
   // ── The manager's side ─────────────────────────────────────────────────────
@@ -127,6 +139,7 @@ public class VitaSharingUseCase {
       ((ArrayNode) link.get("shares")).addObject().put("id", s.id().toString()).put("section", s.section())
           .put("access", s.access()).put("grantedAt", s.grantedAt().toString());
       if (s.asSelf()) link.put("asSelf", true);
+      if (!s.accepted()) link.put("pending", true);
     }
     ArrayNode arr = out.putArray("links");
     links.values().forEach(arr::add);
@@ -150,7 +163,7 @@ public class VitaSharingUseCase {
         .put("personName", scopes.person(caller, s.personId()).person().displayName())
         .put("granteeUserId", s.granteeUserId().toString())
         .put("granteeEmail", workspaces.emailOf(s.granteeUserId()).orElse(null))
-        .put("asSelf", false);
+        .put("asSelf", false).put("pending", false);
     link.putObject("sections");
     link.putArray("shares");
     return link;
@@ -197,8 +210,9 @@ public class VitaSharingUseCase {
       if (current.stream().anyMatch(s -> s.asSelf() && !s.granteeUserId().equals(req.granteeUserId()))) {
         throw new ConflictException("Another member is already linked to this record as the person themself.");
       }
-      if (shares.activeFor(req.granteeUserId()).stream()
-          .anyMatch(s -> s.asSelf() && !s.personId().equals(p.personId()))) {
+      List<Share> theirs = new java.util.ArrayList<>(shares.activeFor(req.granteeUserId()));
+      theirs.addAll(shares.pendingFor(req.granteeUserId()));
+      if (theirs.stream().anyMatch(s -> s.asSelf() && !s.personId().equals(p.personId()))) {
         throw new ConflictException("This member is already linked to another record as themself.");
       }
     } else if (!"self".equals(p.person().kind()) && !hasOpenConsent(caller, p.personId())) {
@@ -216,13 +230,22 @@ public class VitaSharingUseCase {
     for (Map.Entry<VitaSection, Share> e : had.entrySet()) {
       if (!matrix.containsKey(e.getKey())) shares.end(caller, e.getValue().id(), "revoked");
     }
+    // The member says yes to being linked to the record once; the manager's later changes to the
+    // sections of a link they accepted need no second yes. Linking them as the person themself
+    // is a new link.
+    boolean accepted = !consentRequired || current.stream().anyMatch(s -> s.granteeUserId().equals(req.granteeUserId())
+        && s.accepted() && s.asSelf() == asSelf);
+    boolean created = false;
     for (Map.Entry<VitaSection, String> e : matrix.entrySet()) {
       Share old = had.get(e.getKey());
-      if (old != null && old.access().equals(e.getValue()) && old.asSelf() == asSelf) continue;
-      shares.grant(caller, family, p.personId(), req.granteeUserId(), asSelf, e.getKey().key(), e.getValue());
+      if (old != null && old.access().equals(e.getValue()) && old.asSelf() == asSelf
+          && (old.accepted() || !accepted)) continue;
+      shares.grant(caller, family, p.personId(), req.granteeUserId(), asSelf, e.getKey().key(), e.getValue(), accepted);
+      created = true;
     }
+    if (created && !accepted) invite(caller, req.granteeUserId(), p, asSelf);
     ObjectNode detail = Json.obj().put("personId", p.personId().toString())
-        .put("granteeUserId", req.granteeUserId().toString()).put("asSelf", asSelf);
+        .put("granteeUserId", req.granteeUserId().toString()).put("asSelf", asSelf).put("accepted", accepted);
     ObjectNode secs = detail.putObject("sections");
     matrix.forEach((s, a) -> secs.put(s.key(), a));
     audit.record(caller, ActorType.USER, caller, "vita.share.granted", p.personId().toString(), detail);
@@ -286,7 +309,7 @@ public class VitaSharingUseCase {
           .put("granteeEmail", email).put("asSelf", s.asSelf()).put("section", s.section()).put("access", s.access())
           .put("grantedAt", s.grantedAt().toString())
           .put("endedAt", s.endedAt() == null ? null : s.endedAt().toString())
-          .put("endedReason", s.endedReason()).put("active", s.active());
+          .put("endedReason", s.endedReason()).put("active", s.active()).put("accepted", s.accepted());
     }
     out.put("note", RECALL_NOTE);
     return out;
@@ -342,6 +365,66 @@ public class VitaSharingUseCase {
   }
 
   // ── The member's side ──────────────────────────────────────────────────────
+
+  /** Tells the member a record was shared with them and waits for their yes. Best effort. */
+  private void invite(UUID manager, UUID grantee, PersonScope p, boolean asSelf) {
+    try {
+      AgentDirectory dir = agents.getIfAvailable();
+      UUID vita = dir == null ? null : dir.byKey(grantee, com.jizza.platform.usecase.vita.tools.VitaToolProvider.AGENT_KEY).map(a -> a.id()).orElse(null);
+      if (vita == null) return;
+      String from = workspaces.emailOf(manager).orElse("A Family member");
+      String body = asSelf
+          ? from + " wants to link you to the health record \"" + p.person().displayName() + "\" as yourself. Accept or decline it under Health."
+          : from + " shared " + p.person().displayName() + "'s health record with you. Accept or decline it under Health.";
+      ObjectNode ctx = Json.obj().put("source", "vita").put("type", "vita_share_invite")
+          .put("personId", p.personId().toString()).put("view", "home");
+      bus.raise(NotificationKind.INFO, vita, new NotificationContext(grantee, body, ctx, null, null, null, null));
+    } catch (RuntimeException e) {
+      // The share still waits for them under Health.
+    }
+  }
+
+  /** Records shared with the caller that wait for them to accept or decline. */
+  public List<ObjectNode> invites(UUID caller) {
+    Map<UUID, ObjectNode> byPerson = new LinkedHashMap<>();
+    for (Share s : shares.pendingFor(caller)) {
+      ObjectNode n = byPerson.computeIfAbsent(s.personId(), id -> {
+        String name = scopes.personName(s.ownerUserId(), id);
+        ObjectNode o = Json.obj().put("personId", id.toString()).put("personName", name)
+            .put("managerEmail", workspaces.emailOf(s.ownerUserId()).orElse(null)).put("asSelf", false)
+            .put("grantedAt", s.grantedAt().toString());
+        o.putObject("sections");
+        return o;
+      });
+      ((ObjectNode) n.get("sections")).put(s.section(), s.access());
+      if (s.asSelf()) n.put("asSelf", true);
+    }
+    return List.copyOf(byPerson.values());
+  }
+
+  /** The caller accepts what was shared with them of one person's record. */
+  @Transactional
+  public List<ObjectNode> accept(UUID caller, UUID personId) {
+    List<Share> waiting = shares.pendingFor(caller).stream().filter(s -> s.personId().equals(personId)).toList();
+    if (waiting.isEmpty()) throw new NotFoundException("Share", personId);
+    if (waiting.stream().anyMatch(Share::asSelf) && shares.activeFor(caller).stream()
+        .anyMatch(s -> s.asSelf() && !s.personId().equals(personId))) {
+      throw new ConflictException("You are already linked to another record as yourself.");
+    }
+    shares.accept(caller, personId);
+    audit.record(waiting.get(0).ownerUserId(), ActorType.USER, caller, "vita.share.accepted", personId.toString(), null);
+    return sharedWithMe(caller);
+  }
+
+  /** The caller declines what was shared with them of one person's record; it ends. */
+  @Transactional
+  public void decline(UUID caller, UUID personId) {
+    List<Share> waiting = shares.pendingFor(caller).stream().filter(s -> s.personId().equals(personId)).toList();
+    if (waiting.isEmpty()) throw new NotFoundException("Share", personId);
+    shares.decline(caller, personId);
+    afterEnd(caller, personId);
+    audit.record(waiting.get(0).ownerUserId(), ActorType.USER, caller, "vita.share.declined", personId.toString(), null);
+  }
 
   /** Records shared with the caller, the person themself first, with the sections they may open. */
   public List<ObjectNode> sharedWithMe(UUID caller) {
