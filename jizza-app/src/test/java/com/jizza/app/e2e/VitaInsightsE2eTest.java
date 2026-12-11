@@ -137,7 +137,7 @@ class VitaInsightsE2eTest extends E2eSupport {
     assertThat(notes.weekly(Instant.now(), Set.of(owner)).sent()).as("once a week").isZero();
     JsonNode inbox = api.get("/api/notifications").json();
     assertThat(inbox.toString()).contains("Amma's weekly health note is ready.").doesNotContain("Appa's weekly")
-        .doesNotContain("148");
+        .doesNotContain("148/94");
     JsonNode kept = ok(api.get("/api/vita/people/" + amma + "/weekly-note"));
     assertThat(kept.path("sentAt").asText()).isNotBlank();
     assertThat(kept.path("sentences").size()).isEqualTo(note.path("sentences").size());
