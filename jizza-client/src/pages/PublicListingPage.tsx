@@ -88,7 +88,7 @@ export function PublicListingPage() {
       <PageHeader icon={Globe} title="Public listing"
         description="Choose whether people outside the organization can find it on Discover. A Super Admin approves every listing first." />
 
-      <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
           <Card padding="lg">
             <div className="flex flex-wrap items-center justify-between gap-3">

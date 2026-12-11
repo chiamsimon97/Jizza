@@ -49,7 +49,7 @@ export function LentApps() {
 
   return (
     <div className="page">
-      <PageHeader icon={Plug} title="Apps for job titles"
+      <PageHeader icon={Plug} title="Shared apps"
         description={`${orgName}'s own connections, lent to a job title. Each member's own agents can then use them, but only for ${orgName}'s Jobs, and every use is written on the Job.`} />
       {notice && <p role="status" className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950/40 dark:text-green-300">{notice}</p>}
 
@@ -113,7 +113,7 @@ function LendForm({ sources, positions, onLent }: {
     return (
       <Card padding="lg">
         <h2 className="mb-2 text-base font-semibold">Lend an app</h2>
-        <p className="text-sm text-gray-600 dark:text-gray-400">This organization has no connections of its own yet. Add an MCP server or an API connector in Settings &gt; Connectors while you are in the organization, then lend it here.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">This organization has no connections of its own yet. Add an MCP server or an API connector in Settings &gt; Apps while you are in the organization, then lend it here.</p>
       </Card>
     )
   }

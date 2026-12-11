@@ -26,7 +26,7 @@ export function NotTurnedOn({ orgName, canEnable, onEnable, enabling, error }: {
       </div>
       <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Blueprints is not turned on for {orgName}</h2>
       <p className="max-w-sm text-sm text-gray-500 dark:text-gray-400">
-        Turning it on adds the org chart, where people, seats and teams live, and the jobs that move between them.
+        Turning it on adds the org chart, where people, roles and teams live, and the jobs that move between them.
         {canEnable ? '' : ` ${askAnAdmin(orgName)}`}
       </p>
       {canEnable && <Button size="sm" onClick={onEnable} loading={enabling}>Turn Blueprints on</Button>}

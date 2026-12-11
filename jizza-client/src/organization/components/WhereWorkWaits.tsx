@@ -36,7 +36,7 @@ export function WhereWorkWaits() {
           : rows.length === 0 ? <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Nothing has waited anywhere in the last {q.data.windowDays} days.</p> : (
             <>
               <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-                Last {q.data.windowDays} days, for the units in your scope. Times are working time. Confidential jobs you are not on are left out of every count.
+                Last {q.data.windowDays} days, for the teams you can see. Times are working time. Confidential jobs you are not on are left out of every count.
                 This is about steps, not people.{q.data.truncated ? ' Only the most recent steps are counted.' : ''}
               </p>
               <div className="overflow-x-auto">

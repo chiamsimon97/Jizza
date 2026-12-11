@@ -3,7 +3,7 @@
   "version": 1,
   "plan": "organization",
   "name": "IT firm",
-  "description": "An IT services firm: 15 units, 21 positions and 7 blueprints, all seats vacant.",
+  "description": "An IT services firm: 15 teams, 21 job titles, 23 open roles and 7 blueprints.",
   "calendar": {
     "tz": "Asia/Kolkata",
     "days": [
