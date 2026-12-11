@@ -51,6 +51,9 @@ public class UserEntity {
 
   private Instant mfaEnabledAt;
 
+  /** When the person proved they receive mail at {@link #email}; null until then (JZ-14). */
+  private Instant emailVerifiedAt;
+
   /** Set only by configuration at startup; no request can change it. */
   @Column(nullable = false)
   private PlatformRole platformRole = PlatformRole.NONE;
@@ -105,6 +108,9 @@ public class UserEntity {
 
   public Instant getLastLoginAt() { return lastLoginAt; }
   public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
+
+  public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+  public void setEmailVerifiedAt(Instant emailVerifiedAt) { this.emailVerifiedAt = emailVerifiedAt; }
 
   public Instant getCreatedAt() { return createdAt; }
   public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

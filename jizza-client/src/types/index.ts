@@ -18,6 +18,8 @@ export interface SecurityStatus {
   /** This session can only reach the two-step setup until it is finished. */
   enrollmentRequired: boolean
   recoveryCodesRemaining: number
+  /** The person confirmed their email address. Until then invitations sent to it do not reach them. */
+  emailVerified?: boolean
 }
 
 export interface MfaSetup {

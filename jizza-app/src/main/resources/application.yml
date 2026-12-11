@@ -143,6 +143,9 @@ jizza:
     registration:
       # Single-user: once the owner's account exists, nobody else can register.
       allow-additional-users: ${JIZZA_ALLOW_ADDITIONAL_USERS:false}
+      # New accounts confirm their email address by an emailed link before invitations or the super
+      # admin role trust it. Set false on a machine that cannot send mail (no SMTP).
+      verify-email: ${JIZZA_EMAIL_VERIFICATION:true}
     super-admin:
       # The product owner's account. At startup it gets the super admin role (full access in every
       # account, every use audited); everyone else loses it. Blank: nobody holds it.

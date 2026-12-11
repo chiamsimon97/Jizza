@@ -7,6 +7,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { MfaPage } from '@/pages/MfaPage'
 import { RecoverPage } from '@/pages/RecoverPage'
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage'
 import { SmartSignInApprovePage } from '@/pages/SmartSignInApprovePage'
 import { ChatPage } from '@/pages/ChatPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
@@ -86,6 +87,7 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/mfa" element={<MfaPage />} />
         <Route path="/recover" element={<RecoverPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         {/* Opened by a phone that scanned the login page's QR; it checks the sign-in itself. */}
         <Route path="/smart-sign-in" element={<SmartSignInApprovePage />} />
         {/* A published form's link: anyone can fill it in, signed in or not. */}

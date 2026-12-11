@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithSnapshot, makeSnapshot } from '@/test/utils'
-import { DataCard } from './SecurityPage'
+import { ConfirmEmailNotice, DataCard } from './SecurityPage'
+import { authApi } from '@/api/auth'
 import { dataApi } from '@/api/data'
 
 describe('Your data', () => {
@@ -34,5 +35,26 @@ describe('Your data', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete everything/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull()
+  })
+})
+
+describe('Confirm your email', () => {
+  const me = { userId: 'u', email: 'new@jizza.test', mfaEnabled: false, mfaRequired: false, enrollmentRequired: false, recoveryCodesRemaining: 0 }
+
+  it('asks an unconfirmed account to open the link and can send it again', async () => {
+    vi.spyOn(authApi, 'me').mockResolvedValue({ ...me, emailVerified: false })
+    const resend = vi.spyOn(authApi, 'resendVerification').mockResolvedValue({ message: 'A new link is on its way.' })
+    renderWithSnapshot(<ConfirmEmailNotice />, makeSnapshot())
+    expect(await screen.findByText(/We sent a link to new@jizza.test/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Send the link again' }))
+    expect(await screen.findByText('A new link is on its way.')).toBeInTheDocument()
+    expect(resend).toHaveBeenCalled()
+  })
+
+  it('shows nothing for a confirmed account', async () => {
+    const call = vi.spyOn(authApi, 'me').mockResolvedValue({ ...me, emailVerified: true })
+    renderWithSnapshot(<ConfirmEmailNotice />, makeSnapshot())
+    await waitFor(() => expect(call).toHaveBeenCalled())
+    expect(screen.queryByText('Confirm your email')).toBeNull()
   })
 })

@@ -73,6 +73,12 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
   private final SecurityAlerts alerts;
   private final com.jizza.engine.api.workspace.WorkspaceDirectory workspaces;
   private final SecureRandom random = new SecureRandom();
+  private EmailVerificationService emailVerification;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setEmailVerification(EmailVerificationService emailVerification) {
+    this.emailVerification = emailVerification;
+  }
 
   public DefaultAuthService(UserRepository users, PasswordResetTokenRepository resetTokens,
                      PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy,
@@ -131,8 +137,9 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     // Jizza is one person's assistant: once the owner exists, the door is shut -- except for an
     // email someone was invited with, arriving through that invitation's link. Checked before the
     // password policy so a closed instance says nothing about what it would have accepted.
-    if (!props.getRegistration().isAllowAdditionalUsers() && users.count() > 0
-        && !invitedThroughLink(email, request.invitationToken())) {
+    // An invitation's emailed link also proves the address belongs to whoever opened it.
+    boolean viaLink = invitedThroughLink(email, request.invitationToken());
+    if (!props.getRegistration().isAllowAdditionalUsers() && users.count() > 0 && !viaLink) {
       throw new com.jizza.engine.api.error.JizzaException(
           org.springframework.http.HttpStatus.FORBIDDEN, "registration-closed",
           "Registration is closed", "This Jizza already has its owner. Sign in instead.");
@@ -178,9 +185,11 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
         start = workspaces.createOrganization(userId, orgName).id();
       }
       workspaces.rememberActiveWorkspace(userId, start);
-      workspaces.linkPendingInvitations(email, userId);
+      // Invitations sent to this address reach the account once the address is proven.
+      if (emailVerification == null) workspaces.linkPendingInvitations(email, userId);
       return start;
     });
+    if (emailVerification != null) emailVerification.onRegistered(userId, viaLink);
 
     audit.record(userId, ActorType.USER, userId, "auth.register", email,
         Json.obj().put("accountType", accountType.name()));
@@ -433,7 +442,8 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     boolean required = props.getMfa().isRequired();
     return new SecurityStatus(userId, user.getEmail(), user.isMfaEnabled(), user.getMfaEnabledAt(),
         required, required && !sessions.mfaSatisfied(sessionId),
-        user.isMfaEnabled() ? recoveryCodes.remaining(userId) : 0);
+        user.isMfaEnabled() ? recoveryCodes.remaining(userId) : 0,
+        user.getEmailVerifiedAt() != null);
   }
 
   /**

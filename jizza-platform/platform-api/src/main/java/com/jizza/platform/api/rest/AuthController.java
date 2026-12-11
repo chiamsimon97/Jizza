@@ -53,10 +53,13 @@ public class AuthController {
   private final ObjectProvider<com.jizza.engine.api.mail.MailSender> mail;
   private final MembershipUseCase memberships;
   private final SessionService sessions;
+  private final com.jizza.engine.api.security.EmailVerification emailVerification;
 
   public AuthController(AuthService auth, SessionCookies cookies,
                         ObjectProvider<com.jizza.engine.api.mail.MailSender> mail,
-                        MembershipUseCase memberships, SessionService sessions) {
+                        MembershipUseCase memberships, SessionService sessions,
+                        com.jizza.engine.api.security.EmailVerification emailVerification) {
+    this.emailVerification = emailVerification;
     this.auth = auth;
     this.cookies = cookies;
     this.mail = mail;
@@ -255,6 +258,21 @@ public class AuthController {
     });
     return new Responses.Message(
         "If that address has an account, a reset link is on its way.");
+  }
+
+  /** The emailed confirmation link's page posts its token here. */
+  @PublicEndpoint
+  @PostMapping("/verify-email")
+  public Responses.Message verifyEmail(@Valid @RequestBody Requests.VerifyEmail request) {
+    emailVerification.verify(request.token());
+    return new Responses.Message("Email confirmed.");
+  }
+
+  @AuthenticatedOnly
+  @PostMapping("/verify-email/resend")
+  public Responses.Message resendVerification() {
+    emailVerification.resend(CurrentUser.userId());
+    return new Responses.Message("If your email still needs confirming, a new link is on its way.");
   }
 
   @PublicEndpoint

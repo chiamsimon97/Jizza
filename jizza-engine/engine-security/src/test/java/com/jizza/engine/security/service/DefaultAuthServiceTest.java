@@ -174,6 +174,23 @@ class DefaultAuthServiceTest {
   }
 
   @Test
+  void aNewAccountWaitsForItsEmailToBeConfirmedBeforeInvitationsReachIt() {
+    EmailVerificationService verification = org.mockito.Mockito.mock(EmailVerificationService.class);
+    auth.setEmailVerification(verification);
+    when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
+    when(users.save(any(UserEntity.class))).thenAnswer(inv -> {
+      UserEntity saved = inv.getArgument(0);
+      if (saved.getId() == null) saved.setId(UUID.randomUUID());
+      return saved;
+    });
+
+    UUID id = auth.register("new@jizza.local", "Correct-Horse-92");
+
+    verify(workspaces, never()).linkPendingInvitations(any(), any());
+    verify(verification).onRegistered(id, false);
+  }
+
+  @Test
   void signingUpWithATakenAddressLooksLikeSuccessAndTellsTheOwner() {
     props.getRegistration().setAllowAdditionalUsers(true);
     UUID result = auth.register("OWNER@jizza.local".toLowerCase(), "Correct-Horse-92");

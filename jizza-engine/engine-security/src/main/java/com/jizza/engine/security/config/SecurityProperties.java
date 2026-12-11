@@ -115,6 +115,18 @@ public class SecurityProperties {
      * on only for a deliberately shared instance or a test suite.
      */
     private boolean allowAdditionalUsers = false;
+    /**
+     * A new account proves its email address with an emailed link before the address is trusted
+     * for invitations or the super admin role (JZ-14). Signing in does not wait for it. Turn off
+     * only on a machine that cannot send mail; new accounts are then trusted as before.
+     */
+    private boolean verifyEmail = true;
+    /** How long an emailed verification link works. */
+    private Duration verificationLinkLifetime = Duration.ofDays(2);
+    public boolean isVerifyEmail() { return verifyEmail; }
+    public void setVerifyEmail(boolean v) { this.verifyEmail = v; }
+    public Duration getVerificationLinkLifetime() { return verificationLinkLifetime; }
+    public void setVerificationLinkLifetime(Duration v) { this.verificationLinkLifetime = v; }
     public boolean isAllowAdditionalUsers() { return allowAdditionalUsers; }
     public void setAllowAdditionalUsers(boolean v) { this.allowAdditionalUsers = v; }
   }

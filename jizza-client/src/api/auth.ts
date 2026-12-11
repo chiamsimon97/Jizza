@@ -57,6 +57,13 @@ export const authApi = {
   revokeSession: (sessionId: string) =>
     api.delete<void>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`),
 
+  /** The emailed confirmation link's token (it travels after #, so no server log sees it). */
+  verifyEmail: (token: string) =>
+    api.post<{ message: string }>('/api/auth/verify-email', { token }),
+
+  resendVerification: () =>
+    api.post<{ message: string }>('/api/auth/verify-email/resend', {}),
+
   requestReset: (email: string) =>
     api.post<void>('/api/auth/recover', { email }),
 

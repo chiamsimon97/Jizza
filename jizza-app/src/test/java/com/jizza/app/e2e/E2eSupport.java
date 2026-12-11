@@ -94,6 +94,8 @@ public abstract class E2eSupport {
     // suite switches two-step enforcement on where that is what it is testing.
     registry.add("jizza.security.registration.allow-additional-users", () -> "true");
     registry.add("jizza.security.mfa.required", () -> "false");
+    // Test users cannot open an emailed confirmation link; they are trusted at sign-up, as before.
+    registry.add("jizza.security.registration.verify-email", () -> "false");
     // Every test in the suite calls from 127.0.0.1, so the per-address auth rate limit would
     // trip on cross-test traffic rather than on anything the tests are asserting. Per-account
     // lockout is left at its real value, which is what the lockout test exercises.

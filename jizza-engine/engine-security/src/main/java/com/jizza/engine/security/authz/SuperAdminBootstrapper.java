@@ -37,7 +37,9 @@ public class SuperAdminBootstrapper {
   public void apply() {
     String email = props.getSuperAdmin().getEmail().trim();
     for (UserEntity u : users.findAll()) {
-      boolean should = !email.isEmpty() && u.getEmail().equalsIgnoreCase(email);
+      // Granted by address, so only to an account that has proven it owns that address.
+      boolean should = !email.isEmpty() && u.getEmail().equalsIgnoreCase(email)
+          && u.getEmailVerifiedAt() != null;
       boolean is = u.getPlatformRole() == PlatformRole.SUPER_ADMIN;
       if (should == is) continue;
       u.setPlatformRole(should ? PlatformRole.SUPER_ADMIN : PlatformRole.NONE);
