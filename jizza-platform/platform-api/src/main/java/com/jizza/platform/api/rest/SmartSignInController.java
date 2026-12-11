@@ -183,7 +183,7 @@ public class SmartSignInController {
 
   private DeviceAgentGateway.Owned personalOwner(DeviceAgentGateway.Caller caller) {
     return devices.personalOwner(caller).orElseThrow(() -> new AuthException("device_not_personal",
-        "Only a phone paired by a person can approve a sign-in"));
+        "Only your own phone, allowed to answer approvals, can approve a sign-in"));
   }
 
   private static String deviceOf(HttpServletRequest request) {

@@ -71,8 +71,9 @@ public interface DeviceAgentGateway {
   record Owned(UUID userId, String name) {}
 
   /**
-   * The person who paired this device, when a person did. Empty for a shared machine enrolled with a
-   * token, which belongs to no one and so can approve no one's sign-in.
+   * The person who paired this device, when the device may approve a sign-in for them: a person's
+   * own phone whose access level allows approvals. Empty for a shared machine enrolled with a token,
+   * a browser extension, a desktop agent, or a phone set to view only.
    */
   default java.util.Optional<Owned> personalOwner(Caller caller) {
     return java.util.Optional.empty();

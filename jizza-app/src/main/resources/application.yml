@@ -368,6 +368,9 @@ jizza:
   # they next check in. JIZZA_FCM_CREDENTIALS is the path to the Firebase service account key
   # (a JSON file kept outside the repository). See docs/agent-protocol-v1.md section 8.
   devices:
+    # An approval sent over the device protocol must be signed with the device key. Set true only to
+    # let an older Android app (which sends unsigned answers) keep approving from its inbox.
+    allow-unsigned-answer-approvals: ${JIZZA_DEVICE_UNSIGNED_APPROVALS:false}
     push:
       fcm:
         credentials-file: ${JIZZA_FCM_CREDENTIALS:}

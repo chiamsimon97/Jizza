@@ -160,7 +160,8 @@ public class AgentGatewayService implements DeviceAgentGateway {
     JsonNode body = envelope.path("body").isObject() ? envelope.get("body") : Json.obj();
     hub.touch(caller.deviceId(), null);
     try {
-      return handle(caller, type, body, replyTo);
+      boolean signed = envelope.path("sig").isTextual() && !envelope.path("sig").asText().isBlank();
+      return handle(caller, type, body, replyTo, signed);
     } catch (AuthException e) {
       return Protocol.error(caller.deviceId(), replyTo, Protocol.Errors.UNAUTHORIZED, e.getMessage());
     } catch (NotFoundException e) {
@@ -170,7 +171,9 @@ public class AgentGatewayService implements DeviceAgentGateway {
     }
   }
 
-  private JsonNode handle(Caller caller, String type, JsonNode body, String replyTo) {
+  /** @param signed the envelope carried a signature that checked out against the device key */
+  private JsonNode handle(Caller caller, String type, JsonNode body, String replyTo,
+                          boolean signed) {
     UUID deviceId = caller.deviceId();
     switch (type) {
       case Protocol.HELLO -> {
@@ -227,7 +230,7 @@ public class AgentGatewayService implements DeviceAgentGateway {
         return Protocol.ack(deviceId, replyTo);
       }
       case Protocol.ANSWER -> {
-        answer(caller, body);
+        answer(caller, body, signed);
         return Protocol.ack(deviceId, replyTo);
       }
       case Protocol.LOG -> {
@@ -242,13 +245,19 @@ public class AgentGatewayService implements DeviceAgentGateway {
   }
 
   /**
-   * An answer to an inbox item, from a phone. Only the device's own person can answer, and an
-   * approval must come with the phone's biometric check, as the web app asks for a fresh sign-in.
+   * An answer to an inbox item, from a phone. Only the device's own person can answer, only while
+   * the phone's access level lets it answer approvals (the same rule as the signed phone API), and
+   * an approval must arrive in a message signed with the device key. The message's
+   * {@code biometric} flag is the app's own claim, so on its own it proves nothing.
    */
-  private void answer(Caller caller, JsonNode body) {
+  private void answer(Caller caller, JsonNode body, boolean signed) {
     DeviceEntity device = devices.findById(caller.deviceId()).orElseThrow();
     if (device.getOwnerUserId() == null) {
       throw new AuthException("A shared device cannot answer for a person");
+    }
+    if (!com.jizza.engine.api.device.PhoneAccess.from(device.getPhoneAccess())
+        .allows(com.jizza.engine.api.device.PhoneAccess.APPROVE)) {
+      throw new AuthException("This phone is set to view only, so it cannot answer approvals");
     }
     UUID notificationId = UUID.fromString(body.path("notificationId").asText());
     NotificationBus bus = notifications.getIfAvailable();
@@ -262,6 +271,10 @@ public class AgentGatewayService implements DeviceAgentGateway {
       case "approve" -> {
         if (!body.path("biometric").asBoolean(false)) {
           throw new AuthException("Approving from a device needs its fingerprint or face check");
+        }
+        if (!signed && !props.isAllowUnsignedAnswerApprovals()) {
+          throw new AuthException("Approvals from a device must be signed with its key. "
+              + "Update the Jizza app, or approve in the app's Approvals screen or the web app.");
         }
         yield Answer.approve();
       }
@@ -381,8 +394,13 @@ public class AgentGatewayService implements DeviceAgentGateway {
 
   @Override
   public java.util.Optional<Owned> personalOwner(Caller caller) {
+    // Signing a browser in is at least as strong as approving: only a person's own phone (not the
+    // browser extension or a desktop agent) whose access level allows approvals may do it.
     return devices.findById(caller.deviceId())
         .filter(d -> d.getOwnerUserId() != null)
+        .filter(d -> com.jizza.engine.api.device.DevicePlatform.from(d.getPlatform()).phone())
+        .filter(d -> com.jizza.engine.api.device.PhoneAccess.from(d.getPhoneAccess())
+            .allows(com.jizza.engine.api.device.PhoneAccess.APPROVE))
         .map(d -> new Owned(d.getOwnerUserId(), d.getName()));
   }
 
