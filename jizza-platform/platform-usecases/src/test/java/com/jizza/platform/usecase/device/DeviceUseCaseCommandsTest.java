@@ -103,4 +103,24 @@ class DeviceUseCaseCommandsTest {
     verify(commands).cancel(bobsCommandId, "Cancelled in Settings");
     assertThat(useCase.file(access, sharedId, bobsFileId).id()).isEqualTo(bobsFileId);
   }
+
+  @Test
+  void aMemberSeesOnlyLogLinesAboutTheirOwnCommandsAndTheDeviceItself() {
+    UUID alicesCommandId = UUID.randomUUID();
+    DeviceCommandDto alices = mock(DeviceCommandDto.class);
+    when(alices.userId()).thenReturn(alice);
+    when(commands.find(alicesCommandId)).thenReturn(Optional.of(alices));
+    java.time.Instant now = java.time.Instant.now();
+    var deviceLine = new Devices.DeviceLogLine(now, "info", "Connected", null);
+    var bobsLine = new Devices.DeviceLogLine(now, "info", "Typed bob's password", bobsCommandId);
+    var alicesLine = new Devices.DeviceLogLine(now, "info", "Opened alice's page", alicesCommandId);
+    when(devices.logs(sharedId, 200)).thenReturn(List.of(deviceLine, bobsLine, alicesLine));
+
+    assertThat(useCase.logs(new Access(alice, workspace), sharedId, 200))
+        .containsExactly(deviceLine, alicesLine);
+
+    when(permissions.isAllowed(alice, workspace, Permissions.DEVICE_MANAGE)).thenReturn(true);
+    assertThat(useCase.logs(new Access(alice, workspace), sharedId, 200))
+        .containsExactly(deviceLine, bobsLine, alicesLine);
+  }
 }

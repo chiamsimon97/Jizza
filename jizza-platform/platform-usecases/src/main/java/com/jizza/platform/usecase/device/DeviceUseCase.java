@@ -32,7 +32,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>On a shared device, the commands (their input and output), their files and cancelling them
  * belong to whoever sent them: other members see and touch only their own, unless they manage the
- * account's devices (JZ-29). Another member's command reads as missing.
+ * account's devices (JZ-29). Another member's command reads as missing, and the log lines about
+ * it are left out.
  */
 @Service
 public class DeviceUseCase {
@@ -172,7 +173,16 @@ public class DeviceUseCase {
   }
 
   public List<Devices.DeviceLogLine> logs(Access access, UUID deviceId, int limit) {
-    return devices.logs(visible(access, deviceId).id(), Math.max(1, Math.min(limit, 500)));
+    DeviceDto device = visible(access, deviceId);
+    List<Devices.DeviceLogLine> lines = devices.logs(device.id(), Math.max(1, Math.min(limit, 500)));
+    if (seesEveryCommand(access, device)) return lines;
+    // On a shared device, a line about a command shows only to whoever sent that command; lines
+    // about the device itself (connecting, updating) show to everyone who sees the device.
+    Map<UUID, Boolean> mine = new java.util.HashMap<>();
+    return lines.stream()
+        .filter(l -> l.commandId() == null
+            || mine.computeIfAbsent(l.commandId(), id -> sentBy(access, id)))
+        .toList();
   }
 
   /** Sends a ping and waits a few seconds, so the person sees the round trip work. */
