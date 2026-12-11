@@ -1,7 +1,9 @@
 # Jizza — application configuration.
 #
-# Nothing secret lives in this file. Every credential is an environment variable with no default,
-# so a missing one fails loudly at startup rather than silently running with a placeholder.
+# Nothing secret lives in this file. Credentials come from environment variables. A few have
+# development defaults (the database password, plain-HTTP cookies, any extension origin) so a laptop
+# runs with no setup; a production server (JIZZA_PRODUCTION=true, the prod profile, or
+# jizza.security.require-https) refuses to start until each is replaced.
 
 spring:
   application:
@@ -102,6 +104,8 @@ jizza:
       webhook-secret: ${JIZZA_TELEGRAM_WEBHOOK_SECRET:}
   # Development setup. Off in production, where startup is refused without the Public organization.
   development: ${JIZZA_DEVELOPMENT:false}
+  # Production: refuse to start with the development defaults above (see ProductionSafetyCheck).
+  production: ${JIZZA_PRODUCTION:false}
   # Jizza's own Public organization: the platform's account registry, created at startup for the
   # Super Admin. Every account is registered in it; people join only when made Admin or Developer.
   public-organization:
