@@ -114,4 +114,17 @@ class OpenApiToolGeneratorTest {
     assertThatThrownBy(() -> generator.parse(connectionId, empty.getBytes(StandardCharsets.UTF_8)))
         .isInstanceOf(ValidationException.class);
   }
+
+  @Test
+  void refusesReferencesToOtherFilesOrAddresses() {
+    for (String ref : new String[] {"http://169.254.169.254/latest/meta-data/x.json",
+        "http://127.0.0.1:8081/actuator/info", "file:///etc/hosts", "other.yaml#/Pet"}) {
+      String doc = "{\"openapi\":\"3.0.0\",\"info\":{\"title\":\"t\",\"version\":\"1\"},"
+          + "\"paths\":{\"/a\":{\"get\":{\"operationId\":\"a\",\"responses\":{\"200\":"
+          + "{\"description\":\"ok\",\"content\":{\"application/json\":{\"schema\":"
+          + "{\"$ref\":\"" + ref + "\"}}}}}}}}}";
+      assertThatThrownBy(() -> generator.parse(connectionId, doc.getBytes(StandardCharsets.UTF_8)))
+          .as(ref).isInstanceOf(ValidationException.class).hasMessageContaining("refers to");
+    }
+  }
 }

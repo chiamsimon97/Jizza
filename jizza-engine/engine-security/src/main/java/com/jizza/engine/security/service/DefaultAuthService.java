@@ -203,12 +203,15 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
       throw new AuthException("Invalid email or password");
     }
 
-    user.setFailedLogins(0);
+    // With two-step sign-in the password is only half the answer: the failure count carries on
+    // into the code check and is cleared only when that passes too. Clearing it here let every
+    // wrong code be followed by a fresh password, so the lockout never triggered.
+    if (!user.isMfaEnabled()) user.setFailedLogins(0);
     user.setStatus(UserStatus.ACTIVE);
     user.setLockedUntil(null);
     user.setLastLoginAt(Instant.now());
     users.save(user);
-    throttle.reset("account:" + email.toLowerCase(java.util.Locale.ROOT));
+    if (!user.isMfaEnabled()) throttle.reset("account:" + email.toLowerCase(java.util.Locale.ROOT));
 
     if (user.isMfaEnabled()) {
       audit.record(user.getId(), ActorType.USER, user.getId(), "auth.login.password_ok", email, null);
@@ -245,6 +248,9 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
       attempts.recordRefusal(userId, "auth.mfa.failed", user.getEmail());
       throw new AuthException("That verification code is not valid");
     }
+    user.setFailedLogins(0);
+    users.save(user);
+    throttle.reset("account:" + user.getEmail().toLowerCase(java.util.Locale.ROOT));
     IssuedSession issued = sessions.create(userId, device, ip, true, startingWorkspace(userId));
     audit.record(userId, ActorType.USER, userId, "auth.mfa.verified", user.getEmail(),
         Json.obj().put("sessionId", issued.session().getId().toString())

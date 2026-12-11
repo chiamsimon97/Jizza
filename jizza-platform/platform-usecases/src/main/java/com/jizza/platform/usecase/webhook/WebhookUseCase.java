@@ -5,7 +5,11 @@ import com.jizza.engine.api.audit.AuditLog;
 import com.jizza.engine.api.dto.WebhookSubscriptionDto;
 import com.jizza.engine.api.enums.ActorType;
 import com.jizza.engine.api.error.NotFoundException;
+import com.jizza.engine.api.connector.ConnectionStore;
 import com.jizza.engine.api.webhook.WebhookRegistry;
+import com.jizza.engine.api.workflow.WorkflowRegistry;
+import com.jizza.engine.api.workspace.WorkspaceDirectory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -26,10 +30,17 @@ public class WebhookUseCase {
 
   private final WebhookRegistry webhooks;
   private final AuditLog audit;
+  private final WorkflowRegistry workflows;
+  private final ConnectionStore connections;
+  private final WorkspaceDirectory directory;
 
-  public WebhookUseCase(WebhookRegistry webhooks, AuditLog audit) {
+  public WebhookUseCase(WebhookRegistry webhooks, AuditLog audit, WorkflowRegistry workflows,
+                        ConnectionStore connections, WorkspaceDirectory directory) {
     this.webhooks = webhooks;
     this.audit = audit;
+    this.workflows = workflows;
+    this.connections = connections;
+    this.directory = directory;
   }
 
   @Transactional(readOnly = true)
@@ -40,8 +51,25 @@ public class WebhookUseCase {
   @Transactional
   public WebhookSubscriptionDto subscribe(UUID userId, UUID connectionId, UUID workflowId,
                                           JsonNode verifyConfig) {
+    // A public endpoint starts the workflow as its owner, so only the owner may point one at it.
+    // Someone else's workflow or connection is reported as missing, never as forbidden.
+    if (workflowId != null) {
+      workflows.find(workflowId).filter(w -> userId.equals(w.userId()))
+          .orElseThrow(() -> new NotFoundException("Workflow", workflowId));
+    }
+    if (connectionId != null) {
+      connections.find(connectionId)
+          .filter(c -> userId.equals(c.userId())
+              || (c.workspaceId() != null && directory.membership(c.workspaceId(), userId).isPresent()))
+          .orElseThrow(() -> new NotFoundException("Connection", connectionId));
+    }
+    // The server decides which version a delivery runs (the current one), never the caller.
+    JsonNode config = verifyConfig;
+    if (config != null && config.isObject() && config.has("version")) {
+      config = ((ObjectNode) config.deepCopy()).without("version");
+    }
     WebhookSubscriptionDto subscription = webhooks.subscribe(userId, connectionId, workflowId,
-        verifyConfig);
+        config);
     audit.record(userId, ActorType.USER, null, "webhook.subscribed",
         workflowId == null ? null : workflowId.toString(), null);
     return subscription;
