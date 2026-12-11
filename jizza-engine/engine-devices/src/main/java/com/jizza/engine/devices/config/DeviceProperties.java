@@ -11,6 +11,14 @@ public class DeviceProperties {
 
   /** How often devices send a heartbeat; three missed ones mark a device offline. */
   private Duration heartbeat = Duration.ofSeconds(30);
+  /** A device socket that has not signed in by then is closed. */
+  private Duration socketSignInTimeout = Duration.ofSeconds(15);
+  /**
+   * A signed-in device socket that sends nothing for this long is closed. Devices send a heartbeat
+   * at least every {@link #heartbeat} (the browser agent every 20 seconds), so this is ten missed
+   * beats; the device reconnects on its own if it is still alive.
+   */
+  private Duration socketIdleTimeout = Duration.ofMinutes(5);
   /** How long an access token from a challenge sign-in lasts. */
   private Duration tokenTtl = Duration.ofMinutes(15);
   private Duration pairingTtl = Duration.ofMinutes(10);
@@ -46,6 +54,10 @@ public class DeviceProperties {
 
   public Duration getHeartbeat() { return heartbeat; }
   public void setHeartbeat(Duration heartbeat) { this.heartbeat = heartbeat; }
+  public Duration getSocketSignInTimeout() { return socketSignInTimeout; }
+  public void setSocketSignInTimeout(Duration value) { this.socketSignInTimeout = value; }
+  public Duration getSocketIdleTimeout() { return socketIdleTimeout; }
+  public void setSocketIdleTimeout(Duration value) { this.socketIdleTimeout = value; }
   public Duration getTokenTtl() { return tokenTtl; }
   public void setTokenTtl(Duration tokenTtl) { this.tokenTtl = tokenTtl; }
   public Duration getPairingTtl() { return pairingTtl; }
