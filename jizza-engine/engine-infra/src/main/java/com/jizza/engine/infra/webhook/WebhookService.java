@@ -7,6 +7,7 @@ import com.jizza.engine.api.dto.WebhookSubscriptionDto;
 import com.jizza.engine.api.enums.ActorType;
 import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.error.RateLimitedException;
+import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.webhook.WebhookRegistry;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.api.workflow.WorkflowEngine;
@@ -79,6 +80,7 @@ public class WebhookService implements WebhookRegistry {
   /** Signatures already accepted inside the timestamp window, with when they stop mattering. */
   private final Map<String, Long> seenSignatures = new ConcurrentHashMap<>();
   private Clock clock = Clock.systemUTC();
+  private boolean allowUnsignedNew;
 
   public WebhookService(WebhookSubscriptionRepository subscriptions, InboundEventRepository events,
                         EncryptionService encryption, ObjectProvider<WorkflowEngine> workflowEngine,
@@ -100,6 +102,16 @@ public class WebhookService implements WebhookRegistry {
     this.audit = audit;
   }
 
+  /**
+   * Whether a new endpoint may be created without a signing secret. Off by default: the URL alone
+   * is then the only credential. Endpoints created before this rule keep working, shown as
+   * unsigned.
+   */
+  @Value("${jizza.webhooks.allow-unsigned-new:false}")
+  public void setAllowUnsignedNew(boolean allowUnsignedNew) {
+    this.allowUnsignedNew = allowUnsignedNew;
+  }
+
   /** For tests: the clock that signed timestamps are checked against. */
   void setClock(Clock clock) {
     this.clock = clock;
@@ -109,6 +121,11 @@ public class WebhookService implements WebhookRegistry {
   @Transactional
   public WebhookSubscriptionDto subscribe(UUID userId, UUID connectionId, UUID workflowId,
                                           JsonNode verifyConfig) {
+    if (!allowUnsignedNew && !signed(verifyConfig)) {
+      throw new ValidationException("A new webhook endpoint needs a signing secret, for example "
+          + "{\"type\":\"hmac_sha256\",\"header\":\"X-Signature\",\"secret\":\"...\"}, so "
+          + "that only the service you connect can send to it");
+    }
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
 
@@ -158,6 +175,12 @@ public class WebhookService implements WebhookRegistry {
     }
 
     throttle(subscription.getId());
+    // A secret saved in plain text before secrets were sealed is sealed now, on first use.
+    JsonNode sealed = sealSecret(subscription.getVerifyConfig());
+    if (sealed != subscription.getVerifyConfig()) {
+      subscription.setVerifyConfig(sealed);
+      subscriptions.save(subscription);
+    }
 
     boolean verified = verify(subscription, rawBody, headers);
 
@@ -293,6 +316,13 @@ public class WebhookService implements WebhookRegistry {
     }
   }
 
+  /** A config that checks a signature with a secret of its own. */
+  static boolean signed(JsonNode config) {
+    return config != null && "hmac_sha256".equalsIgnoreCase(config.path("type").asText(""))
+        && (config.hasNonNull("secretEncrypted")
+            || !config.path("secret").asText("").isBlank());
+  }
+
   /** The signing secret is kept encrypted; the plain value never reaches the database. */
   private JsonNode sealSecret(JsonNode verifyConfig) {
     if (!(verifyConfig instanceof ObjectNode o) || !o.hasNonNull("secret")) return verifyConfig;
@@ -323,7 +353,8 @@ public class WebhookService implements WebhookRegistry {
 
   private static WebhookSubscriptionDto toDto(WebhookSubscriptionEntity e) {
     return new WebhookSubscriptionDto(e.getId(), e.getUserId(), e.getConnectionId(),
-        e.getWorkflowId(), e.getEndpointToken(), Boolean.TRUE.equals(e.getEnabled()));
+        e.getWorkflowId(), e.getEndpointToken(), Boolean.TRUE.equals(e.getEnabled()),
+        signed(e.getVerifyConfig()));
   }
 
   /** A webhook body is untrusted; store it as JSON where possible and as text otherwise. */

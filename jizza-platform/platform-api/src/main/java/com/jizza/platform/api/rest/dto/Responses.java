@@ -31,7 +31,9 @@ public final class Responses {
 
   public record ChainVerification(boolean intact, UUID firstBrokenEntryId, long entries) {}
 
-  public record WebhookEndpoint(UUID id, String url, UUID workflowId, boolean enabled) {}
+  /** @param unsigned an older endpoint that takes deliveries without a signature */
+  public record WebhookEndpoint(UUID id, String url, UUID workflowId, boolean enabled,
+                                boolean unsigned) {}
 
   /** What a sign-up link's invitation shows before the account exists. */
   public record InvitationPreview(String email, String workspaceName) {}

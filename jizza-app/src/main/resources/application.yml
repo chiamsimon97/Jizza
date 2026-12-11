@@ -343,6 +343,13 @@ jizza:
       allow-plain-http: false
       allow-hosts: ${JIZZA_EGRESS_ALLOW_HOSTS:}
 
+  # Inbound webhooks. A new endpoint needs a signing secret unless this is on; older endpoints
+  # without one keep working and are shown as unsigned. Each endpoint takes this many deliveries
+  # a minute.
+  webhooks:
+    allow-unsigned-new: ${JIZZA_WEBHOOKS_ALLOW_UNSIGNED:false}
+    per-endpoint-per-minute: 120
+
   scheduler:
     enabled: true
     default-timezone: ${JIZZA_TIMEZONE:Asia/Kolkata}

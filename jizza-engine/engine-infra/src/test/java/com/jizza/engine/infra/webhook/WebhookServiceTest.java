@@ -54,6 +54,8 @@ class WebhookServiceTest {
     });
     when(subscriptions.findByEndpointToken(any())).thenAnswer(inv -> subscriptionRows.stream()
         .filter(s -> s.getEndpointToken().equals(inv.getArgument(0))).findFirst());
+    when(subscriptions.findByUserId(any())).thenAnswer(inv -> subscriptionRows.stream()
+        .filter(s -> s.getUserId().equals(inv.getArgument(0))).toList());
     when(subscriptions.findById(any())).thenAnswer(inv -> subscriptionRows.stream()
         .filter(s -> s.getId().equals(inv.getArgument(0))).findFirst());
 
@@ -88,6 +90,49 @@ class WebhookServiceTest {
 
     service = new WebhookService(subscriptions, events, encryption, engineProvider,
         mock(AuditLog.class), registryProvider);
+    // Most cases here are about delivery, so they may use endpoints without a secret, as older
+    // endpoints do; the rule for new ones is tested on its own below.
+    service.setAllowUnsignedNew(true);
+  }
+
+  @Test
+  void aNewEndpointNeedsASigningSecret() {
+    service.setAllowUnsignedNew(false);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        service.subscribe(userId, null, workflowId, null))
+        .isInstanceOf(com.jizza.engine.api.error.ValidationException.class)
+        .hasMessageContaining("signing secret");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        service.subscribe(userId, null, workflowId, Json.obj().put("type", "hmac_sha256")))
+        .isInstanceOf(com.jizza.engine.api.error.ValidationException.class);
+    assertThat(subscribeSigned().signed()).isTrue();
+  }
+
+  @Test
+  void anOlderUnsignedEndpointKeepsWorkingAndIsFlaggedUnsigned() {
+    var old = service.subscribe(userId, null, workflowId, null);
+    service.setAllowUnsignedNew(false);
+
+    assertThat(service.receive(old.endpointToken(), "{}", Map.of()).accepted()).isTrue();
+    assertThat(service.list(userId)).singleElement()
+        .satisfies(e -> assertThat(e.signed()).isFalse());
+  }
+
+  @Test
+  void aSecretSavedInPlainTextIsSealedOnItsNextDelivery() {
+    var subscription = subscribeSigned();
+    // As a row saved before secrets were sealed.
+    subscriptionRows.get(0).setVerifyConfig(Json.obj().put("type", "hmac_sha256")
+        .put("header", "X-Signature").put("secret", SECRET).put("prefix", "sha256="));
+    String body = "{\"id\":1}";
+
+    assertThat(service.receive(subscription.endpointToken(), body,
+        Map.of("x-signature", sign(body))).accepted()).isTrue();
+
+    var stored = subscriptionRows.get(0).getVerifyConfig();
+    assertThat(stored.has("secret")).isFalse();
+    assertThat(stored.hasNonNull("secretEncrypted")).isTrue();
   }
 
   private com.jizza.engine.api.workflow.WorkflowRegistry registry;
