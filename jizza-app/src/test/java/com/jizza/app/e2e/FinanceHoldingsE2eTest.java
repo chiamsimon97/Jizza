@@ -42,12 +42,9 @@ class FinanceHoldingsE2eTest extends E2eSupport {
     assertThat(api.post("/api/auth/login", Map.of("email", email, "password", PASSWORD)).ok()).isTrue();
     account = ok(api.post("/api/finance/accounts", Map.of("kind", "demat", "provider", "Example Broker",
         "nickname", "Demat"))).path("id").asText();
-    // The shared catalogue may already have it from another test run.
-    JsonNode found = ok(api.get("/api/finance/instruments?q=INE040A01034"));
-    hdfc = found.isEmpty()
-        ? ok(api.post("/api/finance/instruments", Map.of("name", "HDFC Bank", "isin", "INE040A01034",
-            "symbol", "HDFCBANK", "exchange", "NSE", "type", "stock", "assetClass", "equity"))).path("id").asText()
-        : found.get(0).path("id").asText();
+    // An instrument typed in by hand has a name only, and is this user's alone (JZ-35).
+    hdfc = ok(api.post("/api/finance/instruments", Map.of("name", "HDFC Bank", "type", "stock",
+        "assetClass", "equity"))).path("id").asText();
   }
 
   private JsonNode ok(ApiClient.Result r) {
@@ -195,11 +192,15 @@ class FinanceHoldingsE2eTest extends E2eSupport {
   }
 
   @Test
-  void anInstrumentSomeoneElseAddedCannotBeChanged() {
-    var change = api.patch("/api/finance/instruments/" + hdfc, Map.of("capBucket", "small"));
-    // Either another run added it (not ours) or we did and nobody else holds it yet.
-    JsonNode mine = ok(api.get("/api/finance/instruments?q=HDFCBANK"));
-    if (!mine.get(0).path("yours").asBoolean()) assertThat(change.status()).isEqualTo(404);
-    assertThat(mine.get(0).has("addedBy")).isFalse();
+  void anInstrumentAddedByHandIsYoursAloneAndCarriesNoListedKey() {
+    var keyed = api.post("/api/finance/instruments", Map.of("name", "HDFC Bank", "isin", "INE040A01034"));
+    assertThat(keyed.status()).isEqualTo(400);
+    JsonNode found = ok(api.get("/api/finance/instruments?q=HDFC%20Bank"));
+    boolean ours = false;
+    for (JsonNode i : found) {
+      assertThat(i.has("addedBy")).isFalse();
+      if (i.path("id").asText().equals(hdfc)) ours = i.path("yours").asBoolean();
+    }
+    assertThat(ours).isTrue();
   }
 }

@@ -10,6 +10,7 @@ import com.jizza.engine.api.finance.FinanceMarket;
 import com.jizza.engine.api.finance.FinanceRecords;
 import com.jizza.engine.api.tool.ToolResult;
 import com.jizza.engine.api.util.Json;
+import com.jizza.platform.usecase.finance.market.InstrumentService;
 import com.jizza.platform.usecase.finance.health.HouseholdLoader;
 import com.jizza.platform.usecase.finance.ledger.EarmarkService;
 import com.jizza.platform.usecase.finance.ledger.TaxLotLedger;
@@ -166,7 +167,9 @@ public class OrderService {
       var goal = records.get("fin_plan", owner, in.goalId()).orElse(null);
       if (goal == null || HouseholdLoader.isUnassigned(goal)) throw new NotFoundException("Goal", in.goalId());
     }
-    ObjectNode ins = market.instrument(in.instrumentId()).orElseThrow(() -> new NotFoundException("Instrument", in.instrumentId()));
+    ObjectNode ins = market.instrument(in.instrumentId())
+        .filter(i -> InstrumentService.mineOrShared(i, owner))
+        .orElseThrow(() -> new NotFoundException("Instrument", in.instrumentId()));
     String name = ins.path("name").asText("");
     String symbol = ins.hasNonNull("symbol") ? ins.get("symbol").asText()
         : SYMBOL.matcher(name).matches() ? name : null;

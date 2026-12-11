@@ -145,7 +145,7 @@ class CrossAccountIsolationE2eTest extends E2eSupport {
     assertThat(demat.ok()).as(demat.body()).isTrue();
     owned.put("/api/finance/holdings/", demat.json().path("id").asText());
     String isin = "INX" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase() + "1";
-    var instrument = owner.post("/api/finance/instruments", Map.of("name", "Owner's fund " + isin, "isin", isin,
+    var instrument = owner.post("/api/finance/instruments", Map.of("name", "Owner's fund " + isin,
         "type", "mf", "assetClass", "equity"));
     assertThat(instrument.ok()).as(instrument.body()).isTrue();
     owned.put("/api/finance/instruments/", instrument.json().path("id").asText());
