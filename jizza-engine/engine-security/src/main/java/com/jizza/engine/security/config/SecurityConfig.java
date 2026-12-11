@@ -121,6 +121,9 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
             .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+            // Every other actuator endpoint (metrics) is the super admin's, after two-step.
+            .requestMatchers("/actuator/**").hasRole(
+                com.jizza.engine.security.session.SessionAuthenticationFilter.OPERATOR)
             .anyRequest().authenticated())
         .httpBasic(basic -> basic.disable())
         .formLogin(form -> form.disable())

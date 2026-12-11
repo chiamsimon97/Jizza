@@ -627,6 +627,6 @@ class AuthAndSecurityE2eTest extends E2eSupport {
   @Test
   void healthAndMetricsAreLive() {
     assertThat(api.get("/actuator/health").json().path("status").asText()).isEqualTo("UP");
-    assertThat(api.get("/actuator/metrics").status()).isIn(200, 401);
+    assertThat(api.get("/actuator/metrics").status()).isIn(401, 403);
   }
 }

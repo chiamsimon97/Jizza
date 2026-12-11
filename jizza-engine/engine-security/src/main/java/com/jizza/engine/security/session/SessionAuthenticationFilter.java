@@ -22,12 +22,18 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
   private final SessionCookies cookies;
   private final SessionService sessions;
   private final com.jizza.engine.security.authz.ActiveWorkspaceResolver workspaces;
+  private final com.jizza.engine.persistence.repository.UserRepository users;
+
+  /** The authority that may read metrics and health details (management.endpoint.health.roles). */
+  public static final String OPERATOR = "OPERATOR";
 
   public SessionAuthenticationFilter(SessionCookies cookies, SessionService sessions,
-                                     com.jizza.engine.security.authz.ActiveWorkspaceResolver workspaces) {
+                                     com.jizza.engine.security.authz.ActiveWorkspaceResolver workspaces,
+                                     com.jizza.engine.persistence.repository.UserRepository users) {
     this.cookies = cookies;
     this.sessions = sessions;
     this.workspaces = workspaces;
+    this.users = users;
   }
 
   @Override
@@ -40,10 +46,25 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
             var principal = new JizzaPrincipal(session.getUserId(), session.getId(),
                 session.getStepUpAt(), session.isMfaSatisfied(), workspaces.resolve(session));
             var auth = new UsernamePasswordAuthenticationToken(principal, null,
-                List.of(new SimpleGrantedAuthority("ROLE_USER")));
+                operator(request, principal)
+                    ? List.of(new SimpleGrantedAuthority("ROLE_USER"),
+                        new SimpleGrantedAuthority("ROLE_" + OPERATOR))
+                    : List.of(new SimpleGrantedAuthority("ROLE_USER")));
             SecurityContextHolder.getContext().setAuthentication(auth);
           });
     }
     chain.doFilter(request, response);
+  }
+
+  /**
+   * Metrics and health details are for the super admin only, and only from a session that passed
+   * two-step sign-in. Looked up only for the actuator's paths, so other requests cost nothing more.
+   */
+  boolean operator(HttpServletRequest request, JizzaPrincipal principal) {
+    String path = request.getRequestURI().substring(request.getContextPath().length());
+    if (!path.startsWith("/actuator/") || !principal.mfaSatisfied()) return false;
+    return users.findById(principal.userId())
+        .map(u -> u.getPlatformRole() == com.jizza.engine.api.enums.PlatformRole.SUPER_ADMIN)
+        .orElse(false);
   }
 }

@@ -72,6 +72,9 @@ management:
       probes:
         enabled: true
       show-details: when-authorized
+      # "Authorized" means the super admin, from a session that passed two-step sign-in
+      # (SessionAuthenticationFilter.OPERATOR). Everyone else sees only UP or DOWN.
+      roles: OPERATOR
   metrics:
     tags:
       application: jizza

@@ -262,10 +262,8 @@ class PlatformE2eTest extends E2eSupport {
     assertThat(health.ok()).as(health.body()).isTrue();
     assertThat(health.json().path("status").asText()).isEqualTo("UP");
 
-    var metrics = api.get("/actuator/metrics");
-    assertThat(metrics.ok()).as(metrics.body()).isTrue();
-    assertThat(metrics.json().path("names").toString())
-        .contains("jvm.memory.used").contains("http.server.requests");
+    // Metrics are the super admin's (after two-step sign-in), not every signed-in person's.
+    assertThat(api.get("/actuator/metrics").status()).isEqualTo(403);
 
     // Operational endpoints are not public: only the probes are.
     var anonymous = new ApiClient(port);

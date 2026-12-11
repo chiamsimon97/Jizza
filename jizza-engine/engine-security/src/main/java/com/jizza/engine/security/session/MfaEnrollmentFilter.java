@@ -44,6 +44,8 @@ public class MfaEnrollmentFilter extends OncePerRequestFilter {
 
   private static boolean exempt(HttpServletRequest request) {
     String path = request.getRequestURI().substring(request.getContextPath().length());
-    return path.startsWith("/api/auth/") || path.startsWith("/actuator/");
+    // Only the public health summary and info are exempt; metrics need two-step like the rest.
+    return path.startsWith("/api/auth/") || path.startsWith("/actuator/health")
+        || path.equals("/actuator/info");
   }
 }
