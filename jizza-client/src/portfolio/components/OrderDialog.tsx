@@ -12,6 +12,7 @@ import { formatDay } from './AsOf'
 import { AmountField, SelectField } from './Fields'
 import { Money } from './Money'
 import { Pill, Row } from './Panel'
+import { safeHref } from '@/lib/safeHref'
 
 const TERM = { st: 'Short term', lt: 'Long term' }
 
@@ -135,7 +136,7 @@ export function OrderDialog({ accountId: fixedAccount, instrumentId, name, side:
             <div className="flex flex-col gap-2">
               <p className="text-sm text-gray-600 dark:text-gray-300">{p.whyNot}</p>
               <div className="flex flex-wrap justify-end gap-2">
-                <a href={p.brokerUrl} target="_blank" rel="noreferrer noopener"
+                <a href={safeHref(p.brokerUrl)} target="_blank" rel="noreferrer noopener"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                   <ExternalLink className="h-4 w-4" aria-hidden />Open in my broker
                 </a>

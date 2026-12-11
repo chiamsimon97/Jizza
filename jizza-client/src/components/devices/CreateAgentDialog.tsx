@@ -11,6 +11,7 @@ import type { Device, DevicePairingCode } from '@/types'
 import {
   type InstallOs, type MacArch, LinuxIcon, WindowsIcon, detectMacArch, detectOs, hostOf,
 } from './platform'
+import { safeHref } from '@/lib/safeHref'
 
 function errorText(err: unknown) {
   return err instanceof Error ? err.message : 'That did not work'
@@ -207,8 +208,8 @@ function Downloads({ os, links, loading }: { os: InstallOs; links?: Record<strin
       {options.map((o, i) => (
         <span key={o.key}>
           {i > 0 && <span className="mx-1 text-gray-400">|</span>}
-          {links?.[o.key]
-            ? <a href={links[o.key]} target="_blank" rel="noreferrer" className="text-brand-600 underline hover:text-brand-700 dark:text-brand-400">{o.label}</a>
+          {safeHref(links?.[o.key])
+            ? <a href={safeHref(links?.[o.key])} target="_blank" rel="noreferrer" className="text-brand-600 underline hover:text-brand-700 dark:text-brand-400">{o.label}</a>
             : <span className="text-gray-400">{o.label}</span>}
         </span>
       ))}

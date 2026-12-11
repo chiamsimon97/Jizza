@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { channelsApi, CHOICE_LABEL, type ChannelChoice, type ChannelPending } from '@/api/channels'
+import { safeHref } from '@/lib/safeHref'
 
 const input = 'rounded-md border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-700 dark:bg-gray-900'
 const toLocal = (iso?: string | null) => {
@@ -50,7 +51,7 @@ export function ChannelsPage() {
               <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm dark:border-brand-800 dark:bg-brand-500/10">
                 <p>Send this code to <strong>@{telegram.botName ?? 'the Jizza bot'}</strong> from the Telegram account you want to link:</p>
                 <p className="my-2 font-mono text-lg tracking-widest" aria-label="Link code">/start {pending.code}</p>
-                {pending.openLink && <a className="text-brand-700 underline dark:text-brand-300" href={pending.openLink} target="_blank" rel="noreferrer">Open Telegram with the code filled in</a>}
+                {safeHref(pending.openLink) && <a className="text-brand-700 underline dark:text-brand-300" href={safeHref(pending.openLink)} target="_blank" rel="noreferrer">Open Telegram with the code filled in</a>}
                 <p className="mt-1 text-xs text-gray-500">The code works for 15 minutes. This page shows the chat once it's linked.</p>
                 <Button size="sm" variant="secondary" className="mt-2" onClick={() => { setPending(null); refresh() }}>I sent it</Button>
               </div>

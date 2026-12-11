@@ -23,6 +23,7 @@ import { useAuthorization } from '@/auth/useAuthorization'
 import { McpCatalogSection } from './McpCatalog'
 import { confirmAction } from '@/components/ui/confirm'
 import { NewItemsCard } from './McpNewItems'
+import { safeHref } from '@/lib/safeHref'
 
 export const MCP_AUTH_LABELS: Record<McpAuthType, string> = {
   NONE: 'No sign-in, or the server signs you in itself',
@@ -185,7 +186,7 @@ function NewMcpServerForm({ open, onClose, onCreated, preset, redirectUri }: {
             <code className="break-all rounded-lg bg-gray-100 px-3 py-2 text-xs text-gray-800 dark:bg-gray-800 dark:text-gray-200">{redirectUri}</code>
           </div>
         )}
-        {preset?.docsUrl && <a href={preset.docsUrl} target="_blank" rel="noreferrer" className="text-xs text-brand-600 hover:underline dark:text-brand-300">{preset.publisher}'s setup guide</a>}
+        {preset && safeHref(preset.docsUrl) && <a href={safeHref(preset.docsUrl)} target="_blank" rel="noreferrer" className="text-xs text-brand-600 hover:underline dark:text-brand-300">{preset.publisher}'s setup guide</a>}
         <Input label="Name" required value={value.name ?? ''} onChange={e => setValue({ ...value, name: e.target.value })} placeholder="Zerodha Kite"
           hint="Its tools reach agents as mcp_<name>__<tool>." />
         {!preset && <TransportFields value={value} onChange={setValue} />}
@@ -302,7 +303,9 @@ export function McpServerPage() {
     setAuthError(null)
     try {
       const { url } = await mcpApi.authorize(mcpId)
-      window.open(url, '_blank', 'noopener')
+      const safe = safeHref(url)
+      if (!safe) throw new Error('The sign-in link was not a web address.')
+      window.open(safe, '_blank', 'noopener')
     } catch (e) {
       setAuthError(errorText(e))
     }
