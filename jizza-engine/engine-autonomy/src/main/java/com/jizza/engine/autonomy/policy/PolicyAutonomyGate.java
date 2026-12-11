@@ -184,6 +184,21 @@ public class PolicyAutonomyGate implements AutonomyGate {
   @Override
   public Decision evaluate(GuardrailContext ctx) {
     Decision decision = evaluateRules(ctx);
+    // A workflow's agent step works on data strangers may have written, so it keeps to the tools
+    // it lists and asks before opening a site its workflow doesn't already use (JZ-09).
+    com.jizza.engine.api.autonomy.AgentStepScope.Frame step =
+        com.jizza.engine.api.autonomy.AgentStepScope.current();
+    if (step != null) {
+      if (!step.allowsTool(ctx.toolRef())) {
+        return decision.withRule(AutonomyRule.DENY, ctx.toolRef()
+            + " is not one of the tools this workflow step may use");
+      }
+      var site = step.newSite(ctx.args());
+      if (site.isPresent() && decision.rule().strictness() < AutonomyRule.ASK.strictness()) {
+        return decision.withRule(AutonomyRule.ASK, "This workflow step wants to open "
+            + site.get() + ", a site the workflow doesn't use, so it needs your approval");
+      }
+    }
     if (decision.rule().strictness() < AutonomyRule.ASK.strictness()
         && alwaysAsks(ctx)) {
       return decision.withRule(AutonomyRule.ASK,

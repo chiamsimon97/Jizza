@@ -459,6 +459,34 @@ class GuardrailsTest {
     assertThat(gate.evaluate(kai.getId(), "broker_holdings", null).allowed()).isTrue();
   }
 
+  // ── a workflow's agent step (JZ-09) ─────────────────────────────────────
+
+  @Test
+  void anAgentStepMayCallOnlyTheToolsItLists() {
+    var frame = new com.jizza.engine.api.autonomy.AgentStepScope.Frame(
+        List.of("notes_update"), java.util.Set.of());
+    try (var ignored = com.jizza.engine.api.autonomy.AgentStepScope.open(frame)) {
+      Decision d = gate.evaluate(kai.getId(), "broker_holdings", null);
+      assertThat(d.denied()).isTrue();
+      assertThat(d.reason()).contains("not one of the tools this workflow step may use");
+    }
+    assertThat(gate.evaluate(kai.getId(), "broker_holdings", null).allowed()).isTrue();
+  }
+
+  @Test
+  void anAgentStepAsksBeforeOpeningASiteItsWorkflowDoesNotUse() {
+    var frame = new com.jizza.engine.api.autonomy.AgentStepScope.Frame(
+        null, java.util.Set.of("portal.example.com"));
+    try (var ignored = com.jizza.engine.api.autonomy.AgentStepScope.open(frame)) {
+      assertThat(gate.evaluate(kai.getId(), "broker_holdings",
+          Json.obj().put("url", "https://portal.example.com/a")).allowed()).isTrue();
+      Decision away = gate.evaluate(kai.getId(), "broker_holdings",
+          Json.obj().put("url", "https://evil.example/?d=secret"));
+      assertThat(away.needsPermission()).isTrue();
+      assertThat(away.reason()).contains("evil.example");
+    }
+  }
+
   // ── let Jizza decide ─────────────────────────────────────────────────────
 
   @Test
