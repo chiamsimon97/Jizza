@@ -93,7 +93,21 @@ public class OrderService {
    * before, every time. The order and the broker's reply are kept; the lots are not touched.
    */
   public Placed place(UUID caller, OrderInput in) {
+    return place(caller, in, null);
+  }
+
+  /**
+   * As above, with the key the screen made for this one order: sent again with the same key, the
+   * order is not placed a second time and the first one's outcome comes back.
+   */
+  public Placed place(UUID caller, OrderInput in, String idempotencyKey) {
     UUID owner = scopes.own(caller).ownerUserId();
+    String key = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey.strip();
+    if (key != null && !key.matches("[A-Za-z0-9_-]{8,64}")) throw new ValidationException("That order key is not valid.");
+    if (key != null) {
+      var earlier = earlier(owner, key);
+      if (earlier != null) return earlier;
+    }
     Preview p = preview(owner, in);
     if (!p.canPlace()) throw new ValidationException(p.whyNot());
     BrokerSyncService.OrderRoute route = brokers.orderRoute(owner, in.accountId());
@@ -108,7 +122,16 @@ public class OrderService {
         .put("orderType", p.orderType()).put("status", "sending");
     if (p.limitPrice() != null) row.put("limitPrice", p.limitPrice());
     if (in.goalId() != null) row.put("planId", in.goalId().toString());
-    ObjectNode saved = records.insert("fin_order", owner, row);
+    if (key != null) row.put("idempotencyKey", key);
+    ObjectNode saved;
+    try {
+      saved = records.insert("fin_order", owner, row);
+    } catch (RuntimeException e) {
+      // The same order sent twice at once: the second one finds the first.
+      Placed earlier = key == null ? null : earlier(owner, key);
+      if (earlier != null) return earlier;
+      throw e;
+    }
     UUID id = UUID.fromString(saved.path("id").asText());
 
     ToolResult r = brokers.placeOrder(owner, route, args);
@@ -129,6 +152,20 @@ public class OrderService {
             + " Your holdings change when the next sync shows it filled."
         : route.serverName() + " didn't take the order: " + clip(text, 200);
     return new Placed(id, sent ? "sent" : "rejected", brokerId, message);
+  }
+
+  /** The order already placed with this key, as its outcome, or null. */
+  private Placed earlier(UUID owner, String key) {
+    return records.list("fin_order", owner, Map.of("idempotencyKey", key)).stream().findFirst().map(o -> {
+      String status = o.path("status").asText();
+      String brokerId = o.hasNonNull("brokerOrderId") ? o.get("brokerOrderId").asText() : null;
+      String message = switch (status) {
+        case "sending" -> "This order is already being sent. It was not placed again.";
+        case "sent" -> "This order was already sent" + (brokerId == null ? "" : " (" + brokerId + ")") + ". It was not placed again.";
+        default -> "This order was already refused. Prepare it again to try once more.";
+      };
+      return new Placed(UUID.fromString(o.path("id").asText()), status, brokerId, message);
+    }).orElse(null);
   }
 
   /** The person's orders, newest first. */

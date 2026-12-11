@@ -37,7 +37,7 @@ public class FinanceOrderController {
   }
 
   public record OrderBody(UUID accountId, UUID instrumentId, String side, BigDecimal quantity, String orderType,
-                          BigDecimal limitPrice, UUID goalId, String password) {
+                          BigDecimal limitPrice, UUID goalId, String password, String idempotencyKey) {
     OrderService.OrderInput input() {
       return new OrderService.OrderInput(accountId, instrumentId, side, quantity, orderType, limitPrice, goalId);
     }
@@ -62,6 +62,6 @@ public class FinanceOrderController {
     }
     var me = CurrentUser.require();
     auth.stepUp(me.userId(), me.sessionId(), body.password(), null);
-    return orders.place(me.userId(), body.input());
+    return orders.place(me.userId(), body.input(), body.idempotencyKey());
   }
 }
