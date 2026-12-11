@@ -40,10 +40,12 @@ class RequireHttpsFilterTest {
   }
 
   @Test
-  void proxyTerminatedTlsPassesThrough() throws Exception {
+  void aClientClaimingHttpsInAHeaderIsNotBelieved() throws Exception {
+    // A trusted proxy's X-Forwarded-Proto reaches the filter as isSecure() (Tomcat RemoteIpValve);
+    // the raw header from anyone else must not count.
     MockHttpServletRequest request = agentRequest();
     request.addHeader("X-Forwarded-Proto", "https");
-    assertThat(run(request).getStatus()).isEqualTo(200);
+    assertThat(run(request).getStatus()).isEqualTo(426);
   }
 
   @Test

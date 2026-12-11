@@ -9,6 +9,7 @@ import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.webhook.WebhookRegistry;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.api.workflow.WorkflowEngine;
+import com.jizza.engine.api.workflow.WorkflowRegistry;
 import com.jizza.engine.persistence.entity.InboundEventEntity;
 import com.jizza.engine.persistence.entity.WebhookSubscriptionEntity;
 import com.jizza.engine.persistence.repository.InboundEventRepository;
@@ -54,11 +55,13 @@ public class WebhookService implements WebhookRegistry {
   private final EncryptionService encryption;
   private final ObjectProvider<WorkflowEngine> workflowEngine;
   private final AuditLog audit;
+  private final ObjectProvider<WorkflowRegistry> workflowRegistry;
   private final SecureRandom random = new SecureRandom();
 
   public WebhookService(WebhookSubscriptionRepository subscriptions, InboundEventRepository events,
                         EncryptionService encryption, ObjectProvider<WorkflowEngine> workflowEngine,
-                        AuditLog audit) {
+                        AuditLog audit, ObjectProvider<WorkflowRegistry> workflowRegistry) {
+    this.workflowRegistry = workflowRegistry;
     this.subscriptions = subscriptions;
     this.events = events;
     this.workflowEngine = workflowEngine;
@@ -145,9 +148,17 @@ public class WebhookService implements WebhookRegistry {
       return new Delivery(true, "Recorded; the workflow engine is unavailable", null);
     }
 
-    var workflowVersion = subscription.getVerifyConfig() == null
-        ? 1 : subscription.getVerifyConfig().path("version").asInt(1);
-    var run = engine.start(subscription.getWorkflowId(), workflowVersion,
+    // The endpoint runs its workflow as the workflow's owner, so it must be the subscriber's own,
+    // and it runs the workflow's current version: a subscription cannot pick an older one.
+    WorkflowRegistry registry = workflowRegistry.getIfAvailable();
+    var workflow = registry == null ? null : registry.find(subscription.getWorkflowId())
+        .filter(w -> subscription.getUserId().equals(w.userId())).orElse(null);
+    if (workflow == null) {
+      log.warn("Webhook {} points at a workflow its owner does not own; not started",
+          subscription.getId());
+      return new Delivery(true, "Recorded; the attached workflow is not available", null);
+    }
+    var run = engine.start(workflow.id(), workflow.version(),
         Json.obj().set("event", event.getPayload()), "webhook:" + subscription.getId());
     return new Delivery(true, "Accepted", run.id());
   }

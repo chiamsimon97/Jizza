@@ -46,7 +46,16 @@ spring:
 
 server:
   port: ${JIZZA_PORT:8080}
-  forward-headers-strategy: framework   # correct scheme and host behind a tunnel
+  # Forwarded headers (X-Forwarded-For/-Proto) are honoured only from a trusted proxy: by default
+  # the tunnel or proxy running on this machine. A client that sets them itself is ignored, so
+  # per-IP limits, audit IPs and the HTTPS check cannot be spoofed. Behind a remote proxy, set
+  # JIZZA_TRUSTED_PROXIES to a regex of its address.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: ${JIZZA_TRUSTED_PROXIES:127\.\d+\.\d+\.\d+|0:0:0:0:0:0:0:1}
+      remote-ip-header: x-forwarded-for
+      protocol-header: x-forwarded-proto
   error:
     include-message: never
     include-stacktrace: never
@@ -151,6 +160,9 @@ jizza:
       agent-origin-patterns: ${JIZZA_AGENT_ORIGIN_PATTERNS:chrome-extension://*}
 
   agents:
+    # A person's own AI server (Ollama, LM Studio) may be on this machine or its network. Turn off
+    # wherever people other than the machine's owner can sign in.
+    allow-local-providers: ${JIZZA_AI_ALLOW_LOCAL_PROVIDERS:true}
     anthropic:
       base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
       api-key: ${ANTHROPIC_API_KEY:}

@@ -227,7 +227,7 @@ public class VitaMedicineUseCase {
     values.put("status", "active");
     ObjectNode med = records.insert(MED, p.owner(), values);
     UUID id = UUID.fromString(med.path("id").asText());
-    if (schedule != null) insertSchedule(p, id, schedule, LocalDate.parse(med.path("startDate").asText()));
+    if (schedule != null) insertSchedule(p, id, schedule, LocalDate.parse(med.path("startDate").asText()), now);
     event(p, id, "started", LocalDate.parse(med.path("startDate").asText()), null,
         describe(med.path("strength").asText(null), schedule), null, med.path("prescribedBy").asText(null), null, source);
     audit.record(p.owner(), ActorType.USER, p.caller(), "vita.medicine.added", id.toString(), null);
@@ -316,7 +316,7 @@ public class VitaMedicineUseCase {
         LocalDate to = from.minusDays(1).isBefore(oldFrom.minusDays(1)) ? oldFrom.minusDays(1) : from.minusDays(1);
         records.update(SCHED, p.owner(), oldId, Json.obj().put("effectiveTo", to.toString()));
         doses.removeFutureOfSchedule(p.owner(), oldId, from.atStartOfDay(ps.zone()).toInstant());
-        insertSchedule(p, id, newSchedule, from);
+        insertSchedule(p, id, newSchedule, from, now);
       }
     }
     if (strengthChanged) records.update(MED, p.owner(), id, Json.obj().put("strength", newStrength));
@@ -497,7 +497,8 @@ public class VitaMedicineUseCase {
       for (ObjectNode s : schedules(p, id)) {
         Optional<DoseExpander.Plan> plan = plan(med, s);
         if (plan.isEmpty()) continue;
-        Instant made = instant(s.path("createdAt").asText());
+        // When the schedule was added, as the caller's clock saw it; older rows only have createdAt.
+        Instant made = instant(s.path(s.hasNonNull("addedAt") ? "addedAt" : "createdAt").asText());
         Instant from = made != null && made.isAfter(earliest) ? made : earliest;
         for (Instant due : DoseExpander.dueTimes(plan.get(), ps.zone(), from, to, days)) {
           rows.add(new NewDose(p.personId(), id, plan.get().scheduleId(), due));
@@ -577,9 +578,10 @@ public class VitaMedicineUseCase {
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
-  private void insertSchedule(PersonScope p, UUID medicineId, ObjectNode schedule, LocalDate from) {
+  private void insertSchedule(PersonScope p, UUID medicineId, ObjectNode schedule, LocalDate from, Instant now) {
     ObjectNode v = Json.obj().put("personId", p.personId().toString()).put("medicineId", medicineId.toString())
-        .put("createdByUserId", p.caller().toString()).put("effectiveFrom", from.toString());
+        .put("createdByUserId", p.caller().toString()).put("effectiveFrom", from.toString())
+        .put("addedAt", now.toString());
     v.set("times", schedule.get("times"));
     v.put("recurrence", schedule.path("recurrence").asText("FREQ=DAILY"));
     v.set("doseUnits", schedule.get("doseUnits"));

@@ -77,7 +77,7 @@ public class DeviceUseCase {
   }
 
   public DeviceDto update(Access access, UUID deviceId, Devices.DeviceChanges changes) {
-    DeviceDto device = visible(access, deviceId);
+    DeviceDto device = writable(access, deviceId);
     if (changes.name() != null && changes.name().isBlank()) {
       throw new ValidationException("Give the device a name");
     }
@@ -90,7 +90,7 @@ public class DeviceUseCase {
   }
 
   public DeviceDto setEnabled(Access access, UUID deviceId, boolean enabled) {
-    DeviceDto device = visible(access, deviceId);
+    DeviceDto device = writable(access, deviceId);
     DeviceDto changed = devices.setEnabled(device.id(), enabled);
     audit.record(access.userId(), ActorType.USER, null,
         enabled ? "device.enabled" : "device.disabled", device.name(),
@@ -109,7 +109,7 @@ public class DeviceUseCase {
   }
 
   private DeviceDto ownPhone(Access access, UUID deviceId) {
-    DeviceDto device = visible(access, deviceId);
+    DeviceDto device = writable(access, deviceId);
     if (!access.userId().equals(device.ownerUserId())) {
       throw new ValidationException("Only the person who paired this device can change what it "
           + "may do with their account");
@@ -118,7 +118,7 @@ public class DeviceUseCase {
   }
 
   public void revoke(Access access, UUID deviceId) {
-    DeviceDto device = visible(access, deviceId);
+    DeviceDto device = writable(access, deviceId);
     devices.revoke(device.id(), "Removed in Settings");
   }
 
@@ -187,6 +187,20 @@ public class DeviceUseCase {
 
   private boolean manager(Access access) {
     return permissions.isAllowed(access.userId(), access.workspaceId(), Permissions.DEVICE_MANAGE);
+  }
+
+  /**
+   * A device the caller may change: their own, or a shared (ownerless) one only for someone who
+   * manages the account's devices. Seeing a shared device is not enough to reconfigure it.
+   */
+  private DeviceDto writable(Access access, UUID deviceId) {
+    DeviceDto device = visible(access, deviceId);
+    boolean own = access.userId().equals(device.ownerUserId());
+    if (!own && !manager(access)) {
+      throw new com.jizza.engine.api.error.PermissionDeniedException(Permissions.DEVICE_MANAGE,
+          "devices");
+    }
+    return device;
   }
 
   private DeviceDto visible(Access access, UUID deviceId) {

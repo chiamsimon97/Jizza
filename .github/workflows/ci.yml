@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# The repository is public: nothing here may need more than read access.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -12,11 +16,15 @@ concurrency:
 jobs:
   backend:
     name: Backend (mvn test)
-    # Repository variable CI_RUNNER=self-hosted runs this on a registered machine instead.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # Pull requests always run on GitHub's machines: they can come from anyone's fork, and a
+    # self-hosted runner would run their code on a private machine. The repository variable
+    # CI_RUNNER=self-hosted applies to pushes to main only.
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,19 +52,24 @@ jobs:
 
   client:
     name: Client (npm run build)
-    # Repository variable CI_RUNNER=self-hosted runs this on a registered machine instead.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # Pull requests always run on GitHub's machines: they can come from anyone's fork, and a
+    # self-hosted runner would run their code on a private machine. The repository variable
+    # CI_RUNNER=self-hosted applies to pushes to main only.
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
         working-directory: jizza-client
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        # The lockfile decides every version, and packages' install scripts do not run.
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unit and component tests
         run: npm test
       - name: Build
