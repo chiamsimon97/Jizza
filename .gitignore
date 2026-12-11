@@ -9,3 +9,22 @@ dist/
 
 # Runtime working directory: logs, stored files and the local storage root.
 data/
+
+# Local run output: start scripts and logs carry home paths and test account details.
+logs/
+*.log
+
+# Secrets and key material of any kind.
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*service-account*.json
+*-firebase-adminsdk-*.json
+
+# Vitest's temporary bundled config.
+vitest.config.ts.timestamp-*
