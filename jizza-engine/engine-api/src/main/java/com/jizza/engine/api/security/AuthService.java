@@ -59,6 +59,12 @@ public interface AuthService {
    */
   void stepUp(UUID userId, UUID sessionId, String password, java.time.Duration window);
 
+  /**
+   * Checks the password for one action only, such as placing a broker order: the same attempt
+   * limit and failure counting as a step-up, but nothing else is unlocked afterwards.
+   */
+  void confirmPassword(UUID userId, UUID sessionId, String password);
+
   void logout(UUID userId, UUID sessionId);
 
   void logoutEverywhere(UUID userId);

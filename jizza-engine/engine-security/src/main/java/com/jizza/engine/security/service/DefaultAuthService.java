@@ -456,6 +456,19 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
         window == null ? null : Json.obj().put("rememberMinutes", window.toMinutes()));
   }
 
+  @Override
+  @Transactional
+  public void confirmPassword(UUID userId, UUID sessionId, String password) {
+    throttle.check("step-up:" + sessionId);
+    UserEntity user = users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
+    if (!passwordEncoder.matches(password == null ? "" : password, user.getPasswordHash())) {
+      stepUpFailed(user, sessionId);
+      throw new AuthException("Password is not correct");
+    }
+    // Deliberately no markStepUp: this password covers the one action it was typed for.
+    audit.record(userId, ActorType.USER, userId, "auth.password_confirmed", user.getEmail(), null);
+  }
+
   /**
    * A wrong step-up answer. Too many in a row and the session itself is revoked: whoever holds it
    * evidently does not know the password behind it.

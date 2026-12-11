@@ -184,6 +184,17 @@ class DefaultAuthServiceTest {
   }
 
   @Test
+  void anOrderPasswordUnlocksNothingElse() {
+    UUID sessionId = UUID.randomUUID();
+    auth.confirmPassword(user.getId(), sessionId, PASSWORD);
+    verify(sessions, never()).markStepUp(any());
+    verify(sessions, never()).markStepUp(any(), any());
+    assertThatThrownBy(() -> auth.confirmPassword(user.getId(), sessionId, "wrong"))
+        .isInstanceOf(AuthException.class);
+    verify(sessions).recordStepUpFailure(sessionId);
+  }
+
+  @Test
   void logsInWithoutMfaAndIssuesASession() {
     var result = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
     assertThat(result.mfaRequired()).isFalse();
