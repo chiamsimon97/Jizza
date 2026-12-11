@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Locale;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
@@ -51,9 +50,9 @@ public class RequireHttpsFilter extends OncePerRequestFilter {
   }
 
   private boolean secure(HttpServletRequest request) {
+    // isSecure() already reflects X-Forwarded-Proto when, and only when, a trusted proxy sent it
+    // (server.tomcat.remoteip). Reading the header here would let any client claim HTTPS.
     if (request.isSecure()) return true;
-    String forwarded = request.getHeader("X-Forwarded-Proto");
-    if (forwarded != null && forwarded.toLowerCase(Locale.ROOT).startsWith("https")) return true;
     return LOOPBACK.contains(request.getRemoteAddr());
   }
 }

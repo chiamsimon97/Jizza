@@ -15,7 +15,6 @@ import com.jizza.engine.api.llm.ModelCatalog;
 import com.jizza.engine.api.llm.ModelProviderSettings;
 import com.jizza.engine.api.llm.ModelRefs;
 import com.jizza.engine.api.util.Json;
-import com.jizza.engine.api.util.Redaction;
 import com.jizza.engine.persistence.entity.LlmProviderEntity;
 import com.jizza.engine.persistence.repository.LlmProviderRepository;
 import java.math.BigDecimal;
@@ -159,7 +158,7 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     if (address == null || address.isBlank()) {
       throw new ValidationException("Give the server's address, such as http://localhost:1234/v1");
     }
-    checkAddress(address);
+    checkAddress(address, props.isAllowLocalProviders());
     String key = apiKey == null || apiKey.isBlank()
         ? (entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey()))
         : apiKey.trim();
@@ -252,6 +251,15 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
 
   /** Only web addresses: a local server is fine (Ollama runs on the person's own machine). */
   static void checkAddress(String address) {
+    checkAddress(address, true);
+  }
+
+  /**
+   * Only web addresses, never link-local or cloud-metadata ones (the server itself fetches this
+   * address, so it must not become a way to read the host's own instance credentials), and a
+   * loopback or private-network one only when {@code allowLocal}.
+   */
+  static void checkAddress(String address, boolean allowLocal) {
     URI uri;
     try {
       uri = URI.create(address);
@@ -262,6 +270,40 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     if (!(scheme.equals("http") || scheme.equals("https")) || uri.getHost() == null) {
       throw new ValidationException("The address must start with http:// or https://");
     }
+    java.net.InetAddress[] resolved;
+    try {
+      resolved = java.net.InetAddress.getAllByName(uri.getHost());
+    } catch (java.net.UnknownHostException e) {
+      throw new ValidationException("Could not find the server " + uri.getHost());
+    }
+    for (java.net.InetAddress ip : resolved) {
+      boolean metadata = ip.getHostAddress().startsWith("100.100.100.200")
+          || ip.getHostAddress().equalsIgnoreCase("fd00:ec2:0:0:0:0:0:254");
+      if (ip.isLinkLocalAddress() || ip.isAnyLocalAddress() || ip.isMulticastAddress() || metadata) {
+        throw new ValidationException("That address can't be used for an AI server");
+      }
+      if (!allowLocal && (ip.isLoopbackAddress() || ip.isSiteLocalAddress()
+          || (ip.getAddress().length == 16 && (ip.getAddress()[0] & 0xfe) == 0xfc))) {
+        throw new ValidationException("AI servers on this machine or its local network are turned "
+            + "off here. Use the provider's public address.");
+      }
+    }
+  }
+
+  /** Like the shared factory, but never follows a redirect: the checked address is the one used. */
+  private static org.springframework.http.client.SimpleClientHttpRequestFactory noRedirects(
+      java.time.Duration timeout) {
+    var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory() {
+      @Override
+      protected void prepareConnection(java.net.HttpURLConnection connection, String method)
+          throws java.io.IOException {
+        super.prepareConnection(connection, method);
+        connection.setInstanceFollowRedirects(false);
+      }
+    };
+    factory.setConnectTimeout((int) timeout.toMillis());
+    factory.setReadTimeout((int) timeout.toMillis());
+    return factory;
   }
 
   /**
@@ -299,7 +341,7 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     JsonNode body;
     try {
       RestClient.Builder builder = RestClient.builder()
-          .requestFactory(AnthropicLlmClient.requestFactory(java.time.Duration.ofSeconds(20)));
+          .requestFactory(noRedirects(java.time.Duration.ofSeconds(20)));
       String url;
       if (ModelRefs.ANTHROPIC.equals(provider)) {
         builder.defaultHeader("x-api-key", key).defaultHeader("anthropic-version",
@@ -315,11 +357,12 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
       String why = status == 401 || status == 403
           ? "the key was not accepted" : "it answered " + e.getStatusCode();
       throw new JizzaException(HttpStatus.BAD_REQUEST, "llm-provider-check", "Could not connect",
-          kind(provider).name() + " didn't accept the connection: " + why + ". "
-              + Redaction.scrub(abbreviate(e.getResponseBodyAsString())));
+          kind(provider).name() + " didn't accept the connection: " + why + ".");
     } catch (RuntimeException e) {
+      // The server's own answer is not shown: the address is the person's choice, and echoing
+      // what an arbitrary host said would let the check be used to read it.
       throw new JizzaException(HttpStatus.BAD_REQUEST, "llm-provider-check", "Could not connect",
-          "Could not reach " + kind(provider).name() + " at " + baseUrl + ": " + e.getMessage());
+          "Could not reach " + kind(provider).name() + " at " + baseUrl + ".");
     }
     List<ObjectNode> out = new ArrayList<>();
     if (body == null) return out;
@@ -330,10 +373,6 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     // A local server's list is the person's own; a big provider's is sorted so the newest sorts up.
     out.sort(Comparator.comparing((ObjectNode m) -> m.path("label").asText().toLowerCase(Locale.ROOT)));
     return out;
-  }
-
-  private static String abbreviate(String s) {
-    return s == null ? "" : s.length() <= 300 ? s : s.substring(0, 300) + "…";
   }
 
   /** Words in a model id that mean it is not a chat model. */

@@ -12,6 +12,7 @@ import com.jizza.engine.api.workflow.WorkflowEngine;
 import com.jizza.engine.persistence.entity.AgentCapabilityEntity;
 import com.jizza.engine.persistence.entity.SkillEntity;
 import com.jizza.engine.persistence.repository.AgentCapabilityRepository;
+import com.jizza.engine.persistence.repository.AgentRepository;
 import com.jizza.engine.persistence.repository.SkillRepository;
 import com.jizza.engine.persistence.repository.WorkflowRepository;
 import java.util.List;
@@ -34,9 +35,12 @@ public class SkillToolProvider implements ToolProvider {
   private final SkillRepository skills;
   private final WorkflowRepository workflows;
   private final WorkflowEngine engine;
+  private final AgentRepository agents;
 
   public SkillToolProvider(AgentCapabilityRepository capabilities, SkillRepository skills,
-                           WorkflowRepository workflows, WorkflowEngine engine) {
+                           WorkflowRepository workflows, WorkflowEngine engine,
+                           AgentRepository agents) {
+    this.agents = agents;
     this.capabilities = capabilities;
     this.skills = skills;
     this.workflows = workflows;
@@ -86,10 +90,16 @@ public class SkillToolProvider implements ToolProvider {
     List<UUID> refs = capabilities.findByAgentIdAndCapabilityType(agentId, CapabilityType.SKILL)
         .stream().map(AgentCapabilityEntity::getCapabilityRef).toList();
     if (refs.isEmpty()) return List.of();
+    // A skill runs its workflow as the workflow's owner, so an agent may only call its own
+    // owner's skills, whatever capability rows say.
+    UUID owner = agents.findById(agentId).map(a -> a.getUserId()).orElse(null);
+    if (owner == null) return List.of();
 
     return skills.findAllById(refs).stream()
         .filter(SkillEntity::isInvocable)
+        .filter(skill -> owner.equals(skill.getUserId()))
         .filter(skill -> workflows.findById(skill.getWorkflowId())
+            .filter(w -> owner.equals(w.getUserId()))
             .filter(w -> w.getStatus() == WorkflowStatus.APPROVED)
             .filter(w -> !w.isDisabled())
             .filter(w -> w.getVersion() == skill.getVersion())

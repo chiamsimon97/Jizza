@@ -34,6 +34,20 @@ public class AttemptLimiter {
     }
   }
 
+  /** True when the key has used up its minute, without recording an attempt. */
+  public boolean exhausted(String key) {
+    if (key == null) key = "unknown";
+    Instant now = clock.instant();
+    Deque<Instant> window = attempts.get(key);
+    if (window == null) return false;
+    synchronized (window) {
+      while (!window.isEmpty() && window.peekFirst().isBefore(now.minusSeconds(60))) {
+        window.pollFirst();
+      }
+      return window.size() >= perMinute;
+    }
+  }
+
   public void clear() {
     attempts.clear();
   }

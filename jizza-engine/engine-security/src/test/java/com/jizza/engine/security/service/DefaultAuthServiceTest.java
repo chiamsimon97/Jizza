@@ -205,6 +205,35 @@ class DefaultAuthServiceTest {
   }
 
   @Test
+  void wrongCodesLockTheAccountEvenWhenEachFollowsTheCorrectPassword() {
+    String secret = enableMfa();
+    for (int attempt = 0; attempt < 3; attempt++) {
+      var pending = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
+      assertThatThrownBy(() -> auth.verifyMfa(pending.mfaToken(), "000000", "Firefox", null, "1.2.3.4"))
+          .isInstanceOf(AuthException.class);
+    }
+    assertThat(user.getStatus()).isEqualTo(UserStatus.LOCKED);
+    assertThatThrownBy(() -> auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4"))
+        .isInstanceOf(AuthException.class);
+    assertThat(secret).isNotBlank();
+  }
+
+  @Test
+  void aCorrectCodeClearsTheFailuresTheCorrectPasswordLeftInPlace() {
+    String secret = enableMfa();
+    var first = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
+    assertThatThrownBy(() -> auth.verifyMfa(first.mfaToken(), "000000", "Firefox", null, "1.2.3.4"))
+        .isInstanceOf(AuthException.class);
+    assertThat(user.getFailedLogins()).isEqualTo(1);
+
+    var second = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
+    assertThat(user.getFailedLogins()).isEqualTo(1);
+    auth.verifyMfa(second.mfaToken(), totp.code(secret, Instant.now().getEpochSecond()),
+        "Firefox", null, "1.2.3.4");
+    assertThat(user.getFailedLogins()).isZero();
+  }
+
+  @Test
   void repeatedFailuresLockTheAccountAndThenRefuseEvenTheCorrectPassword() {
     for (int attempt = 0; attempt < 3; attempt++) {
       assertThatThrownBy(() -> auth.login("owner@jizza.local", "wrong-password", null, null, "1.2.3.4"))

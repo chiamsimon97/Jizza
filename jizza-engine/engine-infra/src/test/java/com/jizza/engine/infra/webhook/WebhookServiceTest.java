@@ -77,8 +77,44 @@ class WebhookServiceTest {
       @Override public byte[] decrypt(byte[] ct) { return ct; }
     };
 
+    com.jizza.engine.api.dto.WorkflowDto owned = mock(com.jizza.engine.api.dto.WorkflowDto.class);
+    when(owned.id()).thenReturn(workflowId);
+    when(owned.userId()).thenReturn(userId);
+    when(owned.version()).thenReturn(3);
+    registry = mock(com.jizza.engine.api.workflow.WorkflowRegistry.class);
+    when(registry.find(workflowId)).thenReturn(java.util.Optional.of(owned));
+    ObjectProvider<com.jizza.engine.api.workflow.WorkflowRegistry> registryProvider = mock(ObjectProvider.class);
+    when(registryProvider.getIfAvailable()).thenReturn(registry);
+
     service = new WebhookService(subscriptions, events, encryption, engineProvider,
-        mock(AuditLog.class));
+        mock(AuditLog.class), registryProvider);
+  }
+
+  private com.jizza.engine.api.workflow.WorkflowRegistry registry;
+
+  @Test
+  void aDeliveryRunsTheCurrentVersionNotOneTheSubscriptionNames() {
+    var subscription = service.subscribe(userId, null, workflowId, Json.obj().put("version", 1));
+
+    service.receive(subscription.endpointToken(), "{}", Map.of());
+
+    verify(engine).start(org.mockito.ArgumentMatchers.eq(workflowId),
+        org.mockito.ArgumentMatchers.eq(3), any(), any());
+  }
+
+  @Test
+  void aSubscriptionOnSomeoneElsesWorkflowNeverStartsIt() {
+    UUID foreign = UUID.randomUUID();
+    com.jizza.engine.api.dto.WorkflowDto theirs = mock(com.jizza.engine.api.dto.WorkflowDto.class);
+    when(theirs.id()).thenReturn(foreign);
+    when(theirs.userId()).thenReturn(UUID.randomUUID());
+    when(registry.find(foreign)).thenReturn(java.util.Optional.of(theirs));
+    var subscription = service.subscribe(userId, null, foreign, null);
+
+    var delivery = service.receive(subscription.endpointToken(), "{}", Map.of());
+
+    assertThat(delivery.runId()).isNull();
+    verify(engine, never()).start(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
   }
 
   private String sign(String body) {

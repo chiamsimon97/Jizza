@@ -42,14 +42,31 @@ public class OpenApiToolGenerator {
 
   public record Parsed(List<GeneratedToolDto> tools, String serverUrl, List<String> warnings) {}
 
+  /** A {@code $ref} key and its value, in JSON or YAML, quoted or not. */
+  private static final java.util.regex.Pattern REF = java.util.regex.Pattern.compile(
+      "[\"']?\\$ref[\"']?\\s*:\\s*[\"']?([^\"'\\s,}]*)");
+
   public Parsed parse(java.util.UUID connectionId, byte[] document) {
+    String text = new String(document, StandardCharsets.UTF_8);
+    // References are resolved on this server. Only ones inside the document are allowed: an
+    // external or file reference would make the server fetch a URL of the uploader's choosing
+    // (cloud metadata, local admin ports) or read a local file, past the egress guard.
+    java.util.regex.Matcher ref = REF.matcher(text);
+    while (ref.find()) {
+      if (!ref.group(1).startsWith("#")) {
+        throw new ValidationException("This document refers to another file or address ("
+            + limit(ref.group(1)) + "). Only references inside the document (starting with #) "
+            + "can be imported; paste the referenced parts into the document instead.");
+      }
+    }
     ParseOptions options = new ParseOptions();
     options.setResolve(true);
     options.setResolveFully(true);
     options.setFlatten(false);
+    options.setSafelyResolveURL(true);
+    options.setRemoteRefAllowList(List.of());
 
-    SwaggerParseResult result = new OpenAPIV3Parser()
-        .readContents(new String(document, StandardCharsets.UTF_8), null, options);
+    SwaggerParseResult result = new OpenAPIV3Parser().readContents(text, null, options);
     OpenAPI api = result.getOpenAPI();
     if (api == null || api.getPaths() == null || api.getPaths().isEmpty()) {
       throw new ValidationException("That document could not be read as an OpenAPI specification"
@@ -183,5 +200,9 @@ public class OpenApiToolGenerator {
         .replaceAll("_+", "_")
         .replaceAll("^_|_$", "")
         .toLowerCase(Locale.ROOT);
+  }
+
+  private static String limit(String value) {
+    return value.length() > 80 ? value.substring(0, 80) + "..." : value;
   }
 }
