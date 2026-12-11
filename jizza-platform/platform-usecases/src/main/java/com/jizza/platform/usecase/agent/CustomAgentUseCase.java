@@ -165,13 +165,16 @@ public class CustomAgentUseCase {
   private final Agent baseAgent;
   private final CostAccountant costs;
   private final MemoryStore memory;
+  private final com.jizza.engine.api.workflow.SkillStore skills;
 
   public CustomAgentUseCase(AgentStore store, AgentDirectory directory,
                             AgentDependents dependents, CapabilityRegistry capabilities,
                             AutonomyGate gate, AutonomyPolicyStore policies, AuditLog audit,
                             PermissionEvaluator permissions, ToolCatalog tools,
                             ServiceDefinitions services, ConnectionStore connections,
-                            Agent baseAgent, CostAccountant costs, MemoryStore memory) {
+                            Agent baseAgent, CostAccountant costs, MemoryStore memory,
+                            com.jizza.engine.api.workflow.SkillStore skills) {
+    this.skills = skills;
     this.store = store;
     this.directory = directory;
     this.dependents = dependents;
@@ -673,6 +676,13 @@ public class CustomAgentUseCase {
    * allowed while the agent's owner may use that organization's connectors.
    */
   public void requireConnectorAccess(UUID userId, ToolRef tool) {
+    // A skill runs its workflow as that workflow's owner: only the owner's own skills may be
+    // handed to their agents. Someone else's skill is reported as missing.
+    if (tool.type() == com.jizza.engine.api.enums.CapabilityType.SKILL) {
+      skills.find(tool.ref()).filter(s -> userId.equals(s.userId()))
+          .orElseThrow(() -> new NotFoundException("Skill", tool.ref()));
+      return;
+    }
     UUID connectionId = switch (tool.type()) {
       case GENERATED_TOOL -> tools.find(tool.ref()).map(GeneratedToolDto::connectionId)
           .orElseThrow(() -> new NotFoundException("Tool", tool.ref()));

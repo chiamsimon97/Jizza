@@ -109,6 +109,13 @@ public class DeviceRegistryService implements Devices {
   private final DeviceProperties props;
   private final Clock clock;
   private final AttemptLimiter limiter;
+  /**
+   * Wrong pairing codes across every address. A code is six digits and any open code in any
+   * account matches, so a per-address limit alone (which a botnet or a proxy farm sidesteps) is not
+   * enough: this caps guesses for the whole server, making a hit in a code's ten minutes unlikely.
+   */
+  private final AttemptLimiter wrongPairingCodes;
+  static final int WRONG_PAIRING_CODES_PER_MINUTE = 20;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
@@ -143,6 +150,7 @@ public class DeviceRegistryService implements Devices {
     this.props = props;
     this.clock = Clock.systemUTC();
     this.limiter = new AttemptLimiter(props.getAuthAttemptsPerMinute(), clock);
+    this.wrongPairingCodes = new AttemptLimiter(WRONG_PAIRING_CODES_PER_MINUTE, clock);
   }
 
   // ── The web app ───────────────────────────────────────────────────────────────
@@ -459,10 +467,17 @@ public class DeviceRegistryService implements Devices {
 
     String action;
     if (byCode) {
+      if (wrongPairingCodes.exhausted("pairing-code")) {
+        throw new RateLimitedException("Too many wrong pairing codes; wait a minute and try again");
+      }
       DevicePairingEntity pairing = pairings.findByCodeHash(pairingHash(in.code().trim()))
           .filter(p -> p.getUsedAt() == null && p.getExpiresAt().isAfter(clock.instant()))
-          .orElseThrow(() -> new AuthException("pairing_code",
-              "That pairing code is not valid. Codes work once, for 10 minutes."));
+          .orElse(null);
+      if (pairing == null) {
+        wrongPairingCodes.tryAcquire("pairing-code");
+        throw new AuthException("pairing_code",
+            "That pairing code is not valid. Codes work once, for 10 minutes.");
+      }
       device.setWorkspaceId(pairing.getWorkspaceId());
       device.setOwnerUserId(pairing.getUserId());
       device.setEnrolledBy(pairing.getUserId());

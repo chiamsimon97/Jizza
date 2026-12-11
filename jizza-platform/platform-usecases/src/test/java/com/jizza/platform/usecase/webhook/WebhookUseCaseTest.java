@@ -37,7 +37,57 @@ class WebhookUseCaseTest {
     when(webhooks.find(subscriptionId)).thenReturn(Optional.of(dto()));
     when(webhooks.subscribe(any(), any(), any(), any())).thenReturn(dto());
     audit = mock(AuditLog.class);
-    useCase = new WebhookUseCase(webhooks, audit);
+    workflows = mock(com.jizza.engine.api.workflow.WorkflowRegistry.class);
+    connections = mock(com.jizza.engine.api.connector.ConnectionStore.class);
+    directory = mock(com.jizza.engine.api.workspace.WorkspaceDirectory.class);
+    useCase = new WebhookUseCase(webhooks, audit, workflows, connections, directory);
+  }
+
+  private com.jizza.engine.api.workflow.WorkflowRegistry workflows;
+  private com.jizza.engine.api.connector.ConnectionStore connections;
+  private com.jizza.engine.api.workspace.WorkspaceDirectory directory;
+
+  private com.jizza.engine.api.dto.WorkflowDto workflowOf(UUID id, UUID owner) {
+    var w = mock(com.jizza.engine.api.dto.WorkflowDto.class);
+    when(w.id()).thenReturn(id);
+    when(w.userId()).thenReturn(owner);
+    when(workflows.find(id)).thenReturn(Optional.of(w));
+    return w;
+  }
+
+  @Test
+  void someoneElsesWorkflowCannotBeGivenAnEndpoint() {
+    UUID theirs = UUID.randomUUID();
+    workflowOf(theirs, UUID.randomUUID());
+
+    assertThatThrownBy(() -> useCase.subscribe(userId, null, theirs, null))
+        .isInstanceOf(NotFoundException.class);
+    verify(webhooks, never()).subscribe(any(), any(), any(), any());
+  }
+
+  @Test
+  void ownWorkflowGetsAnEndpointAndTheCallerCannotPickTheVersion() {
+    UUID mine = UUID.randomUUID();
+    workflowOf(mine, userId);
+
+    useCase.subscribe(userId, null, mine,
+        com.jizza.engine.api.util.Json.obj().put("type", "hmac_sha256").put("version", 1));
+
+    verify(webhooks).subscribe(eq(userId), eq(null), eq(mine),
+        org.mockito.ArgumentMatchers.argThat(c -> c != null && !c.has("version") && c.has("type")));
+  }
+
+  @Test
+  void aConnectionInAnotherAccountCannotBeUsed() {
+    UUID connection = UUID.randomUUID();
+    var dto = mock(com.jizza.engine.api.dto.ConnectionDto.class);
+    when(dto.userId()).thenReturn(UUID.randomUUID());
+    when(dto.workspaceId()).thenReturn(UUID.randomUUID());
+    when(connections.find(connection)).thenReturn(Optional.of(dto));
+    when(directory.membership(any(), any())).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> useCase.subscribe(userId, connection, null, null))
+        .isInstanceOf(NotFoundException.class);
   }
 
   @Test

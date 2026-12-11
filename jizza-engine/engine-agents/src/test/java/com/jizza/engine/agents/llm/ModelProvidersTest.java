@@ -135,6 +135,23 @@ class ModelProvidersTest {
   }
 
   @Test
+  void refusesCloudMetadataAndLinkLocalAddressesAlways() {
+    assertThatThrownBy(() -> ModelProviders.checkAddress("http://169.254.169.254/latest", true))
+        .isInstanceOf(ValidationException.class);
+    assertThatThrownBy(() -> ModelProviders.checkAddress("http://0.0.0.0:8081/v1", true))
+        .isInstanceOf(ValidationException.class);
+  }
+
+  @Test
+  void refusesLocalServersWhenTheyAreTurnedOff() {
+    assertThatThrownBy(() -> ModelProviders.checkAddress("http://127.0.0.1:8081/v1", false))
+        .isInstanceOf(ValidationException.class);
+    assertThatThrownBy(() -> ModelProviders.checkAddress("http://10.1.2.3/v1", false))
+        .isInstanceOf(ValidationException.class);
+    ModelProviders.checkAddress("http://10.1.2.3/v1", true);
+  }
+
+  @Test
   void showsOnlyTheEndOfAKey() {
     assertThat(ModelProviders.hint("sk-abcdefgh1234")).isEqualTo("••••1234");
   }

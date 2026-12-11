@@ -106,6 +106,7 @@ public class CommandBroker implements DeviceCommands {
   private final ObjectProvider<NotificationBus> notifications;
   private final ObjectProvider<RealtimeGateway> realtime;
   private final ObjectProvider<DeviceCommandListener> listeners;
+  private final ObjectProvider<com.jizza.engine.api.authz.PermissionEvaluator> permissions;
   private final Clock clock = Clock.systemUTC();
   private final Map<UUID, CompletableFuture<Void>> waiting = new ConcurrentHashMap<>();
 
@@ -116,7 +117,9 @@ public class CommandBroker implements DeviceCommands {
                        TransactionTemplate transactions, ObjectProvider<KillSwitch> killSwitch,
                        ObjectProvider<NotificationBus> notifications,
                        ObjectProvider<RealtimeGateway> realtime,
-                       ObjectProvider<DeviceCommandListener> listeners) {
+                       ObjectProvider<DeviceCommandListener> listeners,
+                       ObjectProvider<com.jizza.engine.api.authz.PermissionEvaluator> permissions) {
+    this.permissions = permissions;
     this.commands = commands;
     this.devices = devices;
     this.files = files;
@@ -334,6 +337,15 @@ public class CommandBroker implements DeviceCommands {
 
   private DeviceEntity route(DeviceCommandRequest req, DeviceActionSpec spec) {
     DeviceTarget target = req.target() == null ? DeviceTarget.any() : req.target();
+    // A request may name an account (a workflow step can carry its own workspaceId): its shared
+    // devices are only reachable for someone allowed to use that account's devices.
+    if (req.workspaceId() != null) {
+      var evaluator = permissions.getIfAvailable();
+      if (evaluator != null && !evaluator.isAllowed(req.userId(), req.workspaceId(),
+          com.jizza.engine.api.authz.Permissions.DEVICE_USE)) {
+        throw new NotFoundException("Device", target.deviceId());
+      }
+    }
     // A workflow run belongs to a person, not an account, so without one it uses their own devices.
     List<DeviceEntity> pool = req.workspaceId() == null
         ? devices.findByOwnerUserIdAndStatusOrderByCreatedAtAsc(req.userId(), "active")
