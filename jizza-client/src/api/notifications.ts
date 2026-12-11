@@ -37,3 +37,21 @@ export const notificationsApi = {
   answer: (id: string, kind: AnswerKind, instruction?: string, feedback?: string, inputs?: Record<string, unknown>) =>
     api.post<NotificationDto>(`/api/notifications/${id}/answer`, { kind, instruction, feedback, inputs }),
 }
+
+/** What a reminder email's answer link shows (G37): who is waiting, never what the item says. */
+export interface AnswerLinkView {
+  id: string
+  from: string
+  kind: 'PERMISSION_REQUEST' | 'WORKFLOW_REVIEW' | 'INSTRUCTION_REQUIRED' | 'INFO'
+  state: 'waiting' | 'answered' | 'expired'
+  expiresAt?: string | null
+  reasonRequired: boolean
+  canDecline: boolean
+}
+
+export const answerLinksApi = {
+  view: (id: string, t: string) =>
+    api.get<AnswerLinkView>(`/api/public/answer-links/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`),
+  decline: (id: string, t: string, reason?: string) =>
+    api.post<AnswerLinkView>(`/api/public/answer-links/${encodeURIComponent(id)}/decline`, { t, reason }),
+}

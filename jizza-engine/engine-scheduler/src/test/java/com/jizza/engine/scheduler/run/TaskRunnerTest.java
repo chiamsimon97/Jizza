@@ -288,4 +288,35 @@ class TaskRunnerTest {
     verify(baseAgent).run(any());
     assertThat(task.getLastResult()).isEqualTo("Spending was steady.");
   }
+
+  @Test
+  void aJobThatFailsTwiceInARowTellsTheUserOnceTheSecondTimeFails() {
+    var bus = withLibrary(null);
+    org.mockito.Mockito.doThrow(new IllegalStateException("connector down"))
+        .when(baseAgent).run(any());
+
+    runner.run(task.getId());
+    verify(bus, never()).raise(any(), any(), any());
+
+    task.setNextRunAt(Instant.now().minusSeconds(5));
+    runner.run(task.getId());
+
+    ArgumentCaptor<com.jizza.engine.api.notification.NotificationContext> note =
+        ArgumentCaptor.forClass(com.jizza.engine.api.notification.NotificationContext.class);
+    verify(bus).raise(eq(com.jizza.engine.api.enums.NotificationKind.INFO), eq(agentId), note.capture());
+    assertThat(note.getValue().body()).contains("Weekly finance review").contains("last two runs");
+    assertThat(note.getValue().taskId()).isEqualTo(task.getId());
+  }
+
+  @Test
+  void aFailureAfterASuccessSaysNothing() {
+    var bus = withLibrary(null);
+    task.setLastResult("Spending was steady.");
+    when(baseAgent.run(any())).thenReturn(AgentResult.failed(agentId, "Kai", "model busy"));
+
+    runner.run(task.getId());
+
+    assertThat(task.getLastResult()).startsWith("Failed:");
+    verify(bus, never()).raise(any(), any(), any());
+  }
 }

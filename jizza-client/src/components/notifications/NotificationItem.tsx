@@ -165,6 +165,12 @@ export function NotificationItem({ n, now, actions, focused, onFocus, command, o
             <span className="text-gray-500 dark:text-gray-400">from {agentOf(n)}</span>
             <span className="text-gray-400">·</span>
             <span className="text-gray-500 dark:text-gray-400" title={new Date(n.createdAt).toLocaleString()}>{ago(n.createdAt, now)}</span>
+            {repeatsOf(n) > 1 && (
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                title={typeof n.context?.firstAt === 'string' ? `First ${new Date(n.context.firstAt).toLocaleString()}` : undefined}>
+                {repeatsOf(n)} updates
+              </span>
+            )}
             {left && (
               <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
                 left.soon ? 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
@@ -489,4 +495,10 @@ function ItemMenu({ n, now, disabled, onSnooze, onToggleRead }: {
       )}
     </div>
   )
+}
+
+/** G32: how many times this note came in; repeats within a few hours are folded into one item. */
+export function repeatsOf(n: { context?: Record<string, unknown> | null }): number {
+  const r = n.context?.repeats
+  return typeof r === 'number' && r > 1 ? r : 1
 }

@@ -107,12 +107,14 @@ public class DefaultNotificationBus implements NotificationBus {
   @Override
   @Transactional(propagation = Propagation.REQUIRED)
   public NotificationDto raise(NotificationKind kind, UUID sourceAgentId, NotificationContext ctx) {
+    NotificationDto merged = mergeRepeat(kind, sourceAgentId, ctx);
+    if (merged != null) return merged;
     NotificationEntity entity = new NotificationEntity();
     entity.setUserId(ctx.userId());
     entity.setSourceAgentId(sourceAgentId);
     entity.setKind(kind);
     entity.setBody(ctx.body());
-    entity.setContext(ctx.detail());
+    entity.setContext(withMergeKey(kind, sourceAgentId, ctx));
     entity.setTaskId(ctx.taskId());
     entity.setWorkflowId(ctx.workflowId());
     entity.setRunId(ctx.runId());
@@ -140,6 +142,145 @@ public class DefaultNotificationBus implements NotificationBus {
     // Pushed immediately so a paused run surfaces the moment it stops, not at the next poll (R43).
     realtime.ifAvailable(gateway -> gateway.publish(ctx.userId(), "notifications", dto));
     return dto;
+  }
+
+  /**
+   * G32: a note that repeats one still unread from the last few hours joins it, with a count,
+   * instead of becoming another item and another push to the phone. Only informational notes
+   * merge; every question keeps its own answer. A repeat is the same subject ({@code
+   * detail.subject}, when the raiser names one) or the same words once numbers are set aside, from
+   * the same agent about the same workflow or task.
+   */
+  private NotificationDto mergeRepeat(NotificationKind kind, UUID sourceAgentId, NotificationContext ctx) {
+    if (kind != NotificationKind.INFO || ctx.userId() == null) return null;
+    Duration window = props.getMergeRepeatsWithin();
+    if (window == null || window.isZero() || window.isNegative()) return null;
+    String key = mergeKey(sourceAgentId, ctx);
+    if (key == null) return null;
+    NotificationEntity open = notifications.findOpenOfKindSince(ctx.userId(), kind,
+            Instant.now().minus(window)).stream()
+        .filter(n -> n.getContext() != null && key.equals(n.getContext().path("mergeKey").asText(null)))
+        .findFirst().orElse(null);
+    if (open == null) return null;
+
+    // The newest detail wins (its run, its links), with the count and the first time kept.
+    int repeats = Math.max(1, open.getContext().path("repeats").asInt(1)) + 1;
+    String firstAt = open.getContext().path("firstAt").asText(
+        open.getCreatedAt() == null ? Instant.now().toString() : open.getCreatedAt().toString());
+    com.fasterxml.jackson.databind.node.ObjectNode context =
+        (com.fasterxml.jackson.databind.node.ObjectNode) withMergeKey(kind, sourceAgentId, ctx);
+    context.put("repeats", repeats).put("firstAt", firstAt);
+    open.setContext(context);
+    open.setBody(ctx.body());
+    if (ctx.runId() != null) open.setRunId(ctx.runId());
+    open.setCreatedAt(Instant.now());
+    if (ctx.priority() == NotificationPriority.URGENT) open.setPriority(NotificationPriority.URGENT);
+    notifications.save(open);
+    NotificationDto dto = toDto(open);
+    audit.record(ctx.userId(), ActorType.AGENT, sourceAgentId, "notification.merged", "info",
+        Json.obj().put("notificationId", open.getId().toString()).put("repeats", repeats));
+    realtime.ifAvailable(gateway -> gateway.publish(ctx.userId(), "notifications", dto));
+    return dto;
+  }
+
+  /** The detail with the note's merge key added, so a later repeat can find it. */
+  private static JsonNode withMergeKey(NotificationKind kind, UUID sourceAgentId, NotificationContext ctx) {
+    if (kind != NotificationKind.INFO) return ctx.detail();
+    String key = mergeKey(sourceAgentId, ctx);
+    if (key == null) return ctx.detail();
+    com.fasterxml.jackson.databind.node.ObjectNode detail = ctx.detail() != null && ctx.detail().isObject()
+        ? ((com.fasterxml.jackson.databind.node.ObjectNode) ctx.detail()).deepCopy() : Json.obj();
+    if (ctx.detail() != null && !ctx.detail().isObject()) return ctx.detail();
+    detail.put("mergeKey", key);
+    return detail;
+  }
+
+  /** Detail that carries something to act on: such a note is never folded into another. */
+  private static final java.util.Set<String> ACTIONABLE = java.util.Set.of(
+      "tool", "args", "handOff", "handedOff", "actions", "buttons", "form", "call");
+
+  static String mergeKey(UUID sourceAgentId, NotificationContext ctx) {
+    if (ctx.detail() != null && !ctx.detail().isObject()) return null;
+    if (ctx.detail() != null && ACTIONABLE.stream().anyMatch(ctx.detail()::has)) return null;
+    String subject = ctx.detail() == null ? null : ctx.detail().path("subject").asText(null);
+    String about = subject != null && !subject.isBlank() ? "s:" + normalise(subject)
+        : ctx.body() == null || ctx.body().isBlank() ? null : "b:" + normalise(ctx.body());
+    if (about == null) return null;
+    return com.jizza.engine.api.util.Hashing.sha256Hex(sourceAgentId + "|" + ctx.workflowId() + "|"
+        + ctx.taskId() + "|" + about);
+  }
+
+  /** Lower case, numbers and times set aside, spacing collapsed: "3 new" and "4 new" match. */
+  static String normalise(String text) {
+    return text.toLowerCase(java.util.Locale.ROOT).replaceAll("\\d+", "#")
+        .replaceAll("\\s+", " ").strip();
+  }
+
+  // ── Reminder email links (G37) ────────────────────────────────────────────────
+
+  /**
+   * A new secret for the link in a reminder email: only its hash is kept on the item, and a new
+   * email replaces it. The caller saves the item.
+   */
+  public static String issueEmailLink(NotificationEntity item) {
+    byte[] raw = new byte[32];
+    new java.security.SecureRandom().nextBytes(raw);
+    String secret = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    com.fasterxml.jackson.databind.node.ObjectNode context = item.getContext() != null
+        && item.getContext().isObject()
+        ? ((com.fasterxml.jackson.databind.node.ObjectNode) item.getContext()).deepCopy() : Json.obj();
+    context.putObject("emailLink").put("hash", com.jizza.engine.api.util.Hashing.sha256Hex(secret));
+    item.setContext(context);
+    return secret;
+  }
+
+  private NotificationEntity byEmailLink(UUID notificationId, String secret) {
+    NotificationEntity item = notifications.findById(notificationId).orElse(null);
+    String hash = item == null || item.getContext() == null ? null
+        : item.getContext().path("emailLink").path("hash").asText(null);
+    if (hash == null || secret == null || secret.isBlank() || !java.security.MessageDigest.isEqual(
+        hash.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        com.jizza.engine.api.util.Hashing.sha256Hex(secret).getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+      throw new com.jizza.engine.api.error.NotFoundException("Notification", notificationId);
+    }
+    return item;
+  }
+
+  private EmailLinkView linkView(NotificationEntity item) {
+    String state = switch (item.getStatus()) {
+      case APPROVED, DENIED, SUBMITTED -> "answered";
+      case EXPIRED -> "expired";
+      default -> item.getExpiresAt() != null && !item.getExpiresAt().isAfter(Instant.now())
+          ? "expired" : "waiting";
+    };
+    String from = item.getSourceAgentId() == null ? "Jizza" : agents.nameOf(item.getSourceAgentId());
+    boolean reasonRequired = item.getContext() != null
+        && item.getContext().path("reasonRequired").asBoolean(false);
+    boolean canDecline = item.getKind() == NotificationKind.PERMISSION_REQUEST
+        || item.getKind() == NotificationKind.WORKFLOW_REVIEW;
+    return new EmailLinkView(item.getId(), from, item.getKind(), state, item.getExpiresAt(),
+        reasonRequired, canDecline);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public EmailLinkView emailLink(UUID notificationId, String secret) {
+    return linkView(byEmailLink(notificationId, secret));
+  }
+
+  @Override
+  @Transactional
+  public EmailLinkView declineByEmailLink(UUID notificationId, String secret, String reason) {
+    NotificationEntity item = byEmailLink(notificationId, secret);
+    EmailLinkView view = linkView(item);
+    if (!"waiting".equals(view.state())) return view;
+    if (!view.canDecline()) {
+      throw new ValidationException("This question needs a written answer: open Jizza to reply");
+    }
+    answer(notificationId, Answer.deny(blankToNull(reason)));
+    audit.record(item.getUserId(), ActorType.USER, item.getUserId(),
+        "notification.declined_by_email", notificationId.toString(), null);
+    return linkView(require(notificationId));
   }
 
   @Override

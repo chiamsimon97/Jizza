@@ -46,6 +46,8 @@ class ApiContractE2eTest extends E2eSupport {
       "/api/auth/logout",
       // A published form's link: anyone can read the form and send an answer.
       "/api/public/forms/{token}", "/api/public/forms/{token}/submit",
+      // A reminder email's answer link: see who is waiting, or decline, by its one-time secret.
+      "/api/public/answer-links/{id}", "/api/public/answer-links/{id}/decline",
       // Smart sign-in: the login page starts and polls before anyone is signed in.
       "/api/auth/smart-sign-in/config", "/api/auth/smart-sign-in/start",
       "/api/auth/smart-sign-in/attempts/{id}", "/api/auth/smart-sign-in/attempts/{id}/complete");

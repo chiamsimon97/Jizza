@@ -30,6 +30,12 @@ public class NotificationProperties {
 
   private String escalationFrom = "jizza@localhost";
 
+  /**
+   * An informational note that repeats one still unread from this long ago joins it instead of
+   * adding another (G32): "3 updates about Proposal X". Zero turns merging off.
+   */
+  private Duration mergeRepeatsWithin = Duration.ofHours(6);
+
   /** How often the sweeper looks for items to chase or expire. */
   private Duration sweepInterval = Duration.ofMinutes(5);
 
@@ -65,4 +71,7 @@ public class NotificationProperties {
   public void setSweepInterval(Duration v) { this.sweepInterval = v; }
   public Duration getPermissionPollInterval() { return permissionPollInterval; }
   public void setPermissionPollInterval(Duration v) { this.permissionPollInterval = v; }
+
+  public Duration getMergeRepeatsWithin() { return mergeRepeatsWithin; }
+  public void setMergeRepeatsWithin(Duration v) { this.mergeRepeatsWithin = v; }
 }

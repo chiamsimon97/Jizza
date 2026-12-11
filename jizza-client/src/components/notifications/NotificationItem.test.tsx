@@ -332,3 +332,21 @@ describe('an approval for a lent app', () => {
     expect(screen.getByRole('link', { name: 'Open the Job' })).toHaveAttribute('href', '/work/jobs/00000000-0000-0000-0000-0000000000aa')
   })
 })
+
+describe('a note that came in several times', () => {
+  it('shows one item with how many updates it holds', () => {
+    const note = {
+      id: 'n9', kind: 'INFO', status: 'UNREAD', createdAt: '2026-12-11T10:00:00Z',
+      body: 'Proposal X: 6 new comments',
+      context: { repeats: 3, firstAt: '2026-12-11T07:00:00Z' },
+    } as unknown as NotificationDto
+    render(
+      <MemoryRouter>
+        <NotificationItem n={note} now={Date.parse('2026-12-11T10:01:00Z')} actions={actions()}
+          focused={false} onFocus={() => {}} command={null} onCommandHandled={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('3 updates')).toBeInTheDocument()
+    expect(screen.getByText('Proposal X: 6 new comments')).toBeInTheDocument()
+  })
+})

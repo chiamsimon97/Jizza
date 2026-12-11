@@ -70,6 +70,15 @@ public class EscalationSweeper {
 
   private DefaultNotificationBus bus;
 
+  /** Where the web app is served, for the answer link in a reminder email (G37). */
+  private String clientBaseUrl = "http://localhost:5173";
+
+  @org.springframework.beans.factory.annotation.Value(
+      "${jizza.security.invitations.client-base-url:http://localhost:5173}")
+  public void setClientBaseUrl(String url) {
+    if (url != null && !url.isBlank()) this.clientBaseUrl = url.replaceAll("/+$", "");
+  }
+
   /** Optional so tests can build the sweeper without the bus; then nothing is answered by default. */
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   public void setBus(DefaultNotificationBus bus) {
@@ -177,6 +186,10 @@ public class EscalationSweeper {
         ? "Jizza" : agents.nameOf(item.getSourceAgentId());
     String when = item.getExpiresAt() == null ? ""
         : " It will expire at " + item.getExpiresAt() + ".";
+    // A fresh one-time link answers this item (G37): declining works from the link alone,
+    // approving asks the person to sign in first. Only the link's hash is kept.
+    String secret = DefaultNotificationBus.issueEmailLink(item);
+    String link = clientBaseUrl + "/answer/" + item.getId() + "?t=" + secret;
     try {
       // The nudge deliberately carries no detail: it says something is waiting and where to
       // look, because health and financial context does not belong in an email (R13).
@@ -185,8 +198,10 @@ public class EscalationSweeper {
               ? "Jizza needs you now" : "Jizza is waiting on you",
           """
           %s raised something that is waiting for your answer.%s
-          Open Jizza to read it and respond. This message deliberately leaves out the detail.
-          """.formatted(agentName, when));
+          Answer it here: %s
+          You can decline from that page straight away; to approve, you sign in to Jizza first.
+          This message deliberately leaves out the detail.
+          """.formatted(agentName, when, link));
       return true;
     } catch (RuntimeException e) {
       log.warn("Could not send the escalation email for notification {}", item.getId(), e);

@@ -1,5 +1,8 @@
 package com.jizza.platform.api.rest;
 
+import com.jizza.engine.api.knowledge.SearchByMeaning;
+import org.springframework.beans.factory.ObjectProvider;
+
 import com.jizza.engine.api.audit.AuditLog;
 import com.jizza.engine.api.enums.ActorType;
 import com.jizza.engine.api.llm.ModelCatalog;
@@ -37,11 +40,23 @@ public class AiModelController {
   private final ModelProviderSettings providers;
   private final ModelCatalog catalog;
   private final AuditLog audit;
+  private final ObjectProvider<SearchByMeaning> searchByMeaning;
 
-  public AiModelController(ModelProviderSettings providers, ModelCatalog catalog, AuditLog audit) {
+  public AiModelController(ModelProviderSettings providers, ModelCatalog catalog, AuditLog audit,
+                           ObjectProvider<SearchByMeaning> searchByMeaning) {
     this.providers = providers;
     this.catalog = catalog;
     this.audit = audit;
+    this.searchByMeaning = searchByMeaning;
+  }
+
+  /** Whether memory and notes are searched by meaning on this server (G9). Server-wide. */
+  @GetMapping("/search-by-meaning")
+  public SearchByMeaning.Status searchByMeaning() {
+    SearchByMeaning s = searchByMeaning.getIfAvailable();
+    return s == null
+        ? new SearchByMeaning.Status(false, "word matching", "Memory search isn't running on this server.")
+        : s.status();
   }
 
   /** What the settings page and the model picker need in one read. */

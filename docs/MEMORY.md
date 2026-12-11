@@ -167,8 +167,9 @@ embedded because the provider was down) are re-embedded in batches, so switching
 
 | `jizza.embedding.provider` | What it is |
 |---|---|
-| `local` (default) | The existing offline hashing embedding. Nothing leaves the machine; similarity is lexical, so subject resolution and keywords do most of the work. |
-| `openai-compatible` | Any `/v1/embeddings` endpoint. With a local [Ollama](https://ollama.com) (`ollama pull nomic-embed-text`) you get real semantic search and the data still stays on your Mac. A hosted service works too, but then your facts are sent to it. |
+| `auto` (default) | At startup, asks the `openai-compatible` endpoint below (by default a local Ollama with `nomic-embed-text`) for one embedding, waiting at most `jizza.embedding.openai-compatible.probe-timeout` (3s). If it answers, search works by meaning; if not, Jizza falls back to `local` and says so on Settings › AI models (`GET /api/ai-models/search-by-meaning`). |
+| `local` | The offline hashing embedding. Nothing leaves the machine; similarity is lexical, so subject resolution and keywords do most of the work. |
+| `openai-compatible` | Any `/v1/embeddings` endpoint, always. With a local [Ollama](https://ollama.com) (`ollama pull nomic-embed-text`) you get real semantic search and the data still stays on your Mac. A hosted service works too, but then your facts are sent to it. |
 
 ```bash
 export JIZZA_EMBEDDING_PROVIDER=openai-compatible

@@ -40,6 +40,12 @@ public class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
   public String id() { return "openai-compatible:" + config.getModel(); }
 
   @Override
+  public boolean semantic() { return true; }
+
+  /** The model name, for display. */
+  public String model() { return config.getModel(); }
+
+  @Override
   public float[] embed(String text) {
     if (text == null || text.isBlank()) return new float[dimensions()];
     ObjectNode body = Json.obj();

@@ -48,6 +48,8 @@ public class JobRecorder implements ActivitySink {
   private final StringBuilder partial = new StringBuilder();
   private volatile boolean cancelled;
   private volatile UUID orgContent;
+  /** Set once outside content tried to give orders (G43); never cleared within the job. */
+  private volatile boolean outsideOrders;
 
   public JobRecorder(UUID jobId, UUID userId, UUID conversationId, String origin, boolean persist,
                      JobEventRepository events, TransactionTemplate tx, RealtimeGateway realtime) {
@@ -73,10 +75,14 @@ public class JobRecorder implements ActivitySink {
   public java.util.Optional<UUID> orgContent() { return java.util.Optional.ofNullable(orgContent); }
 
   @Override
+  public boolean outsideOrders() { return outsideOrders; }
+
+  @Override
   public void emit(ActivityEvent event) {
     int n = seq.incrementAndGet();
     Instant at = Instant.now();
     ObjectNode payload = event.payload() == null ? Json.obj() : event.payload();
+    if (ActivityTypes.OUTSIDE_ORDERS.equals(event.type())) outsideOrders = true;
     if (ActivityTypes.ORG_CONTENT.equals(event.type())) {
       try {
         orgContent = UUID.fromString(payload.path("workspaceId").asText());

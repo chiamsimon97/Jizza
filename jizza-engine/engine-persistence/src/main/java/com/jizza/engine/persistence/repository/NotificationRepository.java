@@ -21,6 +21,18 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
   boolean existsByUserIdAndSourceAgentIdAndKindAndBodyAndCreatedAtAfter(
       UUID userId, UUID sourceAgentId, NotificationKind kind, String body, Instant since);
 
+  /** Unread, unfiled notes of one kind raised since a time, newest first: what a repeat can join. */
+  @Query("""
+      select n from NotificationEntity n
+      where n.userId = :userId and n.kind = :kind
+        and n.status = com.jizza.engine.api.enums.NotificationStatus.UNREAD
+        and n.archivedAt is null and n.createdAt > :since
+      order by n.createdAt desc
+      """)
+  List<NotificationEntity> findOpenOfKindSince(@Param("userId") UUID userId,
+                                               @Param("kind") NotificationKind kind,
+                                               @Param("since") Instant since);
+
   /** Blocking items that are still open — the input to reminders, escalation and auto-cancel. */
   @Query("""
       select n from NotificationEntity n

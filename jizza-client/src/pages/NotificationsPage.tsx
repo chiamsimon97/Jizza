@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMyWork } from '@/organization/useMyWork'
 import { waitingFromWork } from '@/components/home/waiting'
 import { ago } from '@/components/home/WaitingForMe'
@@ -27,7 +27,9 @@ export function NotificationsPage() {
   const qc = useQueryClient()
   const [view, setView] = useState<InboxView>('needs_you')
   const [filters, setFilters] = useState<InboxFilters>(NO_FILTERS)
-  const [focusedId, setFocusedId] = useState<string | null>(null)
+  // A reminder email's link opens the inbox on its item (?focus=<id>).
+  const [searchParams] = useSearchParams()
+  const [focusedId, setFocusedId] = useState<string | null>(() => searchParams.get('focus'))
   const [command, setCommand] = useState<ItemCommand>(null)
   const [now, setNow] = useState(() => Date.now())
   const [banner, setBanner] = useState<string | null>(null)

@@ -114,6 +114,7 @@ public class TaskRunner {
     if (task == null) return;
 
     Instant due = task.getNextRunAt() == null ? Instant.now() : task.getNextRunAt();
+    boolean failedLastTime = failed(task.getLastResult());
     try {
       // The kill switch and the per-agent toggle are checked here, immediately before the work,
       // not only when the task was scheduled.
@@ -130,6 +131,7 @@ public class TaskRunner {
       }
       if (outcome == null) outcome = runAgent(task);
       finish(task, due, TaskStatus.DONE, outcome);
+      if (failedLastTime && failed(outcome)) warnFailingAgain(task, outcome);
 
       // A repetitive job with nothing bound yet is the trigger for learning a procedure. The
       // scheduler only announces it; deciding what to do about it belongs to jizza-procedures.
@@ -150,6 +152,30 @@ public class TaskRunner {
       finish(task, due, TaskStatus.FAILED, "Failed: " + e.getMessage());
       audit.record(task.getUserId(), ActorType.SYSTEM, task.getAgentId(), "task.failed",
           task.getTitle(), Json.obj().put("error", String.valueOf(e.getMessage())));
+      if (failedLastTime) warnFailingAgain(task, "Failed: " + e.getMessage());
+    }
+  }
+
+  static boolean failed(String result) {
+    return result != null && result.startsWith("Failed:");
+  }
+
+  /**
+   * G45: a scheduled job that failed on two runs in a row tells the user, once per failure after
+   * that; the inbox merges the repeats into one note with a count. The error goes in the detail,
+   * so the note's text stays the same each time.
+   */
+  private void warnFailingAgain(ScheduledTaskEntity task, String outcome) {
+    NotificationBus bus = notifications == null ? null : notifications.getIfAvailable();
+    if (bus == null) return;
+    String body = "'" + task.getTitle() + "' has failed on its last two runs. "
+        + "Open it to see why, or pause it.";
+    try {
+      bus.raise(NotificationKind.INFO, task.getAgentId(), NotificationContext.forTask(
+          task.getUserId(), body, Json.obj().put("error", abbreviate(outcome.substring(7).trim()))
+              .put("link", "/tasks/agent?focus=" + task.getId()), task.getId()));
+    } catch (RuntimeException e) {
+      log.info("Could not tell the user task {} keeps failing: {}", task.getTitle(), e.getMessage());
     }
   }
 
