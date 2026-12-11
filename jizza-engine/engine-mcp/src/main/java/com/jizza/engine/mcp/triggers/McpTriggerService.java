@@ -187,8 +187,27 @@ public class McpTriggerService implements McpTriggers {
                last_found = ? where id = ?""",
         Json.write(remember(seen, f.items(), t.idField())), fresh.size(), triggerId);
     int runs = fresh.isEmpty() ? 0 : start(t, owner, fresh);
+    if (!fresh.isEmpty()) tellListeners(owner, t, fresh);
     return new Check(true, null, f.items().size(), fresh.size(),
         fresh.stream().limit(SAMPLE).toList(), runs);
+  }
+
+  private List<com.jizza.engine.api.mcp.NewItemListener> listeners = List.of();
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setListeners(List<com.jizza.engine.api.mcp.NewItemListener> listeners) {
+    this.listeners = listeners == null ? List.of() : listeners;
+  }
+
+  /** G29: watches on this check see each new item too; one failing never stops the others. */
+  private void tellListeners(UUID owner, Trigger t, List<JsonNode> fresh) {
+    for (var l : listeners) {
+      try {
+        l.onNewItems(owner, t.id(), t.serverName(), fresh.stream().limit(MAX_RUNS_PER_CHECK).toList());
+      } catch (RuntimeException e) {
+        log.warn("A listener on MCP trigger {} failed", t.id(), e);
+      }
+    }
   }
 
   private int start(Trigger t, UUID owner, List<JsonNode> fresh) {

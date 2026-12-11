@@ -15,6 +15,7 @@
     <dependency><groupId>com.jizza</groupId><artifactId>platform-usecases</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-memory</artifactId></dependency>
     <dependency><groupId>com.jizza</groupId><artifactId>engine-chat</artifactId></dependency>
+    <dependency><groupId>com.jizza</groupId><artifactId>engine-notifications</artifactId></dependency>
   </dependencies>
   <build>
     <plugins>

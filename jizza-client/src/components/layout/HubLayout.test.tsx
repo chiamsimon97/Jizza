@@ -36,7 +36,7 @@ describe('SettingsLayout', () => {
     renderAt('/connectors')
     const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
     expect(nav.getAllByRole('link').map(l => l.textContent))
-      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Apps', 'Ways into apps', 'Permissions'])
+      .toEqual(['General', 'Security', 'AI models', 'Devices', 'Channels', 'Apps', 'Ways into apps', 'Permissions'])
     expect(nav.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('connectors page')).toBeInTheDocument()
   })

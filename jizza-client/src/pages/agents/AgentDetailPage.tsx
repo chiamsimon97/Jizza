@@ -25,8 +25,9 @@ import { confirmAction } from '@/components/ui/confirm'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AgentPagesStrip } from '@/modules/pages/AgentPagesStrip'
 import { RecipesTab } from '@/components/agents/RecipesTab'
+import { WatchesTab } from '@/components/agents/WatchesTab'
 
-const TABS = ['Overview', 'Instructions', 'Recipes', 'Tools', 'Permissions', 'Try it', 'Team', 'Portfolio', 'Health'] as const
+const TABS = ['Overview', 'Instructions', 'Recipes', 'Watches', 'Tools', 'Permissions', 'Try it', 'Team', 'Portfolio', 'Health'] as const
 type Tab = (typeof TABS)[number]
 
 /** The tab's name in the URL (?tab=try-it), so a link or a reload opens the same tab. */
@@ -103,6 +104,7 @@ export function AgentDetailPage() {
       {tab === 'Overview' && <Overview agent={agent} />}
       {tab === 'Instructions' && <Instructions agent={agent} />}
       {tab === 'Recipes' && <RecipesTab agent={agent} />}
+      {tab === 'Watches' && <WatchesTab agent={agent} />}
       {tab === 'Tools' && <Tools agent={agent} />}
       {tab === 'Permissions' && <Modes agent={agent} />}
       {tab === 'Try it' && <TryIt agent={agent} />}

@@ -41,5 +41,9 @@
   {"id": "route-app-help", "kind": "router", "message": "How do I make a workflow that emails me every morning?",
    "expect": {"route": "jizza"}},
   {"id": "route-small-talk", "kind": "router", "message": "Thanks, that's all for now!",
-   "expect": {"route": "jizza"}}
+   "expect": {"route": "jizza"}},
+  {"id": "learn-job-change-update", "kind": "learner", "message": "Quick update: I left Freshworks and joined Zoho as Engineering Manager.",
+   "expect": {"slot": "professional.position", "values": {"employer": "zoho", "title": "engineering manager"}}},
+  {"id": "learn-nothing-in-small-talk", "kind": "learner", "message": "Thanks, that's all for now!",
+   "expect": {"noSlot": true}}
 ]

@@ -152,7 +152,13 @@ public class ProactiveService implements Proactive {
   @Override
   public boolean holdsForBrief(UUID userId, boolean lowPriority, boolean routine) {
     Row r = row(userId);
-    return r.briefEnabled() && (lowPriority || routine && r.routineToBrief());
+    // G40: while away, everyday updates wait for the brief too, so the phone only buzzes for what needs you.
+    boolean away = Boolean.TRUE.equals(jdbc.query("""
+        select (away_from is not null or away_until is not null)
+               and (away_from is null or away_from <= now()) and (away_until is null or away_until > now())
+          from proactive_settings where user_id = ?""", (rs, i) -> rs.getBoolean(1), userId)
+        .stream().findFirst().orElse(false));
+    return r.briefEnabled() && (lowPriority || routine && (r.routineToBrief() || away));
   }
 
   // ── Morning brief ──────────────────────────────────────────────────────────
@@ -290,7 +296,7 @@ public class ProactiveService implements Proactive {
     return new CheckIn(true, true, decision.level(), decision.message(), decision.why(), d.looked());
   }
 
-  static final String PROMPT = """
+  public static final String PROMPT = """
       You are Jizza's check-in. Every so often you look over what is waiting for the person and
       decide whether to tell them anything. Speak up only when something needs them soon: a
       question waiting a long time, a job about to run that looks wrong, something failing again,
