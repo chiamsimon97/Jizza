@@ -71,6 +71,7 @@ public class TurnTierSelector {
 
     String model = llm.modelFor(ModelTier.ROUTING);
     try {
+      costs.requireWithinBudget(userId);
       LlmResponse response = llm.complete(model,
           List.of(Msg.system(TRIAGE_PROMPT), Msg.user(transcript(message, history))), List.of());
       costs.record(userId, model, response, "jizza:routing");

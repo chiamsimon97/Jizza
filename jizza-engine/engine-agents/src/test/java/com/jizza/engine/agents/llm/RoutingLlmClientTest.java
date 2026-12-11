@@ -48,6 +48,20 @@ class RoutingLlmClientTest {
   }
 
   @Test
+  void aPlatformCallForAPersonOverTheirCeilingIsRefusedBeforeItIsMade() {
+    UUID user = UUID.randomUUID();
+    var costs = mock(com.jizza.engine.api.llm.CostAccountant.class);
+    org.mockito.Mockito.doThrow(new com.jizza.engine.api.error.BudgetExceededException("over"))
+        .when(costs).requireWithinBudget(user);
+    var budgeted = new RoutingLlmClient(platform, () -> providers, () -> costs);
+
+    assertThatThrownBy(() -> LlmCallContext.run(user, null,
+        () -> budgeted.complete("claude-sonnet-5-5", List.of(Msg.user("x")), List.of())))
+        .isInstanceOf(com.jizza.engine.api.error.BudgetExceededException.class);
+    verify(platform, never()).complete(org.mockito.ArgumentMatchers.anyString(), any(), any());
+  }
+
+  @Test
   void aModelOnSomeonesOwnKeyIsNeverUsedOutsideTheirOwnRequest() {
     assertThatThrownBy(() -> client.complete("openai:gpt-5.1", List.of(Msg.user("x")), List.of()))
         .isInstanceOf(JizzaException.class);

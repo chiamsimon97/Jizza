@@ -209,6 +209,19 @@ class BaseAgentTest {
   }
 
   @Test
+  void aCeilingReachedMidRunStopsBeforeTheNextModelCall() {
+    // Within budget at the start; over it once the first call's spend lands.
+    org.mockito.Mockito.doThrow(new BudgetExceededException("The model spend ceiling was reached"))
+        .when(costs).requireWithinBudget(any());
+    var llm = new ScriptedLlm(List.of(toolUse("knowledge_search"), text("never reached")));
+
+    var result = agentWith(llm).run(AgentRequest.of(agent.getUserId(), agent.getId(), "How am I?"));
+
+    assertThat(llm.callCount()).isEqualTo(1);
+    assertThat(result.truncatedByBudget()).isTrue();
+  }
+
+  @Test
   void onlyTheAgentsOwnToolsAreOfferedToTheModel() {
     var llm = new ScriptedLlm(List.of(text("hi")));
     agentWith(llm).run(AgentRequest.of(agent.getUserId(), agent.getId(), "hello"));

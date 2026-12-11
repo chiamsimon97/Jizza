@@ -227,6 +227,9 @@ public class BaseAgent implements Agent {
         Activity.checkCancelled();
         budget.nextIteration();
         int segment = budget.iterations();
+        // The ceiling is checked again before every call after the first, so a long run, or many
+        // started together, stops close to it instead of only being checked once at the start.
+        if (segment > 1) costs.requireWithinBudget(req.userId());
         LlmResponse response = call(model, messages, tools, segment, streams, agent);
         inputTokens += response.inputTokens();
         outputTokens += response.outputTokens();

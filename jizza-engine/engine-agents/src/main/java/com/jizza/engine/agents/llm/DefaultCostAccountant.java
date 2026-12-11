@@ -116,6 +116,10 @@ public class DefaultCostAccountant implements CostAccountant {
   BigDecimal cost(String model, int inputTokens, int outputTokens, int cacheReadTokens,
                   int cacheWriteTokens) {
     AgentProperties.ModelPrice price = props.getPricing().get(model);
+    // A platform model with no price of its own is charged at the conservative fallback rate, so
+    // it still counts towards the ceiling. Models on a person's own key (Ollama included) never
+    // reach here: they are priced from their catalog and not charged to the platform.
+    if (price == null) price = props.getUnpricedModel();
     if (price == null) return BigDecimal.ZERO;
     BigDecimal input = BigDecimal.valueOf(price.getInputPerMillion());
     int uncached = Math.max(0, inputTokens - cacheReadTokens - cacheWriteTokens);

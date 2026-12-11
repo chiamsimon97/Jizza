@@ -74,7 +74,7 @@ public class ApiDocIngestService implements ToolGenerator, ToolCatalog {
     List<GeneratedToolDto> generated;
     String strategy;
     if (format == DocFormat.FREEFORM) {
-      generated = freeform.extract(connectionId, document);
+      generated = freeform.extract(connection.getUserId(), connectionId, document);
       strategy = "llm-assisted";
     } else {
       OpenApiToolGenerator.Parsed parsed = openApi.parse(connectionId, document);

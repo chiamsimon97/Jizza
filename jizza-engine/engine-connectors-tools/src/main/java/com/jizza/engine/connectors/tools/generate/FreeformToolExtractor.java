@@ -59,20 +59,37 @@ public class FreeformToolExtractor {
       """;
 
   private final LlmClient llm;
+  private com.jizza.engine.api.llm.CostAccountant costs;
 
   public FreeformToolExtractor(LlmClient llm) {
     this.llm = llm;
   }
 
+  /** The person's spend ceiling, checked before and charged after each extraction. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setCosts(com.jizza.engine.api.llm.CostAccountant costs) {
+    this.costs = costs;
+  }
+
   public List<GeneratedToolDto> extract(UUID connectionId, byte[] document) {
+    return extract(null, connectionId, document);
+  }
+
+  /** @param userId whose budget the model call counts against; null when nobody's */
+  public List<GeneratedToolDto> extract(UUID userId, UUID connectionId, byte[] document) {
     String text = new String(document, StandardCharsets.UTF_8);
     if (text.isBlank()) throw new ValidationException("That document is empty");
     if (text.length() > MAX_DOCUMENT_CHARS) text = text.substring(0, MAX_DOCUMENT_CHARS);
 
-    LlmResponse response = llm.complete(llm.modelFor(ModelTier.DEEP),
+    if (costs != null) costs.requireWithinBudget(userId);
+    String model = llm.modelFor(ModelTier.DEEP);
+    LlmResponse response = llm.complete(model,
         List.of(Msg.system(SYSTEM),
             Msg.user("<api-documentation>\n" + text + "\n</api-documentation>")),
         List.of());
+    if (costs != null && userId != null) {
+      costs.record(userId, model, response, "connectors:api-doc");
+    }
 
     JsonNode parsed = parseJson(response.text());
     JsonNode operations = parsed.path("operations");

@@ -250,6 +250,11 @@ jizza:
     budget:
       per-window-units: ${JIZZA_LLM_BUDGET:5.0}
       window: 24h
+    # A platform model missing from `pricing` is charged at this rate, so it still counts towards
+    # the budget. Models on a person's own key (Ollama included) are not charged to the platform.
+    unpriced-model:
+      input-per-million: 5.0
+      output-per-million: 25.0
 
   # MCP servers whose tools agents may use. Each tool reaches the model as mcp_<server>__<tool>
   # and runs through the Capability Registry like any other: kill switch, guardrails, audit.
