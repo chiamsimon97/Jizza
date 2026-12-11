@@ -169,12 +169,12 @@ class DeviceRegistryServiceEnrollTest {
   }
 
   @Test
-  void pairingCodesHaveEightDigitsByDefault() {
+  void pairingCodesHaveAsManyDigitsAsTheSettingSays() {
     when(pairings.findByCodeHash(anyString())).thenReturn(Optional.empty());
 
-    String code = registry.startPairing(owner, workspace, null).code();
-
-    assertThat(code).matches("[0-9]{8}");
+    assertThat(registry.startPairing(owner, workspace, null).code()).matches("[0-9]{6}");
+    props.setPairingCodeDigits(8);
+    assertThat(registry.startPairing(owner, workspace, null).code()).matches("[0-9]{8}");
   }
 
   @Test

@@ -12,7 +12,7 @@ export const devicesApi = {
   get: (id: string) => api.get<Device>(base(id)),
   /** Every action device apps build to, for the builder's Device action step. */
   catalog: () => api.get<DeviceActionSpec[]>('/api/devices/catalog'),
-  /** Asks for step-up. A pairing code (eight digits) and QR payload, valid for ten minutes, used once. */
+  /** Asks for step-up. A pairing code (six digits for now) and QR payload, valid for ten minutes, used once. */
   pair: () => api.post<DevicePairingCode>('/api/devices/pairings'),
   /** Whether an agent has used the key yet. */
   pairing: (pairingId: string) => api.get<DevicePairingStatus>(`/api/devices/pairings/${pairingId}`),

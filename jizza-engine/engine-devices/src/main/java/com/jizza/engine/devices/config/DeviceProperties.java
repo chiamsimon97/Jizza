@@ -23,10 +23,11 @@ public class DeviceProperties {
   private Duration tokenTtl = Duration.ofMinutes(15);
   private Duration pairingTtl = Duration.ofMinutes(10);
   /**
-   * Digits in a pairing code, 6 to 10. Eight by default (JZ-03), so a guessed code is a hundred
-   * times less likely to hit; set 6 for agent apps that only accept six-digit codes.
+   * Digits in a pairing code, 6 to 10. Six for now, because the agent apps already installed accept
+   * only six-digit codes. Raise it to 8 (JZ-03: a guessed code is then a hundred times less likely
+   * to hit) once the apps that accept 6 to 10 digits have shipped.
    */
-  private int pairingCodeDigits = 8;
+  private int pairingCodeDigits = 6;
   /**
    * How long a newly paired personal device cannot approve a smart sign-in, unless its owner
    * confirms it in Settings > Devices first (JZ-03). Zero turns the probation off.

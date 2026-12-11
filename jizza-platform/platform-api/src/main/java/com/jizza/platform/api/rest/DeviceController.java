@@ -84,7 +84,7 @@ public class DeviceController {
     return devices.get(CurrentWorkspace.access(), id);
   }
 
-  /** A pairing code (eight digits by default) and a QR code, valid for ten minutes, used once. */
+  /** A pairing code (six digits by default) and a QR code, valid for ten minutes, used once. */
   @RequiresPermission(Permissions.DEVICE_PAIR)
   @PostMapping("/pairings")
   @StepUpRequired
