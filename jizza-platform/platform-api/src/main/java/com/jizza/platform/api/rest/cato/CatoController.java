@@ -188,9 +188,11 @@ public class CatoController {
   @GetMapping("/documents/{id}/file")
   public ResponseEntity<byte[]> documentFile(@PathVariable UUID id) {
     var f = documents.file(CurrentUser.userId(), id);
+    // Downloaded, never opened on the app's own origin, and nothing in it may run.
     return ResponseEntity.ok()
-        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(f.filename()).build().toString())
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(f.filename()).build().toString())
         .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", "sandbox; default-src 'none'")
         .contentType(MediaType.parseMediaType(f.contentType())).body(f.bytes());
   }
 
