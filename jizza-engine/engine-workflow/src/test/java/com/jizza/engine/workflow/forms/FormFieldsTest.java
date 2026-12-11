@@ -106,4 +106,23 @@ class FormFieldsTest {
     assertThat(overrides.has("start")).isFalse();
     assertThat(DefaultForms.overridesFor(fields, UUID.randomUUID())).isEmpty();
   }
+
+  @Test
+  void richTextAnswersKeepOnlyPlainFormatting() {
+    JsonNode fields = json("[{'id':'r','type':'rich_text','name':'notes','label':'Notes'}]");
+    var data = Json.mapper().createObjectNode()
+        .put("notes", "<img src=x onerror=alert(1)><b>ok</b> <script>alert(2)</script><p style=\"color:red\" onclick=\"x()\">hi</p>");
+    var out = FormFields.checkSubmission(fields, data, Map.of());
+    assertThat(out.get("notes").asText()).isEqualTo("<b>ok</b> alert(2)<p>hi</p>");
+  }
+
+  @Test
+  void richTextCannotSmuggleATagThroughText() {
+    assertThat(FormFields.richText("<a href=\"javascript:x()\">link</a> 1 < 2 & 3 > 2 &amp; &lt;i&gt;"))
+        .isEqualTo("link 1 &lt; 2 &amp; 3 &gt; 2 &amp; &lt;i&gt;");
+    assertThat(FormFields.richText("<div title=\">\" onmouseover=\"x()\">t</div>"))
+        .doesNotContain("<div title").doesNotContain("\" onmouseover").contains("<div>").contains("</div>");
+    assertThat(FormFields.richText("<UL><LI>one<BR/></LI></UL></br>")).isEqualTo("<ul><li>one<br></li></ul>");
+    assertThat(FormFields.richText("<img src=x onerror=y>")).isNull();
+  }
 }
