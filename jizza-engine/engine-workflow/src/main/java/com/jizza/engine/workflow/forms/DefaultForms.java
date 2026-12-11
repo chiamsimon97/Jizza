@@ -405,13 +405,35 @@ public class DefaultForms implements Forms {
     return out;
   }
 
-  private void throttle(UUID formId, String client) {
+  void throttle(UUID formId, String client) {
     long now = System.currentTimeMillis();
     if (!allow("form:" + formId, PER_FORM_PER_MINUTE, now)
         || (client != null && !allow("client:" + formId + ":" + client, PER_CLIENT_PER_MINUTE, now))) {
       throw new RateLimitedException("Too many responses were sent just now. Wait a minute and try again.");
     }
-    if (recent.size() > 10_000) recent.clear();
+    if (recent.size() > MAX_TRACKED_KEYS) prune(now);
+  }
+
+  /** Keys tracked at once before idle ones are dropped. */
+  static final int MAX_TRACKED_KEYS = 10_000;
+
+  /**
+   * Drops keys with nothing in the last minute. Clearing everything instead would also reset each
+   * form's own limit, so filling the map with made-up client keys would lift it. If live client
+   * keys alone still overflow, they go, and the per-form limits stay.
+   */
+  void prune(long now) {
+    recent.entrySet().removeIf(e -> {
+      synchronized (e.getValue()) {
+        Long last = e.getValue().peekLast();
+        return last == null || now - last > 60_000;
+      }
+    });
+    if (recent.size() > MAX_TRACKED_KEYS) recent.keySet().removeIf(k -> k.startsWith("client:"));
+  }
+
+  int trackedKeys() {
+    return recent.size();
   }
 
   private boolean allow(String key, int max, long now) {
