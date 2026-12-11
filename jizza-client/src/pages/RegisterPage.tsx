@@ -17,7 +17,12 @@ const ACCOUNT_TYPES: { type: WorkspaceType; label: string; description: string; 
 export function RegisterPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const inviteToken = params.get('invite') ?? undefined
+  // New links carry the token after # so it never reaches a server log; older ones used ?invite=.
+  const [inviteToken] = useState<string | undefined>(() =>
+    new URLSearchParams(window.location.hash.replace(/^#/, '')).get('invite') ?? params.get('invite') ?? undefined)
+  useEffect(() => {
+    if (window.location.hash || params.get('invite')) window.history.replaceState(null, '', window.location.pathname)
+  }, [params])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [accountType, setAccountType] = useState<WorkspaceType>('PERSONAL')

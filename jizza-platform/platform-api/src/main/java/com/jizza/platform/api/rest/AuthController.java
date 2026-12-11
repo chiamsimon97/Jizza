@@ -88,14 +88,16 @@ public class AuthController {
 
   /**
    * What an emailed sign-up link is for: the invited address and the organization's name. An
-   * unknown, used or expired token is simply not found.
+   * unknown, used or expired token is simply not found. The token comes in the body, never the
+   * path, so it stays out of access logs and proxies (JZ-I2).
    */
   @PublicEndpoint
-  @GetMapping("/invitations/{token}")
-  public Responses.InvitationPreview invitation(@PathVariable String token) {
-    return memberships.bySignupToken(token)
+  @PostMapping("/invitations/lookup")
+  public Responses.InvitationPreview invitation(
+      @Valid @RequestBody Requests.InvitationLookup request) {
+    return memberships.bySignupToken(request.token())
         .map(i -> new Responses.InvitationPreview(i.email(), i.workspaceName()))
-        .orElseThrow(() -> new NotFoundException("Invitation", token));
+        .orElseThrow(() -> new NotFoundException("Invitation", "from this link"));
   }
 
   @PublicEndpoint

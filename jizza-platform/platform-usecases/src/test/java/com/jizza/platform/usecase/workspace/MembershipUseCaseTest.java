@@ -104,7 +104,7 @@ class MembershipUseCaseTest {
 
     ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
     verify(mail).send(eq("new@acme.test"), anyString(), body.capture());
-    Matcher m = Pattern.compile("https://jizza\\.test/register\\?invite=([A-Za-z0-9_-]+)")
+    Matcher m = Pattern.compile("https://jizza\\.test/register#invite=([A-Za-z0-9_-]+)")
         .matcher(body.getValue());
     assertThat(m.find()).as(body.getValue()).isTrue();
     verify(directory).createInvitation(eq(org), eq("new@acme.test"), isNull(),

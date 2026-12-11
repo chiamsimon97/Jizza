@@ -421,7 +421,7 @@ public class MembershipUseCase {
             + ". Sign in to accept or decline."
         : "You've been invited to join " + workspaceName + " on Jizza as " + roleLabel(role)
             + ". Create your account with this link to respond: " + clientBaseUrl
-            + "/register?invite=" + token + "\n\nThe link expires in " + expiry.toDays() + " days.";
+            + "/register#invite=" + token + "\n\nThe link expires in " + expiry.toDays() + " days.";
     try {
       sender.send(email, "Invitation to join " + workspaceName + " on Jizza", body);
     } catch (RuntimeException e) {

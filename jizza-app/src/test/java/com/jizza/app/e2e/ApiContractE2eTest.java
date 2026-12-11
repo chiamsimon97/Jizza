@@ -40,7 +40,8 @@ class ApiContractE2eTest extends E2eSupport {
   /** Routes that are reachable without a session, by design. */
   private static final Set<String> PUBLIC = Set.of(
       "/api/auth/csrf", "/api/auth/login", "/api/auth/register", "/api/auth/recover",
-      "/api/auth/recover/complete", "/api/auth/mfa/verify", "/api/auth/invitations/{token}",
+      "/api/auth/recover/complete", "/api/auth/mfa/verify", "/api/auth/invitations/lookup",
+      "/api/auth/verify-email",
       "/api/oauth/callback", "/api/mcp/oauth/callback", "/api/webhooks/{token}",
       "/api/webhooks/services/{token}",
       "/api/auth/logout",

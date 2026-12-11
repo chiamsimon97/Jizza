@@ -54,6 +54,8 @@ public final class Requests {
 
   public record MfaCode(@NotBlank @Size(max = 32) String code) {}
 
+  public record InvitationLookup(@NotBlank @Size(max = 100) String token) {}
+
   public record VerifyEmail(@NotBlank @Size(max = 100) String token) {}
 
   /** Starting authenticator setup: a code from the current one when replacing it. */

@@ -13,7 +13,7 @@ export const authApi = {
 
   /** What an invitation sign-up link is for. Public; 404 when the link is unknown or used. */
   invitation: (token: string) =>
-    api.get<{ email: string; workspaceName: string }>(`/api/auth/invitations/${encodeURIComponent(token)}`),
+    api.post<{ email: string; workspaceName: string }>('/api/auth/invitations/lookup', { token }),
 
   login: (body: { email: string; password: string }) =>
     api.post<LoginResult>('/api/auth/login', body),
