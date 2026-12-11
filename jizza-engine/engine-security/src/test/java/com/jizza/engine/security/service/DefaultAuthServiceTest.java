@@ -419,7 +419,8 @@ class DefaultAuthServiceTest {
   @Test
   void resettingAPasswordBurnsTheTokenAndRevokesEverySession() {
     when(resetTokens.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    var token = auth.requestPasswordReset("owner@jizza.local", "1.2.3.4");
+    var token = auth.requestPasswordReset("owner@jizza.local", "1.2.3.4")
+        .map(com.jizza.engine.api.security.AuthService.ResetIssued::token);
     assertThat(token).isPresent();
 
     var entity = new com.jizza.engine.persistence.entity.PasswordResetTokenEntity();
@@ -432,6 +433,16 @@ class DefaultAuthServiceTest {
     assertThat(entity.isUsed()).isTrue();
     assertThat(user.getPasswordHash()).isEqualTo(ENCODER.encode("Another-Strong-1"));
     verify(sessions).revokeAll(user.getId());
+  }
+
+  @Test
+  void resetMailGoesToTheStoredAddressNotTheTypedOne() {
+    // A look-alike (dotless i) that the database folds onto the real account must not get the token.
+    when(users.findByEmailIgnoreCase("owner@jızza.local")).thenReturn(Optional.of(user));
+    when(resetTokens.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    var issued = auth.requestPasswordReset("owner@jızza.local", "1.2.3.4");
+    assertThat(issued).isPresent();
+    assertThat(issued.get().sendTo()).isEqualTo("owner@jizza.local");
   }
 
   @Test

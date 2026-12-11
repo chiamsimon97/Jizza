@@ -231,14 +231,15 @@ public class AuthController {
   @PostMapping("/recover")
   public Responses.Message requestRecovery(@Valid @RequestBody Requests.RecoverRequest request,
                                            HttpServletRequest http) {
-    auth.requestPasswordReset(request.email(), clientKey(http)).ifPresent(token -> {
+    auth.requestPasswordReset(request.email(), clientKey(http)).ifPresent(issued -> {
       var sender = mail.getIfAvailable();
       if (sender == null) {
         log.warn("A password reset was requested but no mail sender is configured");
         return;
       }
-      sender.send(request.email(), "Reset your Jizza password",
-          "Use this code to set a new password. It is valid for 30 minutes.\n\n" + token);
+      // Mail the address on record, not the one typed in the form.
+      sender.send(issued.sendTo(), "Reset your Jizza password",
+          "Use this code to set a new password. It is valid for 30 minutes.\n\n" + issued.token());
     });
     return new Responses.Message(
         "If that address has an account, a reset link is on its way.");

@@ -59,7 +59,15 @@ public interface AuthService {
 
   List<SessionDto> sessions(UUID userId, UUID currentSessionId);
 
-  Optional<String> requestPasswordReset(String email, String clientKey);
+  /**
+   * Issue a reset token for the account at {@code email}, or empty for an unknown address. The mail
+   * must go to {@link ResetIssued#sendTo()}, the address on record, never the address the requester
+   * typed: a look-alike that only matches case-insensitively must not receive the token.
+   */
+  Optional<ResetIssued> requestPasswordReset(String email, String clientKey);
+
+  /** A reset token and the stored address it must be mailed to. */
+  record ResetIssued(String token, String sendTo) {}
 
   void resetPassword(String token, String newPassword);
 

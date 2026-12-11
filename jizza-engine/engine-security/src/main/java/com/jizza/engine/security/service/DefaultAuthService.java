@@ -468,7 +468,7 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
    */
   @Override
   @Transactional
-  public java.util.Optional<String> requestPasswordReset(String email, String clientKey) {
+  public java.util.Optional<ResetIssued> requestPasswordReset(String email, String clientKey) {
     throttle.check("reset:" + clientKey);
     var maybeUser = users.findByEmailIgnoreCase(email == null ? "" : email);
     if (maybeUser.isEmpty()) return java.util.Optional.empty();
@@ -486,7 +486,8 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
 
     audit.record(maybeUser.get().getId(), ActorType.SYSTEM, null, "auth.password_reset.requested",
         email, null);
-    return java.util.Optional.of(token);
+    // The stored address, never the typed one (they may differ beyond case).
+    return java.util.Optional.of(new ResetIssued(token, maybeUser.get().getEmail()));
   }
 
   @Override
