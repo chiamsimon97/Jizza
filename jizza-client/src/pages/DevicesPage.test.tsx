@@ -76,6 +76,27 @@ describe('Devices', () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith('p1', 'FULL'))
   })
 
+  it('lets the owner confirm a newly paired device so it can approve sign-ins', async () => {
+    const fresh: Device = { ...laptop, signInApprovalFrom: new Date(Date.now() + 3_600_000).toISOString() }
+    vi.spyOn(devicesApi, 'list').mockResolvedValue([fresh])
+    vi.spyOn(devicesApi, 'enrollmentTokens').mockResolvedValue([])
+    const confirm = vi.spyOn(devicesApi, 'confirm').mockResolvedValue({ ...fresh, signInApprovalFrom: null })
+    renderWithSnapshot(<DevicesPage />, makeSnapshot())
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }))
+    expect(screen.getByText(/can approve sign-ins from/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'confirm it now' }))
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('d1'))
+    expect(await screen.findByText('Confirmed. It can approve sign-ins now.')).toBeInTheDocument()
+  })
+
+  it('shows no sign-in confirmation for a device past its probation', async () => {
+    vi.spyOn(devicesApi, 'list').mockResolvedValue([laptop])
+    vi.spyOn(devicesApi, 'enrollmentTokens').mockResolvedValue([])
+    renderWithSnapshot(<DevicesPage />, makeSnapshot())
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }))
+    expect(screen.queryByText(/can approve sign-ins from/)).toBeNull()
+  })
+
   it('shows no phone access for a computer', async () => {
     vi.spyOn(devicesApi, 'list').mockResolvedValue([laptop])
     vi.spyOn(devicesApi, 'enrollmentTokens').mockResolvedValue([])

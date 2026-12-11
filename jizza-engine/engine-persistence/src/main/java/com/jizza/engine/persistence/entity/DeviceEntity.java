@@ -81,6 +81,9 @@ public class DeviceEntity {
   @Column(nullable = false)
   private boolean signsMessages;
 
+  /** When the owner confirmed this device, ending its sign-in probation early (JZ-03). */
+  private Instant confirmedAt;
+
   /** The owner's action type for each tool the device added itself; MONEY when not set. */
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(columnDefinition = "jsonb", nullable = false)
@@ -164,6 +167,9 @@ public class DeviceEntity {
 
   public boolean isShellEnabled() { return shellEnabled; }
   public void setShellEnabled(boolean shellEnabled) { this.shellEnabled = shellEnabled; }
+
+  public Instant getConfirmedAt() { return confirmedAt; }
+  public void setConfirmedAt(Instant confirmedAt) { this.confirmedAt = confirmedAt; }
 
   public boolean isSignsMessages() { return signsMessages; }
   public void setSignsMessages(boolean signsMessages) { this.signsMessages = signsMessages; }

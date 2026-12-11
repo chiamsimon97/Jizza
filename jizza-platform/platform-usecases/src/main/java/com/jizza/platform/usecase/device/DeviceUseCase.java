@@ -136,6 +136,18 @@ public class DeviceUseCase {
     return device;
   }
 
+  /**
+   * The owner confirms a device they just paired, so it may approve smart sign-ins before its
+   * probation ends (JZ-03). Only the person who paired it can vouch for it.
+   */
+  public DeviceDto confirm(Access access, UUID deviceId) {
+    DeviceDto device = visible(access, deviceId);
+    if (!access.userId().equals(device.ownerUserId())) {
+      throw new ValidationException("Only the person who paired this device can confirm it");
+    }
+    return devices.confirm(device.id());
+  }
+
   public void revoke(Access access, UUID deviceId) {
     DeviceDto device = writable(access, deviceId);
     devices.revoke(device.id(), "Removed in Settings");

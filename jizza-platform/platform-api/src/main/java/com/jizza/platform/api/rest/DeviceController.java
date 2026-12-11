@@ -84,7 +84,7 @@ public class DeviceController {
     return devices.get(CurrentWorkspace.access(), id);
   }
 
-  /** A six-digit code and a QR code for the app, valid for ten minutes and used once. */
+  /** A pairing code (eight digits by default) and a QR code, valid for ten minutes, used once. */
   @RequiresPermission(Permissions.DEVICE_PAIR)
   @PostMapping("/pairings")
   @StepUpRequired
@@ -166,6 +166,17 @@ public class DeviceController {
       throw new com.jizza.engine.api.error.ValidationException("Choose read, approve or full");
     }
     return new PhoneAccessBody(devices.setPhoneAccess(CurrentWorkspace.access(), id, body.access()));
+  }
+
+  /**
+   * "Yes, I paired this": lets a newly paired device approve sign-ins before its 24-hour probation
+   * ends. It vouches for the device, so it needs step-up.
+   */
+  @RequiresPermission(Permissions.DEVICE_VIEW)
+  @PostMapping("/{id}/confirm")
+  @StepUpRequired
+  public DeviceDto confirm(@PathVariable UUID id) {
+    return devices.confirm(CurrentWorkspace.access(), id);
   }
 
   @RequiresPermission(Permissions.DEVICE_VIEW)

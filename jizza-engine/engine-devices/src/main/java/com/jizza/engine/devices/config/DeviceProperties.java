@@ -22,6 +22,16 @@ public class DeviceProperties {
   /** How long an access token from a challenge sign-in lasts. */
   private Duration tokenTtl = Duration.ofMinutes(15);
   private Duration pairingTtl = Duration.ofMinutes(10);
+  /**
+   * Digits in a pairing code, 6 to 10. Eight by default (JZ-03), so a guessed code is a hundred
+   * times less likely to hit; set 6 for agent apps that only accept six-digit codes.
+   */
+  private int pairingCodeDigits = 8;
+  /**
+   * How long a newly paired personal device cannot approve a smart sign-in, unless its owner
+   * confirms it in Settings > Devices first (JZ-03). Zero turns the probation off.
+   */
+  private Duration signInProbation = Duration.ofHours(24);
   private Duration challengeTtl = Duration.ofMinutes(1);
   /** The longest a long poll is held open. */
   private Duration maxPollWait = Duration.ofSeconds(25);
@@ -32,6 +42,17 @@ public class DeviceProperties {
    * working; a device that has signed once must always sign (see DeviceEntity#signsMessages).
    */
   private boolean requireSignedMessages = false;
+  /**
+   * Devices that speak this protocol version or newer must sign every message from the first one
+   * (JZ-48). Version 1 apps (the phone apps today) do not all sign, so this starts at 2.
+   */
+  private int signedFromProtocol = 2;
+  /**
+   * The most signed message ids remembered at once, to spot replays inside the acceptance window.
+   * When it is full of ids still inside their window, new signed messages are refused for a
+   * moment (the device retries) rather than forgetting ids early, which would let a replay in.
+   */
+  private int replayCacheCapacity = 200_000;
   /** The longest time limit a command may be given. */
   private Duration maxCommandTimeout = Duration.ofHours(24);
   private int maxQueuedPerDevice = 100;
@@ -62,6 +83,14 @@ public class DeviceProperties {
   public void setTokenTtl(Duration tokenTtl) { this.tokenTtl = tokenTtl; }
   public Duration getPairingTtl() { return pairingTtl; }
   public void setPairingTtl(Duration pairingTtl) { this.pairingTtl = pairingTtl; }
+  public int getPairingCodeDigits() { return pairingCodeDigits; }
+  public void setPairingCodeDigits(int value) { this.pairingCodeDigits = value; }
+  public Duration getSignInProbation() { return signInProbation; }
+  public void setSignInProbation(Duration value) { this.signInProbation = value; }
+  public int getSignedFromProtocol() { return signedFromProtocol; }
+  public void setSignedFromProtocol(int value) { this.signedFromProtocol = value; }
+  public int getReplayCacheCapacity() { return replayCacheCapacity; }
+  public void setReplayCacheCapacity(int value) { this.replayCacheCapacity = value; }
   public Duration getChallengeTtl() { return challengeTtl; }
   public void setChallengeTtl(Duration challengeTtl) { this.challengeTtl = challengeTtl; }
   public Duration getMaxPollWait() { return maxPollWait; }

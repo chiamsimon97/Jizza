@@ -26,7 +26,14 @@ public interface DeviceAgentGateway {
                     String name, String platform, String osVersion, String appVersion,
                     List<Integer> protocol, String hostname) {}
 
-  record Enrolled(UUID deviceId, String serverSigningKey, int protocolVersion) {}
+  /**
+   * What a device learns when it joins. {@code accountName} and {@code accountEmail} say whose
+   * account it joined (the account's name, and the email of the person whose pairing code or
+   * enrollment token it used), so an app can show "Connected to ... (...)" and a person can spot a
+   * code someone else gave them. Either is null when it cannot be found.
+   */
+  record Enrolled(UUID deviceId, String serverSigningKey, int protocolVersion, String accountName,
+                  String accountEmail) {}
 
   record Challenge(String nonce, Instant expiresAt) {}
 
@@ -76,6 +83,15 @@ public interface DeviceAgentGateway {
    */
   default java.util.Optional<Owned> personalOwner(Caller caller) {
     return java.util.Optional.empty();
+  }
+
+  /**
+   * Whether this device may approve a smart sign-in now. A newly paired personal device may not
+   * until its probation ends ({@code jizza.devices.sign-in-probation}, 24 hours) or its owner
+   * confirms it in Settings > Devices (JZ-03). A shared machine never may.
+   */
+  default boolean mayApproveSignIn(Caller caller) {
+    return false;
   }
 
   /**

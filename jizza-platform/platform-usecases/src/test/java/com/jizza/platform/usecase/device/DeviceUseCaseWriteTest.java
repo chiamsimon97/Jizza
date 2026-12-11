@@ -101,4 +101,13 @@ class DeviceUseCaseWriteTest {
     useCase.update(access, sharedId, unblock, () -> true);
     verify(devices).update(sharedId, unblock);
   }
+
+  /** JZ-03: only the person who paired a device can vouch for it; a shared machine has no one. */
+  @Test
+  void onlyThePersonWhoPairedADeviceCanConfirmIt() {
+    when(permissions.isAllowed(member, workspace, Permissions.DEVICE_MANAGE)).thenReturn(true);
+    assertThatThrownBy(() -> useCase.confirm(new Access(member, workspace), sharedId))
+        .isInstanceOf(com.jizza.engine.api.error.ValidationException.class);
+    verify(devices, never()).confirm(any());
+  }
 }

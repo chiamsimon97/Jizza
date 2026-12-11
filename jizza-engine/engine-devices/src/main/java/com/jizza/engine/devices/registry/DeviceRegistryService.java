@@ -37,6 +37,8 @@ import com.jizza.engine.persistence.entity.DeviceEntity;
 import com.jizza.engine.persistence.entity.DeviceKeyEntity;
 import com.jizza.engine.persistence.entity.DevicePairingEntity;
 import com.jizza.engine.persistence.entity.DevicePushTokenEntity;
+import com.jizza.engine.persistence.entity.UserEntity;
+import com.jizza.engine.persistence.entity.WorkspaceEntity;
 import com.jizza.engine.persistence.repository.DeviceChallengeRepository;
 import com.jizza.engine.persistence.repository.DeviceEnrollmentTokenRepository;
 import com.jizza.engine.persistence.repository.DeviceFileRepository;
@@ -46,6 +48,7 @@ import com.jizza.engine.persistence.repository.DevicePairingRepository;
 import com.jizza.engine.persistence.repository.DevicePushTokenRepository;
 import com.jizza.engine.persistence.repository.DeviceRepository;
 import com.jizza.engine.persistence.repository.UserRepository;
+import com.jizza.engine.persistence.repository.WorkspaceRepository;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
@@ -98,6 +101,7 @@ public class DeviceRegistryService implements Devices {
   private final DeviceLogRepository logs;
   private final DeviceFileRepository files;
   private final UserRepository users;
+  private final WorkspaceRepository workspaces;
   private final StorageProvider storage;
   private final EncryptionService encryption;
   private final ServerKeys serverKeys;
@@ -125,6 +129,7 @@ public class DeviceRegistryService implements Devices {
                                DeviceChallengeRepository challenges,
                                DevicePushTokenRepository pushTokens, DeviceLogRepository logs,
                                DeviceFileRepository files, UserRepository users,
+                               WorkspaceRepository workspaces,
                                StorageProvider storage,
                                EncryptionService encryption, ServerKeys serverKeys, DeviceHub hub,
                                CommandBroker broker, AuditLog audit,
@@ -139,6 +144,7 @@ public class DeviceRegistryService implements Devices {
     this.logs = logs;
     this.files = files;
     this.users = users;
+    this.workspaces = workspaces;
     this.storage = storage;
     this.encryption = encryption;
     this.serverKeys = serverKeys;
@@ -190,8 +196,10 @@ public class DeviceRegistryService implements Devices {
   public PairingCode startPairing(UUID userId, UUID workspaceId, String serverUrl) {
     String code;
     String hash;
+    int digits = Math.max(6, Math.min(10, props.getPairingCodeDigits()));
+    long space = (long) Math.pow(10, digits);
     do {
-      code = String.format("%06d", random.nextInt(1_000_000));
+      code = String.format("%0" + digits + "d", random.nextLong(space));
       hash = pairingHash(code);
     } while (pairings.findByCodeHash(hash).isPresent());
     DevicePairingEntity pairing = new DevicePairingEntity();
@@ -478,12 +486,18 @@ public class DeviceRegistryService implements Devices {
         throw new AuthException("pairing_code",
             "That pairing code is not valid. Codes work once, for 10 minutes.");
       }
+      // Claim the code in one conditional update, so two enrolls racing with it cannot both win.
+      Instant now = clock.instant();
+      if (pairings.redeem(pairing.getId(), now) != 1) {
+        throw new AuthException("pairing_code",
+            "That pairing code is not valid. Codes work once, for 10 minutes.");
+      }
       device.setWorkspaceId(pairing.getWorkspaceId());
       device.setOwnerUserId(pairing.getUserId());
       device.setEnrolledBy(pairing.getUserId());
       device.setTags(Json.mapper().createArrayNode());
       devices.save(device);
-      pairing.setUsedAt(clock.instant());
+      pairing.setUsedAt(now);
       pairing.setUsedByDeviceId(device.getId());
       pairings.save(pairing);
       action = "device.paired";
@@ -493,12 +507,15 @@ public class DeviceRegistryService implements Devices {
               && t.getExpiresAt().isAfter(clock.instant()))
           .orElseThrow(() -> new AuthException("enrollment_token",
               "That enrollment token is not valid, has been used up or has expired."));
+      // Take one use in one conditional update, so concurrent enrolls cannot overspend the token.
+      if (tokens.useOnce(token.getId(), clock.instant()) != 1) {
+        throw new AuthException("enrollment_token",
+            "That enrollment token is not valid, has been used up or has expired.");
+      }
       device.setWorkspaceId(token.getWorkspaceId());
       device.setEnrolledBy(token.getCreatedBy());
       device.setTags(token.getTags() == null ? Json.mapper().createArrayNode() : token.getTags());
       devices.save(device);
-      token.setUsesLeft(token.getUsesLeft() - 1);
-      tokens.save(token);
       action = "device.enrolled";
     }
     DeviceKeyEntity key = new DeviceKeyEntity();
@@ -516,10 +533,20 @@ public class DeviceRegistryService implements Devices {
       if (bus != null) {
         bus.raise(NotificationKind.INFO, null, NotificationContext.info(who,
             (byCode ? "New device paired: " : "New device enrolled: ") + device.getName()
-                + ". If this wasn't you, revoke it under Settings > Devices."));
+                + ". If this wasn't you, revoke it under Settings > Devices."
+                + (byCode && probation().isPositive()
+                    ? " It can approve sign-ins after " + hours(probation())
+                        + ", or as soon as you confirm it there." : "")));
       }
     }
-    return new DeviceAgentGateway.Enrolled(device.getId(), serverKeys.publicKey(), protocol);
+    // Whose account the device joined, so the app can show it (JZ-18: a code from a stranger
+    // otherwise joins the stranger's account without the person ever seeing whose it is).
+    String accountName = workspaces.findById(device.getWorkspaceId())
+        .map(WorkspaceEntity::getName).orElse(null);
+    String accountEmail = device.getEnrolledBy() == null ? null
+        : users.findById(device.getEnrolledBy()).map(UserEntity::getEmail).orElse(null);
+    return new DeviceAgentGateway.Enrolled(device.getId(), serverKeys.publicKey(), protocol,
+        accountName, accountEmail);
   }
 
   @Transactional
@@ -759,7 +786,58 @@ public class DeviceRegistryService implements Devices {
         d.getHostname(), d.isAutoUpdate(), d.getEnrolledBy(),
         d.getEnrolledBy() == null ? null
             : users.findById(d.getEnrolledBy()).map(u -> u.getEmail()).orElse(null),
-        d.getUpdatedAt());
+        d.getUpdatedAt(), signInApprovalFrom(d).orElse(null));
+  }
+
+  // ── Sign-in probation (JZ-03) ─────────────────────────────────────────────────
+
+  private Duration probation() {
+    Duration p = props.getSignInProbation();
+    return p == null || p.isNegative() ? Duration.ZERO : p;
+  }
+
+  private static String hours(Duration d) {
+    long h = d.toHours();
+    return h >= 1 ? h + (h == 1 ? " hour" : " hours") : d.toMinutes() + " minutes";
+  }
+
+  /**
+   * When a personal device may start approving smart sign-ins: empty when it already may (its
+   * probation has passed or its owner confirmed it) or when it is a shared machine, which never
+   * approves sign-ins anyway.
+   */
+  Optional<Instant> signInApprovalFrom(DeviceEntity d) {
+    if (d.getOwnerUserId() == null || d.getConfirmedAt() != null || d.getCreatedAt() == null) {
+      return Optional.empty();
+    }
+    Instant from = d.getCreatedAt().plus(probation());
+    return from.isAfter(clock.instant()) ? Optional.of(from) : Optional.empty();
+  }
+
+  /**
+   * Whether this device may approve a smart sign-in now: a personal device past its probation, or
+   * one its owner confirmed. A device paired with a guessed or phished code cannot take over the
+   * account straight away, and its owner has a day to notice the notification and revoke it.
+   */
+  @Transactional(readOnly = true)
+  public boolean mayApproveSignIn(UUID deviceId) {
+    return devices.findById(deviceId)
+        .filter(d -> d.getOwnerUserId() != null && status(d) == DeviceStatus.ACTIVE)
+        .map(d -> signInApprovalFrom(d).isEmpty())
+        .orElse(false);
+  }
+
+  @Override
+  @Transactional
+  public DeviceDto confirm(UUID deviceId) {
+    DeviceEntity device = require(deviceId);
+    if (device.getConfirmedAt() == null) {
+      device.setConfirmedAt(clock.instant());
+      devices.save(device);
+      audit.record(ownerOrEnroller(device), ActorType.USER, null, "device.confirmed",
+          device.getName(), Json.obj().put("deviceId", device.getId().toString()));
+    }
+    return toDto(device);
   }
 
   private EnrollmentToken toDto(DeviceEnrollmentTokenEntity t, String token) {
