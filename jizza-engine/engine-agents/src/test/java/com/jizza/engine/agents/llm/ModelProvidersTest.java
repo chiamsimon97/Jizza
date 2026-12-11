@@ -162,4 +162,38 @@ class ModelProvidersTest {
     assertThatThrownBy(() -> providers.clientFor(user, "openai"))
         .hasMessageContaining("OpenAI isn't connected");
   }
+
+  @Test
+  void aCheckedAddressHoldsItsLaterLookupsToTheSameRule() {
+    ModelProviders.checkAddress("http://localhost:11434/v1", true);
+    assertThat(com.jizza.engine.api.net.EgressDns.ruleFor("localhost"))
+        .isIn(com.jizza.engine.api.net.EgressDns.Rule.NOT_METADATA,
+            com.jizza.engine.api.net.EgressDns.Rule.PUBLIC_ONLY);
+  }
+
+  @Test
+  void refusesTheOtherMetadataAndNonPublicRangesWhenLocalServersAreOff() {
+    for (String url : List.of("http://168.63.129.16/v1", "http://[fd00:ec2::254]/v1",
+        "http://[::ffff:169.254.169.254]/v1")) {
+      assertThatThrownBy(() -> ModelProviders.checkAddress(url, true)).as(url)
+          .isInstanceOf(ValidationException.class);
+    }
+    for (String url : List.of("http://100.64.1.1/v1", "http://198.18.0.1/v1", "http://[fd12::1]/v1")) {
+      assertThatThrownBy(() -> ModelProviders.checkAddress(url, false)).as(url)
+          .isInstanceOf(ValidationException.class);
+    }
+  }
+
+  @Test
+  void aSavedAddressIsCheckedAgainBeforeAChatUsesIt() {
+    LlmProviderEntity saved = new LlmProviderEntity();
+    saved.setUserId(user);
+    saved.setProvider(ModelRefs.CUSTOM);
+    saved.setBaseUrl("http://169.254.169.254/v1");
+    saved.setEnabled(true);
+    when(repo.findByUserIdAndProvider(user, ModelRefs.CUSTOM)).thenReturn(Optional.of(saved));
+
+    assertThatThrownBy(() -> providers.clientFor(user, ModelRefs.CUSTOM))
+        .isInstanceOf(ValidationException.class);
+  }
 }

@@ -129,8 +129,19 @@ public class AnthropicLlmClient implements LlmClient {
         .build();
   }
 
+  /**
+   * Never follows a redirect: a person's own server address is checked before it is used, and a
+   * redirect would send the request (and its key) somewhere that was never checked.
+   */
   static SimpleClientHttpRequestFactory requestFactory(Duration timeout) {
-    SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+    SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory() {
+      @Override
+      protected void prepareConnection(java.net.HttpURLConnection connection, String method)
+          throws java.io.IOException {
+        super.prepareConnection(connection, method);
+        connection.setInstanceFollowRedirects(false);
+      }
+    };
     factory.setConnectTimeout((int) timeout.toMillis());
     factory.setReadTimeout((int) timeout.toMillis());
     return factory;

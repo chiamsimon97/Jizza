@@ -14,6 +14,8 @@ import com.jizza.engine.api.llm.LlmClient;
 import com.jizza.engine.api.llm.ModelCatalog;
 import com.jizza.engine.api.llm.ModelProviderSettings;
 import com.jizza.engine.api.llm.ModelRefs;
+import com.jizza.engine.api.net.EgressDns;
+import com.jizza.engine.api.net.SpecialAddresses;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.persistence.entity.LlmProviderEntity;
 import com.jizza.engine.persistence.repository.LlmProviderRepository;
@@ -160,7 +162,7 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     }
     checkAddress(address, props.isAllowLocalProviders());
     String key = apiKey == null || apiKey.isBlank()
-        ? (entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey()))
+        ? (entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey(), keyContext(entity)))
         : apiKey.trim();
     if (kind.needsKey() && (key == null || key.isBlank())) {
       throw new ValidationException("Paste your " + kind.name() + " API key");
@@ -169,7 +171,7 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     List<ObjectNode> found = fetchModels(kind.provider(), address, key);
     entity.setBaseUrl(address);
     if (apiKey != null && !apiKey.isBlank()) {
-      entity.setApiKey(encryption.encryptString(key));
+      entity.setApiKey(encryption.encryptString(key, keyContext(entity)));
       entity.setKeyHint(hint(key));
     }
     entity.setModels(merged(entity.getModels(), found));
@@ -186,8 +188,9 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
   @Transactional
   public ProviderView refresh(UUID userId, String provider) {
     LlmProviderEntity entity = owned(userId, provider);
-    String key = entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey());
+    String key = entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey(), keyContext(entity));
     try {
+      checkAddress(entity.getBaseUrl(), props.isAllowLocalProviders());
       entity.setModels(merged(entity.getModels(), fetchModels(entity.getProvider(), entity.getBaseUrl(), key)));
       entity.setModelsRefreshedAt(Instant.now());
       entity.setLastError(null);
@@ -244,6 +247,11 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
         .orElseThrow(() -> new NotFoundException("AI provider", provider));
   }
 
+  /** Where a provider key is bound: the column and its owner, so it can't be moved to someone else. */
+  static String keyContext(LlmProviderEntity entity) {
+    return EncryptionService.context("llm_providers.api_key", entity.getUserId());
+  }
+
   static String hint(String key) {
     String k = key.trim();
     return k.length() <= 4 ? "••••" : "••••" + k.substring(k.length() - 4);
@@ -277,33 +285,18 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
       throw new ValidationException("Could not find the server " + uri.getHost());
     }
     for (java.net.InetAddress ip : resolved) {
-      boolean metadata = ip.getHostAddress().startsWith("100.100.100.200")
-          || ip.getHostAddress().equalsIgnoreCase("fd00:ec2:0:0:0:0:0:254");
-      if (ip.isLinkLocalAddress() || ip.isAnyLocalAddress() || ip.isMulticastAddress() || metadata) {
+      if (SpecialAddresses.isNeverAllowed(ip)) {
         throw new ValidationException("That address can't be used for an AI server");
       }
-      if (!allowLocal && (ip.isLoopbackAddress() || ip.isSiteLocalAddress()
-          || (ip.getAddress().length == 16 && (ip.getAddress()[0] & 0xfe) == 0xfc))) {
+      if (!allowLocal && !SpecialAddresses.isPublic(ip)) {
         throw new ValidationException("AI servers on this machine or its local network are turned "
             + "off here. Use the provider's public address.");
       }
     }
-  }
-
-  /** Like the shared factory, but never follows a redirect: the checked address is the one used. */
-  private static org.springframework.http.client.SimpleClientHttpRequestFactory noRedirects(
-      java.time.Duration timeout) {
-    var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory() {
-      @Override
-      protected void prepareConnection(java.net.HttpURLConnection connection, String method)
-          throws java.io.IOException {
-        super.prepareConnection(connection, method);
-        connection.setInstanceFollowRedirects(false);
-      }
-    };
-    factory.setConnectTimeout((int) timeout.toMillis());
-    factory.setReadTimeout((int) timeout.toMillis());
-    return factory;
+    // Later lookups of this name, when the chat actually connects, must meet the same rule, so a
+    // name that answered with a public address now cannot answer with the metadata address later.
+    EgressDns.remember(uri.getHost(),
+        allowLocal ? EgressDns.Rule.NOT_METADATA : EgressDns.Rule.PUBLIC_ONLY);
   }
 
   /**
@@ -341,7 +334,7 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     JsonNode body;
     try {
       RestClient.Builder builder = RestClient.builder()
-          .requestFactory(noRedirects(java.time.Duration.ofSeconds(20)));
+          .requestFactory(AnthropicLlmClient.requestFactory(java.time.Duration.ofSeconds(20)));
       String url;
       if (ModelRefs.ANTHROPIC.equals(provider)) {
         builder.defaultHeader("x-api-key", key).defaultHeader("anthropic-version",
@@ -567,7 +560,12 @@ public class ModelProviders implements ModelCatalog, ModelProviderSettings {
     }
     CachedClient cached = clients.get(entity.getId());
     if (cached != null && cached.version().equals(entity.getUpdatedAt())) return cached.client();
-    String key = entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey());
+    // The saved address is checked again (connections made before this check existed, or before
+    // local servers were turned off), which also holds its later lookups to the same rule.
+    if (entity.getBaseUrl() != null && !entity.getBaseUrl().isBlank()) {
+      checkAddress(entity.getBaseUrl(), props.isAllowLocalProviders());
+    }
+    String key = entity.getApiKey() == null ? null : encryption.decryptString(entity.getApiKey(), keyContext(entity));
     Map<String, ModelInfo> known = new LinkedHashMap<>();
     models(entity).forEach(m -> known.put(m.id(), info(entity.getProvider(), m)));
     LlmClient client = ModelRefs.ANTHROPIC.equals(provider)

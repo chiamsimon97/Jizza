@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.crypto.EncryptionService;
 import com.jizza.engine.api.error.JizzaException;
+import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.llm.ModelRefs;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.persistence.entity.LlmProviderEntity;
@@ -44,6 +45,7 @@ class VoiceTranscriberTest {
     when(repo.findByUserIdAndProvider(any(), anyString())).thenReturn(Optional.empty());
     EncryptionService enc = mock(EncryptionService.class);
     when(enc.decryptString(any())).thenReturn("sk-test");
+    when(enc.decryptString(any(), any())).thenReturn("sk-test");
     voice = new VoiceTranscriber(repo, enc);
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", ex -> {
@@ -122,6 +124,25 @@ class VoiceTranscriberTest {
     answer = "{\"error\":\"bad key\"}";
     assertThatThrownBy(() -> voice.transcribe(user, wav, null, true))
         .isInstanceOf(JizzaException.class).hasMessageContaining("didn't accept your key");
+  }
+
+  @Test
+  void whatAServerAtThePersonsOwnAddressAnsweredIsNotShown() {
+    connect(ModelRefs.OPENROUTER);
+    status = 500;
+    answer = "{\"internal\":\"admin-page-contents\"}";
+    assertThatThrownBy(() -> voice.transcribe(user, wav, null, true))
+        .isInstanceOf(JizzaException.class)
+        .hasMessageContaining("couldn't turn the recording into text")
+        .hasMessageNotContaining("admin-page-contents");
+  }
+
+  @Test
+  void aSavedMetadataAddressIsNeverCalled() {
+    connect(ModelRefs.OPENAI);
+    repo.findByUserIdAndProvider(user, ModelRefs.OPENAI).get().setBaseUrl("http://169.254.169.254/v1");
+    assertThatThrownBy(() -> voice.transcribe(user, wav, null, true))
+        .isInstanceOf(ValidationException.class);
   }
 
   @Test

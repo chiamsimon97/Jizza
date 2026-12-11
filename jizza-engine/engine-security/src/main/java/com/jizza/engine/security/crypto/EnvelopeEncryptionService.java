@@ -18,12 +18,16 @@ import org.springframework.stereotype.Component;
  * master key does not require rewriting existing rows.
  *
  * <p>Layout: {@code version | keyIdLen | keyId | wrapIv | wrappedKeyLen | wrappedKey | dataIv |
- * ciphertext}.
+ * ciphertext}. Version 1 is unbound. Version 2 has the same layout, and its data is sealed with the
+ * caller's context (the column and owner it belongs to) as GCM associated data, so it decrypts only
+ * where it was written. Version 1 values still decrypt, with or without a context.
  */
 @Component
 public class EnvelopeEncryptionService implements EncryptionService {
 
   private static final byte VERSION = 1;
+  private static final byte VERSION_BOUND = 2;
+  private static final String AAD_PREFIX = "jizza:v2:";
   private static final int IV_BYTES = 12;
   private static final int TAG_BITS = 128;
   private static final String TRANSFORM = "AES/GCM/NoPadding";
@@ -37,6 +41,16 @@ public class EnvelopeEncryptionService implements EncryptionService {
 
   @Override
   public byte[] encrypt(byte[] plain) {
+    return encrypt(plain, null);
+  }
+
+  @Override
+  public byte[] decrypt(byte[] ciphertext) {
+    return decrypt(ciphertext, null);
+  }
+
+  @Override
+  public byte[] encrypt(byte[] plain, String context) {
     if (plain == null) return null;
     try {
       KeyGenerator gen = KeyGenerator.getInstance("AES");
@@ -48,11 +62,11 @@ public class EnvelopeEncryptionService implements EncryptionService {
       byte[] wrappedKey = gcm(Cipher.ENCRYPT_MODE, keyProvider.masterKey(), wrapIv, dataKey.getEncoded());
 
       byte[] dataIv = randomIv();
-      byte[] ciphertext = gcm(Cipher.ENCRYPT_MODE, dataKey, dataIv, plain);
+      byte[] ciphertext = gcm(Cipher.ENCRYPT_MODE, dataKey, dataIv, plain, aad(context));
 
       ByteBuffer buf = ByteBuffer.allocate(
           1 + 2 + keyId.length + IV_BYTES + 2 + wrappedKey.length + IV_BYTES + ciphertext.length);
-      buf.put(VERSION);
+      buf.put(context == null ? VERSION : VERSION_BOUND);
       buf.putShort((short) keyId.length).put(keyId);
       buf.put(wrapIv);
       buf.putShort((short) wrappedKey.length).put(wrappedKey);
@@ -67,13 +81,17 @@ public class EnvelopeEncryptionService implements EncryptionService {
   }
 
   @Override
-  public byte[] decrypt(byte[] ciphertext) {
+  public byte[] decrypt(byte[] ciphertext, String context) {
     if (ciphertext == null) return null;
     try {
       ByteBuffer buf = ByteBuffer.wrap(ciphertext);
       byte version = buf.get();
-      if (version != VERSION) {
+      if (version != VERSION && version != VERSION_BOUND) {
         throw new IllegalStateException("Unsupported ciphertext version " + version);
+      }
+      if (version == VERSION_BOUND && context == null) {
+        throw new IllegalStateException("This value is bound to where it is stored and must be "
+            + "read with that context");
       }
       byte[] keyId = new byte[buf.getShort()];
       buf.get(keyId);
@@ -89,7 +107,9 @@ public class EnvelopeEncryptionService implements EncryptionService {
       SecretKey master = keyProvider.keyById(new String(keyId, StandardCharsets.UTF_8));
       byte[] dataKeyBytes = gcm(Cipher.DECRYPT_MODE, master, wrapIv, wrappedKey);
       SecretKey dataKey = new SecretKeySpec(dataKeyBytes, "AES");
-      return gcm(Cipher.DECRYPT_MODE, dataKey, dataIv, payload);
+      // A bound value read with another row's context fails the GCM tag check here.
+      return gcm(Cipher.DECRYPT_MODE, dataKey, dataIv, payload,
+          version == VERSION_BOUND ? aad(context) : null);
     } catch (IllegalStateException e) {
       throw e;
     } catch (Exception e) {
@@ -105,8 +125,17 @@ public class EnvelopeEncryptionService implements EncryptionService {
   }
 
   private byte[] gcm(int mode, SecretKey key, byte[] iv, byte[] input) throws Exception {
+    return gcm(mode, key, iv, input, null);
+  }
+
+  private byte[] gcm(int mode, SecretKey key, byte[] iv, byte[] input, byte[] aad) throws Exception {
     Cipher cipher = Cipher.getInstance(TRANSFORM);
     cipher.init(mode, key, new GCMParameterSpec(TAG_BITS, iv));
+    if (aad != null) cipher.updateAAD(aad);
     return cipher.doFinal(input);
+  }
+
+  private static byte[] aad(String context) {
+    return context == null ? null : (AAD_PREFIX + context).getBytes(StandardCharsets.UTF_8);
   }
 }

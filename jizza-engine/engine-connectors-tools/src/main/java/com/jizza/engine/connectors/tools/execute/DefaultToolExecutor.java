@@ -186,7 +186,8 @@ public class DefaultToolExecutor implements ToolExecutor {
     JsonNode authMapping = tool.authMapping();
     switch (connection.getAuthScheme()) {
       case OAUTH2 -> {
-        String token = encryption.decryptString(connection.getAccessToken());
+        String token = encryption.decryptString(connection.getAccessToken(),
+            com.jizza.engine.connectors.oauth.DefaultOAuthService.accessContext(connection));
         if (token == null) {
           throw new ValidationException(connection.getServiceName()
               + " is not connected yet, so this tool has no credential to use");
