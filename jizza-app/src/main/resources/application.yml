@@ -344,6 +344,13 @@ jizza:
     default-catch-up-policy: run_once
     poll-interval: 20s
     stale-run-after: 30m
+    # A recurring task cannot run more often than this, and one person can keep at most this
+    # many recurring tasks active.
+    min-interval: ${JIZZA_SCHEDULER_MIN_INTERVAL:1m}
+    # Due tasks run on a small pool, taking turns across people.
+    dispatch-threads: ${JIZZA_SCHEDULER_THREADS:4}
+    max-running-per-user: 2
+    max-active-recurring-per-user: ${JIZZA_SCHEDULER_MAX_RECURRING_PER_USER:200}
 
   # Workflow runs. Ready HTTP, connector, MCP, agent and script steps on parallel paths run at the
   # same time, up to max-concurrent-steps per run (1 runs them one after another). A Join stops

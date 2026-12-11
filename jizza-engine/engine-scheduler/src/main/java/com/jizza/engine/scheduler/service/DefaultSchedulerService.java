@@ -35,6 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultSchedulerService implements SchedulerService {
 
+  /** A task in one of these states still has runs ahead of it. */
+  private static final List<TaskStatus> ACTIVE =
+      List.of(TaskStatus.PENDING, TaskStatus.RUNNING, TaskStatus.WAITING_APPROVAL);
+
   private final ScheduledTaskRepository tasks;
   private final RecurrenceCalculator recurrence;
   private final AgentDirectory agents;
@@ -76,7 +80,13 @@ public class DefaultSchedulerService implements SchedulerService {
       entity.setRunAt(spec.runAt());
       entity.setNextRunAt(spec.runAt());
     } else {
-      recurrence.validate(spec.cronOrRrule(), timezone);
+      recurrence.validate(spec.cronOrRrule(), timezone, props.getMinInterval());
+      long active = tasks.countByUserIdAndScheduleTypeAndStatusIn(spec.userId(),
+          ScheduleType.RECURRING, ACTIVE);
+      if (active >= props.getMaxActiveRecurringPerUser()) {
+        throw new ValidationException("You already have " + active + " recurring tasks, the most "
+            + "allowed at once. Cancel one you no longer need, then try again.");
+      }
       entity.setCronOrRrule(spec.cronOrRrule());
       entity.setNextRunAt(recurrence
           .nextAfter(spec.cronOrRrule(), timezone, entity.getCreatedAt(), Instant.now(), 0)

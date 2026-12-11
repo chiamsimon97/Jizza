@@ -7,10 +7,22 @@ import com.jizza.engine.persistence.repository.ScheduledTaskRepository;
 import com.jizza.engine.scheduler.config.SchedulerProperties;
 import com.jizza.engine.scheduler.recurrence.RecurrenceCalculator;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Two layers keep a task from double-firing: ShedLock means only one process polls at a time,
  * and {@link TaskRunner#claim} flips the row to {@code running} in its own committed transaction,
  * so even a lock hand-off mid-poll cannot produce two runs.
+ *
+ * <p>Claimed tasks run on a small pool rather than inside the poll, so one person's slow agent run
+ * does not hold up everyone else's schedules. Due tasks are taken in turn across people, and each
+ * person has at most a few running at once; whatever does not fit waits for the next poll.
  */
 @Component
 public class TaskDispatcher {
@@ -34,12 +50,27 @@ public class TaskDispatcher {
   private final RecurrenceCalculator recurrence;
   private final SchedulerProperties props;
 
+  private final Executor pool;
+  private final Semaphore slots;
+  private final Map<UUID, AtomicInteger> runningPerUser = new ConcurrentHashMap<>();
+
+  @Autowired
   public TaskDispatcher(ScheduledTaskRepository tasks, TaskRunner runner,
                         RecurrenceCalculator recurrence, SchedulerProperties props) {
+    this(tasks, runner, recurrence, props, Executors.newFixedThreadPool(
+        Math.max(1, props.getDispatchThreads()), Thread.ofPlatform().daemon()
+            .name("jizza-task-", 0).factory()));
+  }
+
+  /** For tests: {@code pool} runs the claimed tasks. */
+  TaskDispatcher(ScheduledTaskRepository tasks, TaskRunner runner,
+                 RecurrenceCalculator recurrence, SchedulerProperties props, Executor pool) {
     this.tasks = tasks;
     this.runner = runner;
     this.recurrence = recurrence;
     this.props = props;
+    this.pool = pool;
+    this.slots = new Semaphore(Math.max(1, props.getDispatchThreads()));
   }
 
   @Scheduled(fixedDelayString = "${jizza.scheduler.poll-interval:PT20S}")
@@ -48,15 +79,51 @@ public class TaskDispatcher {
   @SchedulerLock(name = "jizza-task-dispatch", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
   public void dispatchDue() {
     if (!props.isEnabled()) return;
-    for (ScheduledTaskEntity task : tasks.findDue(TaskStatus.PENDING, Instant.now())) {
-      if (runner.claim(task.getId())) {
-        try {
-          runner.run(task.getId());
-        } catch (RuntimeException e) {
-          log.error("Dispatching task {} failed outright", task.getId(), e);
-        }
+    int perUser = Math.max(1, props.getMaxRunningPerUser());
+    for (ScheduledTaskEntity task : takeTurns(tasks.findDue(TaskStatus.PENDING, Instant.now()))) {
+      AtomicInteger running = runningPerUser.computeIfAbsent(task.getUserId(),
+          k -> new AtomicInteger());
+      if (running.get() >= perUser) continue;      // this person's other tasks go first
+      if (!slots.tryAcquire()) return;              // the pool is full; the rest wait a poll
+      if (!runner.claim(task.getId())) {
+        slots.release();
+        continue;
+      }
+      running.incrementAndGet();
+      try {
+        pool.execute(() -> runClaimed(task));
+      } catch (RuntimeException e) {
+        running.decrementAndGet();
+        slots.release();
+        log.error("Could not hand task {} to the pool", task.getId(), e);
       }
     }
+  }
+
+  private void runClaimed(ScheduledTaskEntity task) {
+    try {
+      runner.run(task.getId());
+    } catch (RuntimeException e) {
+      log.error("Dispatching task {} failed outright", task.getId(), e);
+    } finally {
+      runningPerUser.get(task.getUserId()).decrementAndGet();
+      slots.release();
+    }
+  }
+
+  /** Orders due tasks one per person at a time, so a person with many cannot crowd out others. */
+  static List<ScheduledTaskEntity> takeTurns(List<ScheduledTaskEntity> due) {
+    Map<UUID, Deque<ScheduledTaskEntity>> byUser = new LinkedHashMap<>();
+    for (ScheduledTaskEntity t : due) {
+      byUser.computeIfAbsent(t.getUserId(), k -> new ArrayDeque<>()).add(t);
+    }
+    List<ScheduledTaskEntity> out = new ArrayList<>(due.size());
+    while (out.size() < due.size()) {
+      for (Deque<ScheduledTaskEntity> queue : byUser.values()) {
+        if (!queue.isEmpty()) out.add(queue.poll());
+      }
+    }
+    return out;
   }
 
   /**

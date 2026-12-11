@@ -23,6 +23,18 @@ public class SchedulerProperties {
 
   private boolean enabled = true;
 
+  /** The shortest gap allowed between two runs of a recurring task. */
+  private Duration minInterval = Duration.ofMinutes(1);
+
+  /** How many scheduled tasks run at the same time on this server. */
+  private int dispatchThreads = 4;
+
+  /** How many of one person's scheduled tasks run at the same time. */
+  private int maxRunningPerUser = 2;
+
+  /** How many recurring tasks one person may have active at once. */
+  private int maxActiveRecurringPerUser = 200;
+
   public String getDefaultTimezone() { return defaultTimezone; }
   public void setDefaultTimezone(String v) { this.defaultTimezone = v; }
   public CatchUpPolicy getDefaultCatchUpPolicy() { return defaultCatchUpPolicy; }
@@ -35,4 +47,12 @@ public class SchedulerProperties {
   public void setPermissionWait(Duration v) { this.permissionWait = v; }
   public boolean isEnabled() { return enabled; }
   public void setEnabled(boolean v) { this.enabled = v; }
+  public int getDispatchThreads() { return dispatchThreads; }
+  public void setDispatchThreads(int v) { this.dispatchThreads = v; }
+  public int getMaxRunningPerUser() { return maxRunningPerUser; }
+  public void setMaxRunningPerUser(int v) { this.maxRunningPerUser = v; }
+  public Duration getMinInterval() { return minInterval; }
+  public void setMinInterval(Duration v) { this.minInterval = v; }
+  public int getMaxActiveRecurringPerUser() { return maxActiveRecurringPerUser; }
+  public void setMaxActiveRecurringPerUser(int v) { this.maxActiveRecurringPerUser = v; }
 }
