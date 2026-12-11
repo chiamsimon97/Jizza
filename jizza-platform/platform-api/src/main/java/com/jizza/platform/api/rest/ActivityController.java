@@ -1,6 +1,7 @@
 package com.jizza.platform.api.rest;
 
 import com.jizza.engine.api.util.AuthenticatedOnly;
+import com.jizza.engine.api.activity.HealthReport;
 import com.jizza.engine.api.audit.catalog.ActivityLogType.Severity;
 import com.jizza.engine.api.dto.AuditEntryDto;
 import com.jizza.engine.api.enums.ActorType;
@@ -25,9 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ActivityController {
 
   private final ActivityUseCase activity;
+  private final HealthReport health;
 
-  public ActivityController(ActivityUseCase activity) {
+  public ActivityController(ActivityUseCase activity, HealthReport health) {
     this.activity = activity;
+    this.health = health;
+  }
+
+  /** G45: failed runs, failing tools and schedules, and questions nobody answered, lately. */
+  @GetMapping("/health")
+  public HealthReport.Report health(@RequestParam(defaultValue = "7") int days) {
+    int window = Math.max(1, Math.min(days, 30));
+    return health.report(CurrentUser.userId(),
+        Instant.now().minus(java.time.Duration.ofDays(window)));
   }
 
   @GetMapping

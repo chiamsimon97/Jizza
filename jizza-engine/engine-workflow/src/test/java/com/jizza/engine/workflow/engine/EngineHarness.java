@@ -329,7 +329,7 @@ public final class EngineHarness {
         new NotifyNodeExecutor(sandbox, busProvider, mailProvider(), userRepository()),
         new com.jizza.engine.workflow.nodes.McpToolNodeExecutor(mcpServers(), gate, sandbox,
             mock(com.jizza.engine.persistence.repository.AgentRepository.class),
-            mock(ObjectProvider.class)),
+            mock(ObjectProvider.class), mock(ObjectProvider.class)),
         new CountingAgentStep());
     deviceActions.setClock(clock);
 

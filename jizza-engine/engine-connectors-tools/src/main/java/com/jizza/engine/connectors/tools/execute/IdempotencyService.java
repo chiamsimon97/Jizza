@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction would defeat the point, since the claim must be visible to other workers immediately.
  */
 @Service
-public class IdempotencyService {
+public class IdempotencyService implements com.jizza.engine.api.connector.OnceOnly {
 
   private final IdempotencyKeyRepository keys;
 
@@ -29,6 +29,7 @@ public class IdempotencyService {
    * @return a result to return immediately (a replay, a conflict, or a call already in flight), or
    *         empty when the caller now owns the key and should proceed.
    */
+  @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<ToolResult> claim(IdempotencyKey key, String tool, String fingerprint) {
     var existing = keys.findByUserIdAndKey(key.userId(), key.key());
@@ -64,6 +65,7 @@ public class IdempotencyService {
     return Optional.empty();
   }
 
+  @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void release(IdempotencyKey key, boolean ok, JsonNode output) {
     if (key == null) return;

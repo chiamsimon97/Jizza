@@ -76,8 +76,17 @@ export interface ChatChoice {
   depth?: Depth | null
 }
 
+/** Whether memory and notes are searched by meaning on this server, and how to turn it on. */
+export interface SearchByMeaningStatus {
+  byMeaning: boolean
+  model: string
+  note: string
+}
+
 export const aiModelsApi = {
   overview: () => api.get<AiModelsOverview>('/api/ai-models'),
+
+  searchByMeaning: () => api.get<SearchByMeaningStatus>('/api/ai-models/search-by-meaning'),
 
   models: () => api.get<ModelInfo[]>('/api/ai-models/models'),
 

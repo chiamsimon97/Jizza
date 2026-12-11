@@ -27,4 +27,10 @@ public interface ActivitySink {
    * rules for what may be remembered.
    */
   default java.util.Optional<java.util.UUID> orgContent() { return java.util.Optional.empty(); }
+
+  /**
+   * True once something this job read from outside tried to give orders (an {@code
+   * outside.orders} event). From then on every action that changes something asks first.
+   */
+  default boolean outsideOrders() { return false; }
 }

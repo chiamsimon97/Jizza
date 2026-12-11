@@ -43,15 +43,18 @@ public class McpToolNodeExecutor implements NodeExecutor {
   private final JexlSandbox sandbox;
   private final AgentRepository agents;
   private final ObjectProvider<PermissionEvaluator> permissions;
+  private final ObjectProvider<com.jizza.engine.api.connector.OnceOnly> onceOnly;
 
   public McpToolNodeExecutor(ObjectProvider<McpServers> servers, AutonomyGate autonomyGate,
                              JexlSandbox sandbox, AgentRepository agents,
-                             ObjectProvider<PermissionEvaluator> permissions) {
+                             ObjectProvider<PermissionEvaluator> permissions,
+                             ObjectProvider<com.jizza.engine.api.connector.OnceOnly> onceOnly) {
     this.servers = servers;
     this.autonomyGate = autonomyGate;
     this.sandbox = sandbox;
     this.agents = agents;
     this.permissions = permissions;
+    this.onceOnly = onceOnly;
   }
 
   @Override
@@ -119,7 +122,21 @@ public class McpToolNodeExecutor implements NodeExecutor {
           + " on " + server.name() + ". " + decision.reason() + ".");
     }
 
-    ToolResult result = store.call(serverId, toolName, args);
+    // A tool that may change something runs once per step of a run (G24): a step retried after a
+    // crash hands back what the first call returned instead of sending the email again. A tool
+    // nobody classified counts as one that changes something.
+    boolean changes = tool.actionType() == null || tool.actionType().sideEffecting();
+    com.jizza.engine.api.connector.OnceOnly once = onceOnly.getIfAvailable();
+    com.jizza.engine.api.connector.IdempotencyKey key = changes && once != null && execution.runId() != null
+        ? com.jizza.engine.api.connector.IdempotencyKey.of(execution.userId(),
+            "run:" + execution.runId() + ":" + execution.node().id())
+        : null;
+    final JsonNode callArgs = args;
+    ToolResult result = once == null ? store.call(serverId, toolName, callArgs)
+        : once.once(key, "mcp:" + serverId + ":" + toolName,
+            com.jizza.engine.api.util.Hashing.sha256Hex(serverId + " " + toolName + " "
+                + com.jizza.engine.api.util.Json.write(callArgs)),
+            () -> store.call(serverId, toolName, callArgs)).result();
     if (result.ok()) {
       // A tool never tried by hand still teaches later steps its fields on its first run.
       if (tool.outputSchema() == null) store.learnOutput(serverId, toolName, result.output());

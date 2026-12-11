@@ -80,4 +80,28 @@ public interface NotificationBus {
             && java.util.Objects.equals(n.body(), body)
             && n.createdAt() != null && n.createdAt().isAfter(since));
   }
+
+  /**
+   * What the link in a reminder email shows (G37): who is waiting and whether it can still be
+   * answered, never the item's text, which stays out of email (R13).
+   *
+   * @param state          {@code waiting}, {@code answered} or {@code expired}
+   * @param reasonRequired true when declining needs a reason
+   * @param canDecline     false for a question that needs a written answer, given in the app
+   */
+  record EmailLinkView(UUID id, String from, NotificationKind kind, String state,
+                       java.time.Instant expiresAt, boolean reasonRequired, boolean canDecline) {}
+
+  /** The item behind a reminder email's link, when the link's secret matches; else not found. */
+  default EmailLinkView emailLink(UUID notificationId, String secret) {
+    throw new UnsupportedOperationException("Not supported by this notification bus");
+  }
+
+  /**
+   * Declines the item behind a reminder email's link, without signing in: declining only stops
+   * work. Approving always needs the person signed in.
+   */
+  default EmailLinkView declineByEmailLink(UUID notificationId, String secret, String reason) {
+    throw new UnsupportedOperationException("Not supported by this notification bus");
+  }
 }

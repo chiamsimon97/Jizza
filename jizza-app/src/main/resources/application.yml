@@ -256,12 +256,13 @@ jizza:
   #         Authorization: Bearer ${DOCS_MCP_TOKEN}
   #       agents: [professional]
 
-  # Embeddings for knowledge and memory. "local" is offline hashing (lexical similarity, nothing
-  # leaves the machine). "openai-compatible" calls any /v1/embeddings endpoint; a local Ollama
+  # Embeddings for knowledge and memory. "auto" (default) uses the openai-compatible endpoint below
+  # when it answers at startup, else falls back to "local". "local" is offline hashing (lexical
+  # similarity, nothing leaves the machine). "openai-compatible" calls any /v1/embeddings endpoint; a local Ollama
   # (ollama pull nomic-embed-text) gives real semantic search and still stays on this machine.
   # Switching provider is safe: memory facts are re-embedded in the background.
   embedding:
-    provider: ${JIZZA_EMBEDDING_PROVIDER:local}
+    provider: ${JIZZA_EMBEDDING_PROVIDER:auto}
     openai-compatible:
       base-url: ${JIZZA_EMBEDDING_BASE_URL:http://localhost:11434/v1}
       api-key: ${JIZZA_EMBEDDING_API_KEY:}

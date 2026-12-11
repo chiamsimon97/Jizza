@@ -17,4 +17,7 @@ public interface EmbeddingProvider {
    * stores that record it only compare like with like and re-embed the rest.
    */
   default String id() { return getClass().getSimpleName(); }
+
+  /** True when similar meanings land near each other, not only shared words. */
+  default boolean semantic() { return false; }
 }

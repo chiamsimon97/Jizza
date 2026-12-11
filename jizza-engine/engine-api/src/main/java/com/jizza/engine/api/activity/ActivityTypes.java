@@ -27,6 +27,11 @@ public final class ActivityTypes {
   public static final String MEMORY_USED = "memory.used";
   /** A tool handed the job content of an organization: nothing from it is learned unless allowed. */
   public static final String ORG_CONTENT = "org.content";
+  /**
+   * Something read from outside (an email, a page, an app's reply) tried to give Jizza orders
+   * (G43). From then on the job asks before any action that changes something.
+   */
+  public static final String OUTSIDE_ORDERS = "outside.orders";
   /** Something saved to memory during the job. */
   public static final String MEMORY_SAVED = "memory.saved";
   /** Data a tool returned that is worth showing, already summarised. */

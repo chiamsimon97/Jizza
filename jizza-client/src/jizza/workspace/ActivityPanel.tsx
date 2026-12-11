@@ -267,6 +267,16 @@ function Step({ e }: { e: JobEvent }) {
           </div>
         </li>
       )
+    case 'outside.orders':
+      return (
+        <li className="relative flex gap-2">
+          <Dot tone="amber"><AlertTriangle className="h-2.5 w-2.5" /></Dot>
+          <div className="min-w-0 flex-1 text-xs text-gray-700 dark:text-gray-300">
+            What came back from <span className="font-medium">{p.app ?? 'an app'}</span> tried to give orders. Ignored; anything that changes something now asks you first.
+            {p.excerpt && <Quote text={p.excerpt} />}
+          </div>
+        </li>
+      )
     case 'ui.action':
       return (
         <li className="relative flex gap-2">

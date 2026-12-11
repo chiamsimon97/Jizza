@@ -734,7 +734,7 @@ export type JobEventType =
   | 'tool.call' | 'tool.api'
   | 'memory.used' | 'memory.saved' | 'output' | 'web.sources'
   | 'approval.required' | 'ui.action' | 'conversation.titled' | 'sign_in.link'
-  | 'message.actions'
+  | 'message.actions' | 'outside.orders'
 
 export interface JobEvent {
   seq: number

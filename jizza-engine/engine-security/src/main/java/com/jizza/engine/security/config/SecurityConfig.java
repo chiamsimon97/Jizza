@@ -47,6 +47,8 @@ public class SecurityConfig {
       "/api/oauth/callback", "/api/mcp/oauth/callback", "/api/webhooks/**",
       // A published form's link: read the form and send an answer, by its unguessable token.
       "/api/public/forms/**",
+      // A reminder email's answer link: see who is waiting, or decline, by its one-time secret.
+      "/api/public/answer-links/**",
       // Paired devices sign in with their own key and short-lived token, never a session.
       "/agent/v1/**",
       "/actuator/health", "/actuator/health/**", "/actuator/info"

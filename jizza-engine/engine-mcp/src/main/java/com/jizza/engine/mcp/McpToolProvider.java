@@ -64,6 +64,7 @@ public class McpToolProvider implements ToolProvider, ActionTypeSource, Disposab
   /** Tool-name prefix to whether its arguments are kept out of the audit log, for added servers. */
   private final Map<String, Boolean> redactedPrefixes = new ConcurrentHashMap<>();
   private StoredMcpServers stored;
+  private java.util.function.Supplier<com.jizza.engine.api.connector.OnceOnly> onceOnly = () -> null;
 
   public McpToolProvider(McpProperties props, McpSession.Factory sessions, AgentRepository agents) {
     this(props, sessions, agents, Clock.systemUTC());
@@ -80,6 +81,11 @@ public class McpToolProvider implements ToolProvider, ActionTypeSource, Disposab
   /** The servers the user added in the app; without it only configured servers are offered. */
   public void setStoredServers(StoredMcpServers stored) {
     this.stored = stored;
+  }
+
+  /** The once-only record for actions that change something (G24); absent in some tests. */
+  public void setOnceOnly(java.util.function.Supplier<com.jizza.engine.api.connector.OnceOnly> onceOnly) {
+    this.onceOnly = onceOnly == null ? () -> null : onceOnly;
   }
 
   /** One tool as the model sees it, and where it really lives. */
@@ -115,8 +121,16 @@ public class McpToolProvider implements ToolProvider, ActionTypeSource, Disposab
       Map<String, Object> arguments = call.args() == null || call.args().isNull()
           ? Map.of() : Json.mapper().convertValue(call.args(),
               new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
-      return connection.signedInBy(exposed.get().tool().name(),
-          toResult(connection.session().callTool(exposed.get().tool().name(), arguments)));
+      String toolName = exposed.get().tool().name();
+      java.util.function.Supplier<ToolResult> action = () -> connection.signedInBy(toolName,
+          toResult(connection.session().callTool(toolName, arguments)));
+      var key = onceOnlyKey(agentId, call, exposed.get());
+      var once = onceOnly.get();
+      if (key == null || once == null) return action.get();
+      var ran = once.once(key, call.name(),
+          com.jizza.engine.api.util.Hashing.sha256Hex(call.name() + " " + Json.write(call.args())),
+          action);
+      return ran.replayed() ? alreadyDone(ran.result()) : ran.result();
     } catch (RuntimeException e) {
       log.warn("MCP tool {} failed", call.name(), e);
       // A broken session is opened afresh on the next turn rather than reused.
@@ -124,6 +138,31 @@ public class McpToolProvider implements ToolProvider, ActionTypeSource, Disposab
       return ToolResult.error(McpErrors.needsSignIn(e) ? McpErrors.SIGN_IN
           : "The MCP server could not run that: " + Redaction.scrub(e.getMessage()));
     }
+  }
+
+  /**
+   * A chat's tool call that may change something gets a once-only key from the model's own call
+   * id, so the same call handed in twice (a retried turn, a resumed one) runs once. Read-only tools,
+   * and calls without an id, run unguarded.
+   */
+  private com.jizza.engine.api.connector.IdempotencyKey onceOnlyKey(UUID agentId, ToolCall call,
+                                                                    Exposed exposed) {
+    if (call.id() == null || call.id().isBlank()) return null;
+    ActionType type = exposed.config().getActionTypes().get(exposed.tool().name());
+    if (type != null && !type.sideEffecting()) return null;
+    UUID owner = ownerOf(agentId);
+    if (owner == null) return null;
+    return com.jizza.engine.api.connector.IdempotencyKey.of(owner, "chat:" + agentId + ":" + call.id());
+  }
+
+  /** The earlier result, marked so the agent tells the user it was not done twice. */
+  static ToolResult alreadyDone(ToolResult earlier) {
+    com.fasterxml.jackson.databind.node.ObjectNode out = Json.obj();
+    out.put("already_done", true);
+    out.put("note", "This exact action already ran earlier and was not done again. Tell the user "
+        + "it had already gone through.");
+    if (earlier.output() != null) out.set("result", earlier.output());
+    return ToolResult.ok(out);
   }
 
   @Override

@@ -23,6 +23,8 @@ import { FunctionsPage } from '@/pages/FunctionsPage'
 import { FormsPage } from '@/pages/FormsPage'
 import { FormBuilderPage } from '@/pages/FormBuilderPage'
 import { PublicFormPage } from '@/pages/PublicFormPage'
+import { AnswerLinkPage } from '@/pages/AnswerLinkPage'
+import { HealthCheckPage } from '@/pages/HealthCheckPage'
 import { RecordingsPage } from '@/pages/RecordingsPage'
 import { RecordWithJizzaPage } from '@/pages/RecordWithJizzaPage'
 import { HelpPage } from '@/pages/HelpPage'
@@ -87,6 +89,7 @@ export default function App() {
         <Route path="/smart-sign-in" element={<SmartSignInApprovePage />} />
         {/* A published form's link: anyone can fill it in, signed in or not. */}
         <Route path="/f/:token" element={<PublicFormPage />} />
+        <Route path="/answer/:id" element={<AnswerLinkPage />} />
 
         <Route element={<EnrollmentRoute />}>
           <Route path="/setup-2fa" element={<SetupTwoStepPage />} />
@@ -124,6 +127,7 @@ export default function App() {
               <Route path="/autonomy" element={<Navigate to="/guardrails" replace />} />
               {/* Activity, Run history and Usage switch with their own strip (MonitorTabs). */}
               <Route path="/activity" element={<ActivityPage />} />
+              <Route path="/activity/health" element={<HealthCheckPage />} />
               <Route path="/runs" element={<RunHistoryPage />} />
               <Route path="/usage" element={<UsagePage />} />
             </Route>

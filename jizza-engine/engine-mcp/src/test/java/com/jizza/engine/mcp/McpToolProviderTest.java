@@ -150,6 +150,45 @@ class McpToolProviderTest {
     assertThat(session.calls).containsExactly("search_notes {query=tax}");
   }
 
+  /** The once-only record in memory, as idempotency_keys keeps it. */
+  static final class MemoryOnceOnly implements com.jizza.engine.api.connector.OnceOnly {
+    final Map<String, ToolResult> done = new java.util.HashMap<>();
+    @Override public Optional<ToolResult> claim(com.jizza.engine.api.connector.IdempotencyKey key,
+                                                String tool, String fingerprint) {
+      return Optional.ofNullable(done.get(key.key()));
+    }
+    @Override public void release(com.jizza.engine.api.connector.IdempotencyKey key, boolean ok,
+                                  com.fasterxml.jackson.databind.JsonNode output) {
+      if (ok) done.put(key.key(), ToolResult.ok(output));
+    }
+  }
+
+  @Test
+  void aCallThatChangesSomethingRunsOnceForTheSameToolCall() {
+    AgentEntity kai = agent(kaiId, "finance");
+    kai.setUserId(UUID.randomUUID());
+    AgentRepository agents = mock(AgentRepository.class);
+    when(agents.findById(kaiId)).thenReturn(Optional.of(kai));
+    McpToolProvider guarded = new McpToolProvider(props, (name, server) -> session, agents, clock);
+    MemoryOnceOnly once = new MemoryOnceOnly();
+    guarded.setOnceOnly(() -> once);
+
+    ToolCall delete = new ToolCall("tu_9", "mcp_notes__delete_note", Json.obj().put("id", "n1"));
+    assertThat(guarded.invoke(kaiId, delete).ok()).isTrue();
+    ToolResult again = guarded.invoke(kaiId, delete);
+
+    assertThat(session.calls).containsExactly("delete_note {id=n1}");
+    assertThat(again.ok()).isTrue();
+    assertThat(again.output().path("already_done").asBoolean()).isTrue();
+
+    // A read-only tool is never recorded, and a new call id is a new action.
+    guarded.invoke(kaiId, new ToolCall("tu_10", "mcp_notes__search_notes", Json.obj()));
+    guarded.invoke(kaiId, new ToolCall("tu_10", "mcp_notes__search_notes", Json.obj()));
+    guarded.invoke(kaiId, new ToolCall("tu_11", "mcp_notes__delete_note", Json.obj().put("id", "n1")));
+    assertThat(session.calls).hasSize(4);
+    assertThat(once.done).hasSize(2);
+  }
+
   @Test
   void anAgentCannotCallAServerItWasNotGiven() {
     ToolResult result = provider.invoke(vitaId, new ToolCall("tu_1", "mcp_notes__search_notes",

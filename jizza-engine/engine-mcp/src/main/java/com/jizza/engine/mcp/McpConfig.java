@@ -28,9 +28,12 @@ public class McpConfig {
   public McpToolProvider mcpToolProvider(McpProperties props, AgentRepository agents,
                                          ObjectProvider<EgressGuard> egress,
                                          ObjectProvider<com.jizza.engine.api.device.DeviceCommands> devices,
-                                         ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactions) {
-    return new McpToolProvider(props, new GuardedMcpSessions(
+                                         ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactions,
+                                         ObjectProvider<com.jizza.engine.api.connector.OnceOnly> onceOnly) {
+    McpToolProvider provider = new McpToolProvider(props, new GuardedMcpSessions(
         new DeviceMcpSessions(new SdkMcpSessions(), devices, transactions), egress), agents);
+    provider.setOnceOnly(onceOnly::getIfAvailable);
+    return provider;
   }
 
   @Bean

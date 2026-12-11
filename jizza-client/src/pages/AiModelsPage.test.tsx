@@ -17,6 +17,19 @@ const openai: ProviderView = {
 afterEach(() => vi.restoreAllMocks())
 
 describe('AI models', () => {
+  it('says when memory search finds things by meaning and how to turn it on', async () => {
+    vi.spyOn(aiModelsApi, 'overview').mockResolvedValue({ kinds, connected: [], models: [] })
+    vi.spyOn(aiModelsApi, 'searchByMeaning').mockResolvedValue({
+      byMeaning: false, model: 'word matching',
+      note: "No embedding model answered. Install Ollama, run 'ollama pull nomic-embed-text', then restart Jizza.",
+    })
+    renderWithSnapshot(<AiModelsPage />, makeSnapshot())
+
+    expect(await screen.findByRole('heading', { name: 'Search by meaning' })).toBeInTheDocument()
+    expect(screen.getByText('Off')).toBeInTheDocument()
+    expect(screen.getByText(/ollama pull nomic-embed-text/)).toBeInTheDocument()
+  })
+
   it('connects a provider with a key, then shows only the key’s last characters', async () => {
     const overview = vi.spyOn(aiModelsApi, 'overview')
       .mockResolvedValueOnce({ kinds, connected: [], models: [] })

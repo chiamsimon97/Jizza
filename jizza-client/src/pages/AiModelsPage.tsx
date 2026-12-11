@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Cpu, ExternalLink, Eye, EyeOff, RefreshCw, Trash2 } from 'lucide-react'
+import { Cpu, ExternalLink, Eye, EyeOff, RefreshCw, Search, Trash2 } from 'lucide-react'
 import {
   aiModelsApi, priceHint, type AiModelsOverview, type ProviderKind, type ProviderModel, type ProviderView,
 } from '@/api/aiModels'
@@ -33,8 +33,29 @@ export function AiModelsPage() {
         {isLoading && <Card padding="lg"><Spinner /></Card>}
         {error && <Card padding="lg"><p className="text-sm text-red-600">{errorText(error)}</p></Card>}
         {data && <Providers data={data} />}
+        <SearchByMeaningCard />
       </div>
     </div>
+  )
+}
+
+/** G9: whether memory search finds different words for the same thing, and how to turn it on. */
+export function SearchByMeaningCard() {
+  const { data } = useQuery({ queryKey: ['ai-models', 'search-by-meaning'], queryFn: aiModelsApi.searchByMeaning })
+  if (!data) return null
+  return (
+    <Card padding="lg">
+      <div className="flex flex-wrap items-center gap-2">
+        <Search className="h-4 w-4 text-gray-500" aria-hidden />
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100">Search by meaning</h2>
+        {data.byMeaning ? <Badge variant="success">On</Badge> : <Badge variant="warning">Off</Badge>}
+      </div>
+      <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{data.note}</p>
+      <p className="mt-1 text-xs text-gray-500">
+        {data.byMeaning ? `Model: ${data.model}. ` : 'Right now memory is matched on shared words only. '}
+        This setting covers the whole server, not just your account.
+      </p>
+    </Card>
   )
 }
 

@@ -48,3 +48,19 @@ export const activityApi = {
   verify: () =>
     api.get<ChainVerification>('/api/activity/verify'),
 }
+
+/** G45: one thing that went wrong, as many times as it did in the window. */
+export interface HealthProblem { title: string; detail?: string | null; times: number; lastAt?: string | null; link?: string | null }
+export interface HealthSection { total: number; items: HealthProblem[] }
+export interface HealthReport {
+  since: string
+  runs: HealthSection
+  tools: HealthSection
+  schedules: HealthSection
+  waiting: HealthSection
+  total: number
+}
+
+export const healthApi = {
+  report: (days = 7) => api.get<HealthReport>(`/api/activity/health?days=${days}`),
+}
