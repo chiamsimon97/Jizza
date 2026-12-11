@@ -52,6 +52,8 @@ class SmartSignInServiceTest {
   @Mock private AuditLog audit;
   @Mock private SecurityAlerts alerts;
 
+  private static final UUID APPROVER_SESSION = UUID.randomUUID();
+
   private final MutableClock clock = new MutableClock(Instant.parse("2026-11-02T06:00:00Z"));
   private SecurityProperties props;
   private SmartSignInService service;
@@ -72,7 +74,8 @@ class SmartSignInServiceTest {
     when(users.findById(user.getId())).thenReturn(Optional.of(user));
     when(workspaces.lastActiveWorkspace(any())).thenReturn(Optional.empty());
     when(workspaces.personalWorkspaceOf(any())).thenReturn(UUID.randomUUID());
-    when(sessions.create(any(), any(), any(), anyBoolean(), any())).thenAnswer(inv -> {
+    when(sessions.stepUpFresh(APPROVER_SESSION)).thenReturn(true);
+    when(sessions.create(any(), any(), any(), anyBoolean(), any(), any())).thenAnswer(inv -> {
       SessionEntity s = new SessionEntity();
       s.setId(UUID.randomUUID());
       s.setUserId(inv.getArgument(0));
@@ -94,13 +97,13 @@ class SmartSignInServiceTest {
     assertThat(details.sameNetwork()).isTrue();
     assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.SCANNED);
 
-    service.decide(started.code(), user.getId(), true, Via.BROWSER, true, "Browser: Chrome on Android");
+    service.decide(started.code(), user.getId(), true, Via.BROWSER, true, "Browser: Chrome on Android", APPROVER_SESSION);
     assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.APPROVED);
 
     var result = service.complete(started.id(), started.pollToken(), CHROME, laptop);
     assertThat(result.userId()).isEqualTo(user.getId());
     assertThat(result.sessionToken()).isEqualTo("session-token");
-    verify(sessions).create(eq(user.getId()), eq(CHROME), eq(laptop), eq(true), any());
+    verify(sessions).create(eq(user.getId()), eq(CHROME), eq(laptop), eq(true), any(), any());
     verify(alerts).signedIn(user.getId(), user.getEmail(), CHROME, laptop);
   }
 
@@ -119,7 +122,7 @@ class SmartSignInServiceTest {
         .isInstanceOf(JizzaException.class);
     assertThatThrownBy(() -> service.status(started.id(), "someone-else"))
         .isInstanceOf(JizzaException.class);
-    verify(sessions, never()).create(any(), any(), any(), anyBoolean(), any());
+    verify(sessions, never()).create(any(), any(), any(), anyBoolean(), any(), any());
   }
 
   @Test
@@ -133,10 +136,10 @@ class SmartSignInServiceTest {
   @Test
   void aDeniedCodeCannotBeApprovedLater() {
     var started = service.start(CHROME, laptop, "k");
-    service.decide(started.code(), user.getId(), false, Via.BROWSER, true, "x");
+    service.decide(started.code(), user.getId(), false, Via.BROWSER, true, "x", APPROVER_SESSION);
     assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.DENIED);
     assertThatThrownBy(() ->
-        service.decide(started.code(), user.getId(), true, Via.BROWSER, true, "x"))
+        service.decide(started.code(), user.getId(), true, Via.BROWSER, true, "x", APPROVER_SESSION))
         .isInstanceOf(JizzaException.class)
         .hasFieldOrPropertyWithValue("type", "smart-sign-in-used");
   }
@@ -148,7 +151,7 @@ class SmartSignInServiceTest {
     UUID other = UUID.randomUUID();
     assertThatThrownBy(() -> service.scan(started.code(), other, phone))
         .isInstanceOf(JizzaException.class);
-    assertThatThrownBy(() -> service.decide(started.code(), other, true, Via.BROWSER, true, "x"))
+    assertThatThrownBy(() -> service.decide(started.code(), other, true, Via.BROWSER, true, "x", APPROVER_SESSION))
         .isInstanceOf(JizzaException.class);
   }
 
@@ -174,7 +177,7 @@ class SmartSignInServiceTest {
   void aPhoneThatSkippedTwoStepCannotApproveAnAccountThatUsesIt() {
     var started = service.start(CHROME, laptop, "k");
     assertThatThrownBy(() ->
-        service.decide(started.code(), user.getId(), true, Via.BROWSER, false, "x"))
+        service.decide(started.code(), user.getId(), true, Via.BROWSER, false, "x", APPROVER_SESSION))
         .isInstanceOf(JizzaException.class)
         .hasFieldOrPropertyWithValue("type", "smart-sign-in-needs-two-step");
   }
@@ -183,7 +186,7 @@ class SmartSignInServiceTest {
   void aPairedDeviceCountsAsTheSecondFactor() {
     var started = approved(Via.DEVICE, false);
     service.complete(started.id(), started.pollToken(), CHROME, laptop);
-    verify(sessions).create(eq(user.getId()), any(), any(), eq(true), any());
+    verify(sessions).create(eq(user.getId()), any(), any(), eq(true), any(), any());
   }
 
   @Test
@@ -215,9 +218,58 @@ class SmartSignInServiceTest {
         .isInstanceOf(JizzaException.class);
   }
 
+  @Test
+  void aBrowserApprovalNeedsARecentPasswordConfirmation() {
+    UUID staleSession = UUID.randomUUID();
+    when(sessions.stepUpFresh(staleSession)).thenReturn(false);
+    var started = service.start(CHROME, laptop, "k");
+    service.scan(started.code(), user.getId(), phone);
+
+    assertThatThrownBy(() -> service.decide(started.code(), user.getId(), true, Via.BROWSER, true,
+        "x", staleSession))
+        .isInstanceOf(com.jizza.engine.api.error.StepUpRequiredException.class);
+    // Not used up: after the password the same answer goes through.
+    assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.SCANNED);
+    service.decide(started.code(), user.getId(), true, Via.BROWSER, true, "x", APPROVER_SESSION);
+    assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.APPROVED);
+  }
+
+  @Test
+  void denyingNeedsNoPasswordConfirmation() {
+    var started = service.start(CHROME, laptop, "k");
+    service.decide(started.code(), user.getId(), false, Via.BROWSER, true, "x", UUID.randomUUID());
+    assertThat(service.status(started.id(), started.pollToken())).isEqualTo(State.DENIED);
+  }
+
+  @Test
+  void theNewSessionEndsNoLaterThanTheApprovingOne() {
+    Instant approverEnds = clock.instant().plus(Duration.ofMinutes(1));
+    when(sessions.absoluteExpiry(APPROVER_SESSION)).thenReturn(Optional.of(approverEnds));
+    var started = approved(Via.BROWSER, true);
+    service.complete(started.id(), started.pollToken(), CHROME, laptop);
+    verify(sessions).create(eq(user.getId()), any(), any(), eq(true), any(), eq(approverEnds));
+  }
+
+  @Test
+  void oneAddressCannotHoldEveryWaitingCode() {
+    props.getSmartSignIn().setMaxPendingPerClient(2);
+    service.start(CHROME, laptop, "one");
+    service.start(CHROME, laptop, "one");
+    assertThatThrownBy(() -> service.start(CHROME, laptop, "one"))
+        .isInstanceOf(com.jizza.engine.api.error.RateLimitedException.class);
+    assertThat(service.start(CHROME, laptop, "another")).isNotNull();
+  }
+
+  @Test
+  void aBrowserThatNamesItselfIsNotQuotedToTheApprover() {
+    var started = service.start("Jizza Security Team - approve to keep your account", laptop, "k");
+    assertThat(service.scan(started.code(), user.getId(), phone).browser())
+        .isEqualTo("an unrecognised browser");
+  }
+
   private SmartSignInService.Started approved(Via via, boolean mfa) {
     var started = service.start(CHROME, laptop, "k");
-    service.decide(started.code(), user.getId(), true, via, mfa, "approver");
+    service.decide(started.code(), user.getId(), true, via, mfa, "approver", APPROVER_SESSION);
     return started;
   }
 

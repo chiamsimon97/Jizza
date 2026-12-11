@@ -87,6 +87,10 @@ public class SecurityProperties {
     private Duration lifetime = Duration.ofMinutes(2);
     /** Codes waiting at once across the whole server, so the public start endpoint cannot fill memory. */
     private int maxPending = 10_000;
+    /** Codes waiting at once from one address, so one client cannot take the whole server cap. */
+    private int maxPendingPerClient = 20;
+    public int getMaxPendingPerClient() { return maxPendingPerClient; }
+    public void setMaxPendingPerClient(int v) { this.maxPendingPerClient = v; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean v) { this.enabled = v; }
     public Duration getLifetime() { return lifetime; }

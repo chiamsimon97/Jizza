@@ -47,6 +47,19 @@ public class SessionService {
   @Transactional
   public IssuedSession create(UUID userId, String device, InetAddress ip, boolean mfaSatisfied,
                               UUID activeWorkspaceId) {
+    return create(userId, device, ip, mfaSatisfied, activeWorkspaceId, null);
+  }
+
+  /**
+   * Opens a session that ends no later than {@code absoluteCap}: a session handed out by another
+   * one (a smart sign-in approval, a switch of account) must not outlive it, or a stolen session
+   * could keep renewing itself past its absolute expiry.
+   *
+   * @param absoluteCap null for a fresh sign-in, which gets the full absolute lifetime
+   */
+  @Transactional
+  public IssuedSession create(UUID userId, String device, InetAddress ip, boolean mfaSatisfied,
+                              UUID activeWorkspaceId, Instant absoluteCap) {
     byte[] raw = new byte[32];
     random.nextBytes(raw);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
@@ -59,7 +72,9 @@ public class SessionService {
     s.setIssuedAt(now);
     s.setLastSeenAt(now);
     s.setIdleExpiresAt(now.plus(props.getSession().getIdleTimeout()));
-    s.setAbsoluteExpiresAt(now.plus(props.getSession().getAbsoluteTimeout()));
+    Instant absolute = now.plus(props.getSession().getAbsoluteTimeout());
+    s.setAbsoluteExpiresAt(absoluteCap != null && absoluteCap.isBefore(absolute)
+        ? absoluteCap : absolute);
     s.setRevoked(false);
     s.setTokenHash(Hashing.sha256Hex(token));
     s.setMfaSatisfied(mfaSatisfied);
@@ -79,7 +94,7 @@ public class SessionService {
         .filter(s -> !s.isRevoked())
         .orElseThrow(() -> new com.jizza.engine.api.error.AuthException("Not authenticated"));
     IssuedSession issued = create(old.getUserId(), old.getDevice(), old.getIp(),
-        old.isMfaSatisfied(), workspaceId);
+        old.isMfaSatisfied(), workspaceId, old.getAbsoluteExpiresAt());
     old.setRevoked(true);
     sessions.save(old);
     return issued;
@@ -173,6 +188,13 @@ public class SessionService {
   }
 
   /** True when this session re-authenticated recently enough for a high-risk route (R4). */
+  /** When the session must end whatever its activity, or empty for an unknown session. */
+  @Transactional(readOnly = true)
+  public java.util.Optional<Instant> absoluteExpiry(UUID sessionId) {
+    if (sessionId == null) return java.util.Optional.empty();
+    return sessions.findById(sessionId).map(SessionEntity::getAbsoluteExpiresAt);
+  }
+
   public boolean stepUpFresh(UUID sessionId) {
     Instant now = Instant.now();
     return sessions.findById(sessionId)

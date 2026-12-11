@@ -86,18 +86,25 @@ export function SmartSignInApprovePage() {
           <p className="text-sm text-gray-600 dark:text-gray-300">A browser wants to sign in to your Jizza account.</p>
           <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 rounded-xl border border-gray-200 p-4 text-sm dark:border-gray-800">
             <dt className="flex items-center gap-1.5 text-gray-500"><Monitor className="h-4 w-4" aria-hidden />Browser</dt>
-            <dd className="font-medium text-gray-900 dark:text-gray-100">{view.details.browser}</dd>
+            <dd className="font-medium text-gray-900 dark:text-gray-100">
+              <span>{view.details.browser}</span>
+              <span className="block text-xs font-normal text-gray-500">as that browser describes itself</span>
+            </dd>
             <dt className="text-gray-500">IP address</dt>
             <dd className="font-medium text-gray-900 dark:text-gray-100">
-              {view.details.ip ?? 'Unknown'}
-              {view.details.sameNetwork && <span className="ml-2 text-xs font-normal text-green-600">same network as this phone</span>}
+              <span>{view.details.ip ?? 'Unknown'}</span>
+              <span className="block text-xs font-normal text-gray-500">
+                {view.details.sameNetwork
+                  ? 'Same address as this phone. Others on your network share it too.'
+                  : 'A different network from this phone.'}
+              </span>
             </dd>
             <dt className="text-gray-500">Requested</dt>
             <dd className="font-medium text-gray-900 dark:text-gray-100">{new Date(view.details.createdAt).toLocaleTimeString()}</dd>
           </dl>
           <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden />
-            Only approve if you are signing in on a screen in front of you right now. Never approve a code someone sent you.
+            Only approve if you are signing in on a screen in front of you right now. Never approve a code someone sent you. You may be asked for your password first.
           </p>
           <div className="flex gap-3">
             <Button variant="secondary" className="flex-1" loading={busy === 'deny'} disabled={busy !== null} onClick={() => decide(false)}>

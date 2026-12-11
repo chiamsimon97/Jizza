@@ -64,6 +64,20 @@ class SessionServiceTest {
   }
 
   @Test
+  void aHandedOnSessionNeverOutlivesTheOneItCameFrom() {
+    SessionEntity old = live();
+    old.setAbsoluteExpiresAt(Instant.now().plus(Duration.ofMinutes(3)));
+    when(repository.findById(old.getId())).thenReturn(Optional.of(old));
+
+    var switched = service.switchWorkspace(old.getId(), UUID.randomUUID());
+    assertThat(switched.session().getAbsoluteExpiresAt()).isEqualTo(old.getAbsoluteExpiresAt());
+
+    Instant cap = Instant.now().plus(Duration.ofMinutes(1));
+    var capped = service.create(UUID.randomUUID(), "Firefox", null, true, null, cap);
+    assertThat(capped.session().getAbsoluteExpiresAt()).isEqualTo(cap);
+  }
+
+  @Test
   void theCookieTokenIsRandomAndOnlyItsHashIsStored() {
     var first = service.create(UUID.randomUUID(), "Firefox", null, true);
     var second = service.create(UUID.randomUUID(), "Firefox", null, true);

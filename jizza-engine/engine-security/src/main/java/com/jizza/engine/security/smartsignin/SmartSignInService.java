@@ -7,6 +7,7 @@ import com.jizza.engine.api.enums.UserStatus;
 import com.jizza.engine.api.error.AuthException;
 import com.jizza.engine.api.error.JizzaException;
 import com.jizza.engine.api.error.RateLimitedException;
+import com.jizza.engine.api.error.StepUpRequiredException;
 import com.jizza.engine.api.util.Hashing;
 import com.jizza.engine.api.util.Json;
 import com.jizza.engine.api.workspace.WorkspaceDirectory;
@@ -56,7 +57,12 @@ public class SmartSignInService {
   /** What the browser that showed the QR gets back when it starts. */
   public record Started(UUID id, String code, String pollToken, Instant expiresAt) {}
 
-  /** What the approving phone is shown. */
+  /**
+   * What the approving phone is shown. {@code browser} is how the requesting browser describes
+   * itself, which its owner chooses; {@code ip} is the address Jizza itself saw the request come
+   * from; {@code sameNetwork} only says the two addresses match, which proves nothing about who is
+   * asking (anyone on the same Wi-Fi or behind the same carrier address matches too).
+   */
   public record Details(UUID id, String browser, String ip, Instant createdAt, Instant expiresAt,
                         boolean sameNetwork, State state) {}
 
@@ -66,22 +72,26 @@ public class SmartSignInService {
     final String pollHash;
     final String device;
     final InetAddress ip;
+    final String clientKey;
     final Instant createdAt;
     final Instant expiresAt;
     State state = State.PENDING;
     UUID scannedBy;
     UUID approvedBy;
     boolean mfaSatisfied;
+    /** The approving browser session's absolute expiry: the new session ends no later. */
+    Instant absoluteCap;
     Via via;
     String approverLabel;
 
     Attempt(UUID id, String codeHash, String pollHash, String device, InetAddress ip,
-            Instant createdAt, Instant expiresAt) {
+            String clientKey, Instant createdAt, Instant expiresAt) {
       this.id = id;
       this.codeHash = codeHash;
       this.pollHash = pollHash;
       this.device = device;
       this.ip = ip;
+      this.clientKey = clientKey;
       this.createdAt = createdAt;
       this.expiresAt = expiresAt;
     }
@@ -132,11 +142,16 @@ public class SmartSignInService {
     if (attempts.size() >= props.getSmartSignIn().getMaxPending()) {
       throw new RateLimitedException("Too many sign-in codes are waiting; try again in a minute");
     }
+    long fromHere = attempts.values().stream()
+        .filter(a -> clientKey != null && clientKey.equals(a.clientKey)).count();
+    if (fromHere >= props.getSmartSignIn().getMaxPendingPerClient()) {
+      throw new RateLimitedException("Too many sign-in codes are waiting; try again in a minute");
+    }
     String code = secret();
     String pollToken = secret();
     Instant now = clock.instant();
     Attempt attempt = new Attempt(UUID.randomUUID(), Hashing.sha256Hex(code),
-        Hashing.sha256Hex(pollToken), device, ip, now,
+        Hashing.sha256Hex(pollToken), device, ip, clientKey, now,
         now.plus(props.getSmartSignIn().getLifetime()));
     attempts.put(attempt.id, attempt);
     byCode.put(attempt.codeHash, attempt.id);
@@ -181,12 +196,18 @@ public class SmartSignInService {
    * fully signed-in session. A paired Jizza Agent device counts as the second factor, since it
    * proves possession of a key that only that phone holds.
    *
+   * <p>A browser approval also needs a recent password confirmation (step-up) on the approving
+   * session, the same one sensitive settings ask for: a phone that is merely signed in, or a stolen
+   * session cookie, cannot hand out a new session with one tap. The new session also ends no later
+   * than the approving one, so approvals cannot be chained to outlive its absolute expiry.
+   *
    * @param approverMfaSatisfied the approving browser session passed two-step; ignored for a device
    * @param approverLabel what the audit log calls the approver, such as a device's name
+   * @param approverSessionId the approving browser session; null for a device
    */
   @Transactional
   public State decide(String code, UUID userId, boolean approve, Via via,
-                      boolean approverMfaSatisfied, String approverLabel) {
+                      boolean approverMfaSatisfied, String approverLabel, UUID approverSessionId) {
     requireEnabled();
     Attempt attempt = byCodeOrFail(code);
     synchronized (attempt) {
@@ -210,10 +231,19 @@ public class SmartSignInService {
             "Two-step sign-in needed",
             "Sign in on this phone with your authenticator code first, then scan again.");
       }
+      Instant absoluteCap = null;
+      if (via == Via.BROWSER) {
+        if (approverSessionId == null || !sessions.stepUpFresh(approverSessionId)) {
+          // Not used up: the app asks for the password and sends the same answer again.
+          throw new StepUpRequiredException();
+        }
+        absoluteCap = sessions.absoluteExpiry(approverSessionId).orElse(null);
+      }
       attempt.state = State.APPROVED;
       attempt.scannedBy = userId;
       attempt.approvedBy = userId;
       attempt.mfaSatisfied = secondFactor;
+      attempt.absoluteCap = absoluteCap;
       attempt.via = via;
       attempt.approverLabel = approverLabel;
       audit.record(userId, ActorType.USER, userId, "auth.smart_sign_in.approved", user.getEmail(),
@@ -234,6 +264,7 @@ public class SmartSignInService {
     Attempt attempt = owned(id, pollToken);
     UUID userId;
     boolean mfaSatisfied;
+    Instant absoluteCap;
     synchronized (attempt) {
       State state = current(attempt);
       if (state == State.EXPIRED) throw expired();
@@ -242,6 +273,7 @@ public class SmartSignInService {
       }
       userId = attempt.approvedBy;
       mfaSatisfied = attempt.mfaSatisfied;
+      absoluteCap = attempt.absoluteCap;
       forget(attempt);
     }
     UserEntity user = users.findById(userId)
@@ -257,7 +289,8 @@ public class SmartSignInService {
     UUID workspace = workspaces.lastActiveWorkspace(userId)
         .filter(ws -> workspaces.membership(ws, userId).filter(m -> m.active()).isPresent())
         .orElseGet(() -> workspaces.personalWorkspaceOf(userId));
-    IssuedSession issued = sessions.create(userId, device, ip, mfaSatisfied, workspace);
+    IssuedSession issued = sessions.create(userId, device, ip, mfaSatisfied, workspace,
+        absoluteCap);
     audit.record(userId, ActorType.USER, userId, "auth.login.success", user.getEmail(),
         Json.obj().put("sessionId", issued.session().getId().toString())
             .put("method", "smart_sign_in").put("via", attempt.via.name())

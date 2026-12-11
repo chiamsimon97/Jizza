@@ -136,7 +136,7 @@ public class SmartSignInController {
     var principal = CurrentUser.require();
     String label = "Browser: " + com.jizza.engine.security.alerts.SecurityAlerts.describe(deviceOf(http));
     return new Decided(smartSignIn.decide(body.code(), principal.userId(), body.approve(),
-        Via.BROWSER, principal.mfaSatisfied(), label));
+        Via.BROWSER, principal.mfaSatisfied(), label, principal.sessionId()));
   }
 
   // ---- The Jizza Agent app on a paired phone -----------------------------------------------------
@@ -171,7 +171,7 @@ public class SmartSignInController {
       throw new AuthException("bad_signature", "The device signature does not match");
     }
     return new Decided(smartSignIn.decide(body.code(), owner.userId(), body.approve(), Via.DEVICE,
-        false, "Device: " + owner.name()));
+        false, "Device: " + owner.name(), null));
   }
 
   private DeviceAgentGateway.Caller caller(String authorization) {
