@@ -352,6 +352,39 @@ class RecordWithJizzaServiceTest {
   }
 
   @Test
+  void aPagePreviewFromAnotherDeviceIsNeverServed() {
+    answer = "{\"workflows\":[]}";
+    Recordings.Recording r = service.start(access, browser.id(), "https://claims.example/login",
+        "Claims", true);
+    DeviceFileEntity victims = file("image/jpeg", 10);
+    victims.setDeviceId(UUID.randomUUID());
+    victims.setCommandId(UUID.randomUUID());
+    DeviceFileEntity ownPreview = file("image/jpeg", 10);
+    deviceEvent("step", stepEvent(r.id(), "{\"seq\":0,\"action\":\"browser.click\",\"version\":2,"
+        + "\"label\":\"Click\",\"input\":{\"element\":{\"strategies\":[{\"by\":\"text\",\"value\":\"Go\"}]}},"
+        + "\"meta\":{\"url\":\"https://claims.example/home\",\"pagePreview\":\"" + victims.getId() + "\"}}"));
+    deviceEvent("step", stepEvent(r.id(), "{\"seq\":1,\"action\":\"browser.click\",\"version\":2,"
+        + "\"label\":\"Click\",\"input\":{\"element\":{\"strategies\":[{\"by\":\"text\",\"value\":\"Next\"}]}},"
+        + "\"meta\":{\"url\":\"https://claims.example/next\",\"pagePreview\":\"" + ownPreview.getId() + "\"}}"));
+    deviceEvent("stopped", Json.obj().put("recordingId", r.id().toString()));
+    DeviceFileEntity video = file("video/webm", 1000);
+    DeviceFileEntity picture = file("image/jpeg", 10);
+    deviceEvent("media", media(r.id(), video, picture));
+
+    List<String> frameFiles = new ArrayList<>();
+    mediaRows.get(r.id()).getFrames().forEach(f -> frameFiles.add(f.path("fileId").asText()));
+    assertThat(frameFiles).doesNotContain(victims.getId().toString())
+        .contains(ownPreview.getId().toString(), picture.getId().toString());
+
+    // Even a frame already stored with someone else's file is not served.
+    ((com.fasterxml.jackson.databind.node.ArrayNode) mediaRows.get(r.id()).getFrames()).addObject()
+        .put("idx", 99).put("fileId", victims.getId().toString()).put("seq", 0).put("kind", "after")
+        .put("own", false);
+    assertThatThrownBy(() -> jizza.frame(access, r.id(), 99)).isInstanceOf(NotFoundException.class);
+    assertThat(jizza.frame(access, r.id(), 0)).isNotEmpty();
+  }
+
+  @Test
   void stepsOnlySendsNoVideoAndAsksNoAi() {
     Recordings.Recording r = recorded();
     deviceEvent("media", Json.obj().put("recordingId", r.id().toString()).put("video", false)
