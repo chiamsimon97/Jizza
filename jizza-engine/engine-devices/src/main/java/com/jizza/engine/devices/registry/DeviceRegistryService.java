@@ -472,6 +472,8 @@ public class DeviceRegistryService implements Devices {
     device.setBlockedActions(Json.mapper().createArrayNode());
     device.setToolTypes(Json.obj());
     device.setLastIp(limit(remoteAddress, 64));
+    String approvalKey = approvalKey(in.approvalPublicKey());
+    device.setApprovalPublicKey(approvalKey);
 
     String action;
     if (byCode) {
@@ -546,7 +548,7 @@ public class DeviceRegistryService implements Devices {
     String accountEmail = device.getEnrolledBy() == null ? null
         : users.findById(device.getEnrolledBy()).map(UserEntity::getEmail).orElse(null);
     return new DeviceAgentGateway.Enrolled(device.getId(), serverKeys.publicKey(), protocol,
-        accountName, accountEmail);
+        accountName, accountEmail, approvalKey != null);
   }
 
   @Transactional
@@ -648,6 +650,39 @@ public class DeviceRegistryService implements Devices {
     if (text == null || signature == null || signature.isBlank()) return false;
     return keys.findFirstByDeviceIdAndRetiredAtIsNullOrderByCreatedAtDesc(deviceId)
         .map(k -> DeviceKeys.verify(DeviceKeys.parse(k.getPublicKey()), text, signature))
+        .orElse(false);
+  }
+
+  /**
+   * The approval key an app offered at enrollment, re-encoded, when it is a P-256 public key; null
+   * when none was offered or it is not one. A bad key does not stop pairing: the reply then says
+   * it was not registered, and the app signs approvals with its device key as before.
+   */
+  static String approvalKey(String offered) {
+    if (offered == null || offered.isBlank()) return null;
+    if (!offered.trim().startsWith("p256:")) return null;
+    try {
+      return DeviceKeys.encode(DeviceKeys.parse(offered.trim()));
+    } catch (ValidationException e) {
+      return null;
+    }
+  }
+
+  @Transactional(readOnly = true)
+  public boolean hasApprovalKey(UUID deviceId) {
+    return devices.findById(deviceId).map(d -> d.getApprovalPublicKey() != null).orElse(false);
+  }
+
+  /**
+   * Whether {@code signature} is the device's approval key signing {@code text} (for smart sign-in,
+   * {@code jizza-smart-sign-in:v1:<code>:approve} or {@code :deny}). False without an approval key.
+   */
+  @Transactional(readOnly = true)
+  public boolean verifyApproval(UUID deviceId, String text, String signature) {
+    if (text == null || signature == null || signature.isBlank()) return false;
+    return devices.findById(deviceId)
+        .filter(d -> status(d) == DeviceStatus.ACTIVE && d.getApprovalPublicKey() != null)
+        .map(d -> DeviceKeys.verify(DeviceKeys.parse(d.getApprovalPublicKey()), text, signature))
         .orElse(false);
   }
 

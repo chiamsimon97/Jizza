@@ -209,4 +209,88 @@ class DeviceRegistryServiceEnrollTest {
     when(devices.findById(device.getId())).thenReturn(Optional.of(device));
     return device;
   }
+
+  // ── Approval keys (JZ-17) ──────────────────────────────────────────────────────
+
+  private DeviceAgentGateway.Enrollment byCodeWithApprovalKey(String approvalKey) {
+    return new DeviceAgentGateway.Enrollment("12345678", null, publicKey, "secure_enclave",
+        "iPhone", "ios", null, null, List.of(1), null, approvalKey);
+  }
+
+  private DeviceEntity savedDevice() {
+    var captor = org.mockito.ArgumentCaptor.forClass(DeviceEntity.class);
+    verify(devices, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+    return captor.getValue();
+  }
+
+  private static String sign(java.security.PrivateKey key, String text) throws Exception {
+    java.security.Signature signer = java.security.Signature.getInstance("SHA256withECDSA");
+    signer.initSign(key);
+    signer.update(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    return java.util.Base64.getEncoder().encodeToString(signer.sign());
+  }
+
+  private static java.security.KeyPair p256() throws Exception {
+    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+    generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+    return generator.generateKeyPair();
+  }
+
+  @Test
+  void aValidApprovalKeyIsStoredAndTheReplySaysSo() throws Exception {
+    DevicePairingEntity pairing = openPairing();
+    when(pairings.redeem(eq(pairing.getId()), any())).thenReturn(1);
+    java.security.KeyPair approval = p256();
+    String offered = "p256:" + java.util.Base64.getEncoder()
+        .encodeToString(approval.getPublic().getEncoded());
+
+    DeviceAgentGateway.Enrolled enrolled = registry.enroll(byCodeWithApprovalKey(offered), "10.0.0.1");
+
+    assertThat(enrolled.approvalKeyRegistered()).isTrue();
+    assertThat(savedDevice().getApprovalPublicKey()).isEqualTo(offered);
+  }
+
+  @Test
+  void anInvalidOrMissingApprovalKeyIsNotRegisteredButPairingStillWorks() throws Exception {
+    when(pairings.redeem(any(), any())).thenReturn(1);
+
+    openPairing();
+    assertThat(registry.enroll(byCodeWithApprovalKey("p256:bm90IGEga2V5"), "10.0.0.1")
+        .approvalKeyRegistered()).isFalse();
+    openPairing();
+    assertThat(registry.enroll(byCodeWithApprovalKey(publicKey), "10.0.0.1") // an Ed25519 key
+        .approvalKeyRegistered()).isFalse();
+    openPairing();
+    assertThat(registry.enroll(byCode("12345678"), "10.0.0.1").approvalKeyRegistered()).isFalse();
+    assertThat(savedDevice().getApprovalPublicKey()).isNull();
+  }
+
+  @Test
+  void aSmartSignInDecisionVerifiesOnlyAgainstTheApprovalKey() throws Exception {
+    java.security.KeyPair approval = p256();
+    java.security.KeyPair other = p256();
+    DeviceEntity phone = personalDevice(Instant.now().minus(Duration.ofDays(2)));
+    phone.setApprovalPublicKey("p256:" + java.util.Base64.getEncoder()
+        .encodeToString(approval.getPublic().getEncoded()));
+    String text = "jizza-smart-sign-in:v1:abc:approve";
+
+    assertThat(registry.hasApprovalKey(phone.getId())).isTrue();
+    assertThat(registry.verifyApproval(phone.getId(), text, sign(approval.getPrivate(), text)))
+        .isTrue();
+    assertThat(registry.verifyApproval(phone.getId(), text, sign(other.getPrivate(), text)))
+        .isFalse();
+    assertThat(registry.verifyApproval(phone.getId(), "jizza-smart-sign-in:v1:abc:deny",
+        sign(approval.getPrivate(), text))).isFalse();
+  }
+
+  @Test
+  void aDeviceWithoutAnApprovalKeyNeverPassesTheApprovalCheck() throws Exception {
+    java.security.KeyPair approval = p256();
+    DeviceEntity phone = personalDevice(Instant.now().minus(Duration.ofDays(2)));
+    String text = "jizza-smart-sign-in:v1:abc:approve";
+
+    assertThat(registry.hasApprovalKey(phone.getId())).isFalse();
+    assertThat(registry.verifyApproval(phone.getId(), text, sign(approval.getPrivate(), text)))
+        .isFalse();
+  }
 }

@@ -391,6 +391,16 @@ public class AgentGatewayService implements DeviceAgentGateway {
   }
 
   @Override
+  public boolean hasApprovalKey(Caller caller) {
+    return registry.hasApprovalKey(caller.deviceId());
+  }
+
+  @Override
+  public boolean verifyApproval(Caller caller, String text, String signature) {
+    return registry.verifyApproval(caller.deviceId(), text, signature);
+  }
+
+  @Override
   public boolean mayApproveSignIn(Caller caller) {
     return registry.mayApproveSignIn(caller.deviceId());
   }

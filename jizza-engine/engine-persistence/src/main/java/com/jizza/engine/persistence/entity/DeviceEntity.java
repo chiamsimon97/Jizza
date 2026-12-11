@@ -84,6 +84,9 @@ public class DeviceEntity {
   /** When the owner confirmed this device, ending its sign-in probation early (JZ-03). */
   private Instant confirmedAt;
 
+  /** {@code p256:<base64 SPKI>}: the key the phone signs approvals with, if it sent one (JZ-17). */
+  private String approvalPublicKey;
+
   /** The owner's action type for each tool the device added itself; MONEY when not set. */
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(columnDefinition = "jsonb", nullable = false)
@@ -167,6 +170,9 @@ public class DeviceEntity {
 
   public boolean isShellEnabled() { return shellEnabled; }
   public void setShellEnabled(boolean shellEnabled) { this.shellEnabled = shellEnabled; }
+
+  public String getApprovalPublicKey() { return approvalPublicKey; }
+  public void setApprovalPublicKey(String approvalPublicKey) { this.approvalPublicKey = approvalPublicKey; }
 
   public Instant getConfirmedAt() { return confirmedAt; }
   public void setConfirmedAt(Instant confirmedAt) { this.confirmedAt = confirmedAt; }
