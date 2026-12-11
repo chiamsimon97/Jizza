@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bot, Building2, GitBranch, GraduationCap, Hourglass, ListTodo, Plus, Sparkles } from 'lucide-react'
+import { Bot, Building2, GitBranch, GraduationCap, Hourglass, ListTodo, Loader2, Plus, Sparkles } from 'lucide-react'
+import { BackgroundTasks } from '@/components/tasks/BackgroundTasks'
 import { WaitingList } from '@/components/home/WaitingForMe'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TaskForm } from '@/components/forms/TaskForm'
@@ -28,7 +29,7 @@ const LINK_STYLE: Record<TaskLink['kind'], { icon: typeof Bot; tone: string; bad
   agent: { icon: Bot, tone: 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-300' },
 }
 
-type TasksTab = 'waiting' | 'my-work' | 'agent'
+type TasksTab = 'waiting' | 'my-work' | 'agent' | 'background'
 
 /**
  * Tasks is a hub. "My work" (the open stages of Organization Blueprints, across the person's shared accounts) is
@@ -41,7 +42,7 @@ export function TasksPage() {
   const work = useMyWork()
   const hasWork = work.enabled
   // A link from the Procedures page names a task and belongs on the agent tab.
-  const active: TasksTab = tab === 'waiting' ? 'waiting' : tab === 'agent' || params.has('focus') ? 'agent'
+  const active: TasksTab = tab === 'waiting' ? 'waiting' : tab === 'background' ? 'background' : tab === 'agent' || params.has('focus') ? 'agent'
     : tab === 'my-work' ? (hasWork || work.statusLoading ? 'my-work' : 'agent')
       : hasWork && work.open > 0 ? 'my-work' : 'agent'
   const tabClass = (on: boolean) => `-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
@@ -63,6 +64,9 @@ export function TasksPage() {
           <Link to="/tasks/agent" aria-current={active === 'agent' ? 'page' : undefined} className={tabClass(active === 'agent')}>
             <ListTodo className="h-4 w-4" />Agent tasks
           </Link>
+          <Link to="/tasks/background" aria-current={active === 'background' ? 'page' : undefined} className={tabClass(active === 'background')}>
+            <Loader2 className="h-4 w-4" />Background
+          </Link>
         </nav>
       </div>
       {active === 'waiting'
@@ -71,6 +75,13 @@ export function TasksPage() {
             <PageHeader icon={Hourglass} title="Waiting for me"
               description="Approvals, questions, things handed to you and your steps in Jobs, in one list. Each says why it waits and who asked." />
             <Card padding="lg"><WaitingList /></Card>
+          </div>
+        )
+        : active === 'background'
+        ? (
+          <div className="page">
+            <PageHeader icon={Loader2} title="Background" description="Big asks worked through part by part while you're away." />
+            <BackgroundTasks />
           </div>
         )
         : active === 'my-work'

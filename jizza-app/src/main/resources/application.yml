@@ -85,6 +85,12 @@ logging:
     name: ${JIZZA_LOG_FILE:./data/logs/jizza.log}
 
 jizza:
+  # G36: Telegram, the first messaging channel. Without a token the channel is off. Without a webhook
+  # secret (a server with no public address) Jizza polls Telegram for messages instead.
+  channels:
+    telegram:
+      bot-token: ${JIZZA_TELEGRAM_BOT_TOKEN:}
+      webhook-secret: ${JIZZA_TELEGRAM_WEBHOOK_SECRET:}
   # Development setup. Off in production, where startup is refused without the Public organization.
   development: ${JIZZA_DEVELOPMENT:false}
   # Jizza's own Public organization: the platform's account registry, created at startup for the

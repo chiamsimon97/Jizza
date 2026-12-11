@@ -17,6 +17,7 @@ import { AgentDetailPage } from '@/pages/agents/AgentDetailPage'
 import { OrganizationAgentTemplatesPage } from '@/pages/OrganizationAgentTemplatesPage'
 import { TasksPage } from '@/pages/TasksPage'
 import { ConnectorsPage } from '@/pages/connectors/ConnectorsPage'
+import { ChannelsPage } from '@/pages/settings/ChannelsPage'
 import { ServiceEditorPage } from '@/pages/connectors/ServiceEditorPage'
 import { McpServerPage } from '@/pages/connectors/McpServers'
 import { FunctionsPage } from '@/pages/FunctionsPage'
@@ -245,6 +246,7 @@ function SettingsOverlay() {
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/security" element={<SecurityPage />} />
         <Route path="/settings/ai-models" element={<AiModelsPage />} />
+        <Route path="/settings/channels" element={<ChannelsPage />} />
         <Route element={<PersonalOnly />}>
           <Route path="/settings/apps" element={<AppReachPage />} />
         </Route>

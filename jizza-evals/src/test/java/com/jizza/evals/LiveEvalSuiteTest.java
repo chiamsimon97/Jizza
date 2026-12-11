@@ -78,6 +78,21 @@ class LiveEvalSuiteTest {
         .extracting(StructureEvals.Result::id).isEmpty();
   }
 
+  /** G46: check-ins, watches and channel routing decide when to interrupt, as their prompts promise. */
+  @Test
+  void checkInsWatchesAndRoutingInterruptOnlyWhenTheyShould() throws Exception {
+    int trials = Integer.getInteger("jizza.evals.trials", 3);
+    double minPassRate = Double.parseDouble(System.getProperty("jizza.evals.min-pass-rate", "0.8"));
+    var results = DecisionEvals.run(new AnthropicLlmClient(props()), trials,
+        System.getProperty("jizza.evals.decisions-filter"));
+    Path dir = Path.of("target", "evals");
+    java.nio.file.Files.createDirectories(dir);
+    java.nio.file.Files.writeString(dir.resolve("decisions.md"), DecisionEvals.report(results));
+    assertThat(results).filteredOn(r -> (double) r.passed() / Math.max(1, r.trials()) < minPassRate)
+        .as("cases below the bar; see target/evals/decisions.md")
+        .extracting(DecisionEvals.Result::id).isEmpty();
+  }
+
   private static void price(AgentProperties props, String model, double in, double out) {
     AgentProperties.ModelPrice price = new AgentProperties.ModelPrice();
     price.setInputPerMillion(in);

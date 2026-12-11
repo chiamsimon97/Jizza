@@ -2,7 +2,7 @@ import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
   Cpu, Repeat, LayoutDashboard, Building2, Route, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
-  type LucideIcon,
+  MessageCircle, type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
 import { MEMBERS_PATH, orgHubs, PEOPLE_HUB, WORK_HUB } from '@/organization/nav'
@@ -144,6 +144,7 @@ const personalSettings: SettingsGroup[] = [
       { to: '/settings/security', label: 'Security', icon: ShieldCheck },
       { to: '/settings/ai-models', label: 'AI models', icon: Cpu },
       { to: '/settings/devices', label: 'Devices', icon: MonitorSmartphone, permission: PERMISSIONS.DEVICE_VIEW },
+      { to: '/settings/channels', label: 'Channels', icon: MessageCircle },
     ],
   },
   {
@@ -164,6 +165,7 @@ const organizationSettings: SettingsGroup[] = [
       { to: '/settings/security', label: 'Security', icon: ShieldCheck },
       { to: '/settings/ai-models', label: 'AI models', icon: Cpu },
       { to: '/settings/devices', label: 'Devices', icon: MonitorSmartphone, permission: PERMISSIONS.DEVICE_VIEW },
+      { to: '/settings/channels', label: 'Channels', icon: MessageCircle },
     ],
   },
   {
