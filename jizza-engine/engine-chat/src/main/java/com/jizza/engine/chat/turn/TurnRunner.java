@@ -230,6 +230,46 @@ public class TurnRunner implements ChatService {
     return ref;
   }
 
+  /**
+   * G21: picks up a reply that a restart cut off. A new continuation job answers the same message,
+   * told which steps had already finished, so it does not do again what already changed something.
+   * App actions are also guarded by their once-only record.
+   */
+  @Override
+  public TurnRef resume(UUID userId, UUID jobId) {
+    String asked = store.claimInterrupted(userId, jobId);
+    ChatJobEntity job = store.job(userId, jobId);
+    List<String> finished = new java.util.ArrayList<>();
+    java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
+    for (var e : events.findByJobIdOrderBySeqAsc(jobId)) {
+      if (!com.jizza.engine.api.activity.ActivityTypes.TOOL_CALL.equals(e.getType())) continue;
+      var p = e.getPayload();
+      String id = p.path("id").asText(String.valueOf(e.getSeq()));
+      String label = p.path("label").asText(p.path("tool").asText("a step"));
+      states.put(id, label + "|" + p.path("state").asText(""));
+    }
+    for (String v : states.values()) {
+      int bar = v.lastIndexOf('|');
+      String state = v.substring(bar + 1);
+      String label = v.substring(0, bar);
+      finished.add("- " + label + ": " + switch (state) {
+        case "done" -> "finished";
+        case "failed" -> "failed";
+        default -> "was running when Jizza stopped (it may or may not have happened)";
+      });
+    }
+    String steps = finished.isEmpty() ? "No step had finished yet."
+        : "Steps from before the restart:\n" + String.join("\n", finished);
+    String prompt = "[System event, not typed by the user] Jizza restarted while answering the "
+        + "user's message below, and the user asked to continue. " + steps + "\nDo not do again a "
+        + "step that finished and changed something; say it is done. Check before redoing a step "
+        + "that was running. Then carry on and answer the message.\n<message>" + asked + "</message>";
+    com.fasterxml.jackson.databind.node.ObjectNode noteData = Json.obj()
+        .put("resumedJobId", jobId.toString());
+    return continueConversation(userId, job.getConversationId(), "continuation", null,
+        "You asked Jizza to continue after a restart.", noteData, () -> prompt);
+  }
+
   /** How long a continuation waits for a reply already running in its conversation. */
   private static final Duration CONTINUATION_WAIT = Duration.ofMinutes(5);
 

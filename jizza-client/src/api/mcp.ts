@@ -23,3 +23,40 @@ export const mcpApi = {
   authorize: (id: string) => api.post<{ url: string }>(`${base(id)}/authorize`),
   signOut: (id: string) => api.post<McpServer>(`${base(id)}/sign-out`),
 }
+
+/** G27: a "when something new arrives" check on one of an MCP server's reading tools. */
+export interface McpTrigger {
+  id: string
+  serverId: string
+  serverName: string
+  label: string
+  tool: string
+  arguments: Record<string, unknown>
+  itemsPath?: string | null
+  idField?: string | null
+  pollIntervalMinutes: number
+  enabled: boolean
+  lastPolledAt?: string | null
+  lastError?: string | null
+  lastFound: number
+  workflowIds: string[]
+}
+export interface McpTriggerInput {
+  serverId?: string
+  label?: string
+  tool?: string
+  arguments?: Record<string, unknown>
+  itemsPath?: string
+  idField?: string
+  pollIntervalMinutes?: number
+  enabled?: boolean
+}
+export interface McpTriggerCheck { ok: boolean; error?: string | null; items: number; fresh: number; sample: unknown[]; runsStarted: number }
+
+export const mcpTriggersApi = {
+  list: () => api.get<McpTrigger[]>('/api/mcp-triggers'),
+  create: (body: McpTriggerInput) => api.post<McpTrigger>('/api/mcp-triggers', body),
+  update: (id: string, body: McpTriggerInput) => api.patch<McpTrigger>(`/api/mcp-triggers/${id}`, body),
+  remove: (id: string) => api.delete<void>(`/api/mcp-triggers/${id}`),
+  test: (id: string) => api.post<McpTriggerCheck>(`/api/mcp-triggers/${id}/test`),
+}

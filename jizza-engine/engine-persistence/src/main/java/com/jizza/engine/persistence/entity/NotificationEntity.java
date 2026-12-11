@@ -42,6 +42,10 @@ public class NotificationEntity {
   @Column(columnDefinition = "jsonb")
   private JsonNode context;
 
+  /** G33/G26: 'held', 'sent', 'digest' or 'check-in'; plain because context is sealed. */
+  @Column(length = 16)
+  private String proactive;
+
   private UUID taskId;
 
   private UUID workflowId;
@@ -147,4 +151,12 @@ public class NotificationEntity {
 
   public String getResponseNote() { return responseNote; }
   public void setResponseNote(String responseNote) { this.responseNote = responseNote; }
+
+  public String getProactive() {
+    return proactive;
+  }
+
+  public void setProactive(String proactive) {
+    this.proactive = proactive;
+  }
 }

@@ -134,7 +134,15 @@ class VitaDeviceIngestE2eTest extends E2eSupport {
     assertThat(row.path("confirmNeeded").asBoolean()).isFalse();
     JsonNode notes = api.get("/api/notifications").json();
     assertThat(notes.size()).isEqualTo(before + 1);
-    assertThat(notes.toString()).doesNotContain("182");
+    // The reading itself stays off the note (ids and hashes are random, so only words are checked).
+    for (JsonNode n : notes) {
+      assertThat(n.path("body").asText()).doesNotContain("182");
+      assertThat(n.path("context").path("level").asText() + n.path("context").path("rule").asText()).doesNotContain("182");
+      n.path("context").fieldNames().forEachRemaining(f -> {
+        JsonNode v = n.path("context").get(f);
+        if (v.isNumber()) assertThat(v.asText()).doesNotContain("182");
+      });
+    }
 
     // A batch over the limit is refused whole.
     List<Map<String, Object>> big = new ArrayList<>();

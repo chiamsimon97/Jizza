@@ -215,6 +215,38 @@ public class TurnStore {
     }
   }
 
+  /** Summary of a job cut off by a restart (set by the repository on startup). */
+  public static final String INTERRUPTED = "Interrupted when Jizza restarted";
+
+  /**
+   * G21: claims a job that a restart cut off, so it is continued once. Marks the job continued and
+   * takes the Continue button off its reply. Returns the user's message it was answering.
+   */
+  @Transactional
+  public String claimInterrupted(UUID userId, UUID jobId) {
+    ChatJobEntity job = job(userId, jobId);
+    if (!ChatJobEntity.FAILED.equals(job.getStatus()) || job.getConversationId() == null
+        || job.getSummary() == null || !job.getSummary().startsWith(INTERRUPTED)) {
+      throw new com.jizza.engine.api.error.ValidationException(
+          "Only a reply cut off by a restart can be continued");
+    }
+    if (!job.getSummary().equals(INTERRUPTED)) {
+      throw new com.jizza.engine.api.error.ConflictException("This reply has already been continued");
+    }
+    job.setSummary(INTERRUPTED + " · continued");
+    if (job.getAssistantMessageId() != null) {
+      messages.findById(job.getAssistantMessageId()).ifPresent(reply -> {
+        com.fasterxml.jackson.databind.node.ObjectNode meta = reply.getMetadata() != null
+            && reply.getMetadata().isObject()
+            ? ((com.fasterxml.jackson.databind.node.ObjectNode) reply.getMetadata()).deepCopy()
+            : com.jizza.engine.api.util.Json.obj();
+        meta.put("interrupted", "continued");
+        reply.setMetadata(meta);
+      });
+    }
+    return content(job.getUserMessageId());
+  }
+
   @Transactional(readOnly = true)
   public String content(UUID messageId) {
     return messageId == null ? "" : messages.findById(messageId).map(MessageEntity::getContent).orElse("");

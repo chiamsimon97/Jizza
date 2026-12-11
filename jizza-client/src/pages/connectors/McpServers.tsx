@@ -22,6 +22,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { useAuthorization } from '@/auth/useAuthorization'
 import { McpCatalogSection } from './McpCatalog'
 import { confirmAction } from '@/components/ui/confirm'
+import { NewItemsCard } from './McpNewItems'
 
 export const MCP_AUTH_LABELS: Record<McpAuthType, string> = {
   NONE: 'No sign-in, or the server signs you in itself',
@@ -354,6 +355,7 @@ export function McpServerPage() {
 
       <AgentsCard server={server} onSaved={put} />
       <ToolsCard server={server} onSaved={put} onTest={setTesting} onReview={() => setReviewing(true)} />
+      <NewItemsCard server={server} />
 
       <SettingsForm server={server} open={editing} onClose={() => setEditing(false)} onSaved={put} />
       <TestTool server={server} tool={testing} onClose={() => setTesting(null)} />
