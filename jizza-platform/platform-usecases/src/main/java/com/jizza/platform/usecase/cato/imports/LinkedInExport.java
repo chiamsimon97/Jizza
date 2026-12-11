@@ -27,6 +27,9 @@ import java.util.zip.ZipInputStream;
 public final class LinkedInExport {
 
   static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+  /** All CSVs together, uncompressed, so a small "zip bomb" can't fill the memory of the server. */
+  static final long MAX_TOTAL_BYTES = 50L * 1024 * 1024;
+  static final int MAX_ENTRIES = 500;
   static final int MAX_ROWS = 2000;
   private static final Pattern URL = Pattern.compile("https?://[^\\s,\\]\\[]+");
 
@@ -143,18 +146,26 @@ public final class LinkedInExport {
 
   /** File name (lower case, no folder) to bytes, for the CSVs only. */
   static Map<String, byte[]> unzip(byte[] zip) {
+    return unzip(zip, MAX_FILE_BYTES, MAX_TOTAL_BYTES, MAX_ENTRIES);
+  }
+
+  /** As {@link #unzip(byte[])}, with the limits given (tests use small ones). */
+  static Map<String, byte[]> unzip(byte[] zip, int maxFileBytes, long maxTotalBytes, int maxEntries) {
     Map<String, byte[]> out = new HashMap<>();
     try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
       ZipEntry e;
       int count = 0;
+      long total = 0;
       while ((e = in.getNextEntry()) != null) {
-        if (++count > 500) break;
+        if (++count > maxEntries) throw new ValidationException("That ZIP holds too many files to be a LinkedIn export.");
         if (e.isDirectory()) continue;
         String name = e.getName().replace('\\', '/');
         name = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
         if (!name.endsWith(".csv")) continue;
-        byte[] bytes = in.readNBytes(MAX_FILE_BYTES + 1);
-        if (bytes.length > MAX_FILE_BYTES) throw new ValidationException(name + " in the ZIP is too large.");
+        byte[] bytes = in.readNBytes(maxFileBytes + 1);
+        if (bytes.length > maxFileBytes) throw new ValidationException(name + " in the ZIP is too large.");
+        total += bytes.length;
+        if (total > maxTotalBytes) throw new ValidationException("That ZIP holds too much to import.");
         out.put(name, bytes);
       }
     } catch (IOException e) {
