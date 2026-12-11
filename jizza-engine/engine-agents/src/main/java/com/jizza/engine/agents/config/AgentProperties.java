@@ -26,6 +26,16 @@ public class AgentProperties {
   /** Cost per million tokens, keyed by model string, used for budgets and reporting. */
   private Map<String, ModelPrice> pricing = new HashMap<>();
 
+  /**
+   * Whether a person's own AI server may be on this machine or the local network (Ollama, LM
+   * Studio). Link-local and cloud-metadata addresses are refused either way. Turn off wherever
+   * people other than the machine's owner can sign in, since the server fetches the address.
+   */
+  private boolean allowLocalProviders = true;
+
+  public boolean isAllowLocalProviders() { return allowLocalProviders; }
+  public void setAllowLocalProviders(boolean allowLocalProviders) { this.allowLocalProviders = allowLocalProviders; }
+
   public static class Anthropic {
     private String baseUrl = "https://api.anthropic.com";
     private String apiKey;
