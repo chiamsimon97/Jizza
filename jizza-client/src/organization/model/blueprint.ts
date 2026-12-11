@@ -390,7 +390,7 @@ export const TARGET_KINDS: { value: TargetKind; label: string }[] = [
 
 export const RULES: { value: RuleKind; label: string; help: string }[] = [
   { value: 'seat_holder', label: 'Role holder', help: 'The role’s holder, or their stand-in, or the head while the role is open.' },
-  { value: 'head_of_unit', label: 'Head of team', help: 'The lead of the team.' },
+  { value: 'head_of_unit', label: 'Team lead', help: 'The lead of the team.' },
   { value: 'team_queue', label: 'Shared queue (claim)', help: 'Waits in the team’s queue; a member with one of the chosen job titles claims it.' },
   { value: 'round_robin', label: 'Round robin', help: 'The next role in the team’s order after the last one given this step.' },
   { value: 'least_busy', label: 'Least busy', help: 'The role whose holder has the fewest open steps.' },
@@ -428,7 +428,7 @@ export function targetText(t: BlueprintTarget | null, names: OrgNames, plain = f
     case 'seat': return t.seatId ? names.seat(t.seatId)?.title ?? 'a role that is gone' : 'choose a role'
     case 'unit': return `${unit(t.unitId)}${t.includeBelow ? ' and below' : ''}`
     case 'poster_manager': return plain ? 'The poster’s manager' : 'Poster’s manager'
-    case 'unit_in_field': return `Team in ${t.field || 'a field'}`
+    case 'unit_in_field': return !t.field || t.field === 'unit' ? 'The team picked on the start form' : `The team in ${t.field}`
     case 'person_in_field': return `Person in ${t.field || 'a field'}`
     case 'manager_of_person_in_field': return `Manager of ${t.field || 'a person field'}`
     case 'routing_table': return `By ${t.field || 'a field'}, ${(t.rows?.length ?? 0) + (t.default ? 1 : 0)} rows`

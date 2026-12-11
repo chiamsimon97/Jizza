@@ -9,14 +9,19 @@ import { useOrgClock } from '@/organization/useOrgClock'
 import { Callout, ClockChip, SectionCard, StageBadge, StatusChip } from './parts'
 
 /** Title, brief, start form and poster: what every level of view shows. */
-export function BriefSection({ view }: { view: JobView }) {
+export function BriefSection({ view, teamName }: { view: JobView; teamName?: (id: string) => string | undefined }) {
   const fields = view.startForm.filter(f => view.startValues[f.key] !== undefined)
+  // A team picked on the start form is stored by id; show its name (or "a team" while names load).
+  const valueOf = (f: JobField) => {
+    const v = view.startValues[f.key]
+    return f.type.toLowerCase() === 'unit' && typeof v === 'string' ? (teamName?.(v) ?? 'a team') : v
+  }
   return (
     <SectionCard title="Brief and start form">
       {view.brief ? <p className="whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-200">{view.brief}</p> : <p className="text-sm text-gray-500 dark:text-gray-400">No brief was written.</p>}
       {fields.length > 0 && (
         <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-          {fields.map(f => <ReadOnlyValue key={f.key} field={f} value={view.startValues[f.key]} />)}
+          {fields.map(f => <ReadOnlyValue key={f.key} field={f.type.toLowerCase() === 'unit' ? { ...f, type: 'text' } : f} value={valueOf(f)} />)}
         </dl>
       )}
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Posted by {view.poster.name}.</p>

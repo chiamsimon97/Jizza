@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, Plane, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { channelsApi, CHOICE_LABEL, type ChannelChoice, type ChannelPending } from '@/api/channels'
 
@@ -27,7 +28,9 @@ export function ChannelsPage() {
   const linked = (links.data ?? []).filter(l => l.verified)
 
   return (
-    <div className="space-y-4">
+    <div className="page max-w-3xl">
+      <PageHeader title="Channels" description="Talk to Jizza from a chat app, choose what each chat gets, and tell Jizza when you are away." />
+      <div className="space-y-4">
       <Card padding="lg">
         <div className="flex items-start gap-3">
           <MessageCircle className="mt-0.5 h-5 w-5 text-brand-600" aria-hidden />
@@ -38,7 +41,7 @@ export function ChannelsPage() {
         </div>
         {telegram && !telegram.configured && (
           <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-            Telegram isn't set up on this Jizza server yet. Whoever runs it creates a bot with @BotFather and sets JIZZA_TELEGRAM_BOT_TOKEN, then restarts Jizza.
+            Telegram isn't turned on for this Jizza yet. Ask whoever runs your Jizza server to connect a Telegram bot.
           </p>
         )}
         {telegram?.configured && (
@@ -75,6 +78,7 @@ export function ChannelsPage() {
         )}
       </Card>
       <AwayCard />
+      </div>
     </div>
   )
 }
@@ -98,7 +102,7 @@ function AwayCard() {
         <Plane className="mt-0.5 h-5 w-5 text-brand-600" aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Away mode {data.on && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">On now</span>}</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">While you're away, everyday updates wait for your morning brief, and questions reach every linked chat that isn't set to Nothing.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">While you're away, everyday updates wait for your morning brief, and questions reach every linked chat that isn't turned off.</p>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-700 dark:text-gray-300">

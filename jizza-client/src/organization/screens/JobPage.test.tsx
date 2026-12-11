@@ -46,7 +46,7 @@ describe('Job page, Full view', () => {
     expect(screen.getByText('Priority high')).toBeInTheDocument()
     expect(screen.getByText('Sent back 1 time')).toBeInTheDocument()
     expect(screen.getByText(/You can see this because you hold, or held, a step on it\./)).toBeInTheDocument()
-    expect(screen.getByText(/Feature idea v4 · posted from the .* by Sanjay Iyer/)).toBeInTheDocument()
+    expect(screen.getByText(/Feature idea · started as .* by Sanjay Iyer/)).toBeInTheDocument()
 
     const group = screen.getByRole('listitem', { name: 'Side by side: BA and UI' })
     expect(within(group).getByText('BA')).toBeInTheDocument()
@@ -248,7 +248,7 @@ describe('Job page, managers and the poster', () => {
     open(view, ['org_tree_view', 'job_manage_scope'])
     const put = vi.spyOn(api, 'put').mockResolvedValue(view)
     const post = vi.spyOn(api, 'post').mockResolvedValue(view)
-    const region = await screen.findByRole('region', { name: 'As a manager in scope' })
+    const region = await screen.findByRole('region', { name: 'Manage this job' })
 
     fireEvent.click(within(region).getByRole('button', { name: 'Priority and wanted-by' }))
     fireEvent.change(within(region).getByLabelText('Priority'), { target: { value: 'urgent' } })
@@ -272,7 +272,7 @@ describe('Job page, managers and the poster', () => {
   it('lets a poster who is not a manager only withdraw', async () => {
     const view = jobView({ poster: { userId: ME, name: 'Me', seatId: null }, jobActions: ['cancel', 'comment'], stages: [] })
     open(view)
-    const region = await screen.findByRole('region', { name: 'As the poster' })
+    const region = await screen.findByRole('region', { name: 'Your job' })
     expect(within(region).queryByRole('button', { name: 'Reassign a step' })).toBeNull()
     fireEvent.click(within(region).getByRole('button', { name: 'Withdraw this job' }))
     expect(within(region).getByLabelText('Reason (required)')).toHaveValue('withdrawn')
@@ -282,8 +282,8 @@ describe('Job page, managers and the poster', () => {
   it('shows no manager actions to someone who is neither', async () => {
     open(withMyStage({ jobActions: ['comment'] }))
     await screen.findByRole('heading', { level: 1 })
-    expect(screen.queryByRole('region', { name: 'As a manager in scope' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'As the poster' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Manage this job' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your job' })).toBeNull()
   })
 
   it('adds a comment naming a participant', async () => {

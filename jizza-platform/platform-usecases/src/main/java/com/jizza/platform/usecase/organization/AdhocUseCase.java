@@ -66,7 +66,7 @@ public class AdhocUseCase {
     rule.putArray("units");
     rule.put("everyoneInScope", true);
     Blueprint bp = blueprints.insertBlueprint(ws, root.id(), NAME,
-        "Pick the unit that should do it. They do it, or pass it on to someone else.", KIND, "ADHOC", rule, true,
+        "Pick the team that should do it. They do it, or pass it on to someone else.", KIND, "ADHOC", rule, true,
         null, null, "Jizza");
     ObjectNode graph = Json.obj();
     ArrayNode nodes = graph.putArray("nodes");

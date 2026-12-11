@@ -62,7 +62,7 @@ export function postErrors(form: PostForm, fields: JobField[], seats: OrgSeatRef
   else if (title.length > TITLE_MAX) errors.title = `Keep the title to ${TITLE_MAX} characters.`
   if (form.brief.trim().length > BRIEF_MAX) errors.brief = `The brief is limited to ${BRIEF_MAX} characters.`
   if (!blank(form.wantedBy) && form.wantedBy < today(now)) errors.wantedBy = 'Wanted by can’t be a day that has passed.'
-  if (seatToPostFrom(seats, form.fromSeatId).mustChoose && !seatToPostFrom(seats, form.fromSeatId).seatId) errors.seat = 'Choose which role you post from.'
+  if (seatToPostFrom(seats, form.fromSeatId).mustChoose && !seatToPostFrom(seats, form.fromSeatId).seatId) errors.seat = 'Choose the role you start it as.'
   return errors
 }
 

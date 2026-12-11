@@ -211,7 +211,7 @@ describe('what a step can name', () => {
 describe('putting names to ids', () => {
   it('describes a step by its target and rule, a Choose path by its cases, a Notify step by whom it tells', () => {
     const g = feature()
-    expect(stepSummary(g.nodes.find(n => n.id === 'eng')!, names)).toBe('Engineering, head of team')
+    expect(stepSummary(g.nodes.find(n => n.id === 'eng')!, names)).toBe('Engineering, team lead')
     expect(targetText({ kind: 'seat', seatId: 's-lead' }, names)).toBe('Team Head')
     expect(targetText({ kind: 'routing_table', field: 'product', rows: [{ value: 'a', unitId: 'u-eng' }], default: { value: '', unitId: 'u-back' } }, names)).toBe('By product, 2 rows')
     expect(stepSummary(node('c', 'choose_path', 'C', { cases: [{ id: 'k', label: 'Big', condition: 'x' }] }), names)).toBe('Big · otherwise')

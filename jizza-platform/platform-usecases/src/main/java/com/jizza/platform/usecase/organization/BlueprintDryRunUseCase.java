@@ -396,7 +396,7 @@ public class BlueprintDryRunUseCase {
         if (unit != null) {
           Seat head = unit.headSeatId() == null ? null : snapshot.seats().get(unit.headSeatId());
           if (head == null || head.holderUserId() == null) {
-            out.add(new Warning("vacant_seat", n.name(), "'" + n.name() + "' goes to " + unit.name() + ", whose head seat has no one in it."));
+            out.add(new Warning("vacant_seat", n.name(), "'" + n.name() + "' goes to " + unit.name() + ", whose lead role is open."));
           }
           List<Seat> inUnit = snapshot.seats().values().stream().filter(s -> unit.id().equals(s.unitId()) && s.active()).toList();
           if (inUnit.size() == 1 && inUnit.get(0).holderUserId() != null) {

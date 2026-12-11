@@ -15,8 +15,8 @@ const entry = (id: string, label: string, icon: LucideIcon, tabs: OrgEntry['tabs
 export const ORG_ENTRIES: Record<'work' | 'people' | 'blueprints', OrgEntry> = {
   work: entry('work', 'Jobs', Briefcase, [
     // Anyone with a place in the organization may open Work; what they see in it is decided by OrgAccess.
-    { built: true, tab: { to: '/work/panel', label: 'Overview', icon: LayoutDashboard, org: true, also: ['/work/post'] } },
-    { built: true, tab: { to: '/work/jobs', label: 'Jobs', icon: ListChecks, org: true } },
+    { built: true, tab: { to: '/work/panel', label: 'Overview', icon: LayoutDashboard, org: true } },
+    { built: true, tab: { to: '/work/jobs', label: 'Jobs', icon: ListChecks, org: true, also: ['/work/post'] } },
   ]),
   people: entry('people', 'People', Network, [
     { built: true, tab: { to: '/people/chart', label: 'Org chart', icon: Network, permission: PERMISSIONS.ORG_TREE_VIEW, org: true } },

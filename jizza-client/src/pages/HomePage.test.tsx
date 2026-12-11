@@ -44,6 +44,8 @@ describe('Home', () => {
       { id: 'j1', number: 'JOB-1', title: 'Saved carts', status: 'open', priority: 'normal', stations: ['Review · queue'], wantedBy: soon },
       { id: 'j2', number: 'JOB-2', title: 'Dark mode', status: 'open', priority: 'urgent', stations: ['Build · Priya'], wantedBy: past },
     ] } as never)
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ organization: true } as never)
+    vi.spyOn(organizationApi, 'access').mockResolvedValue({ seats: [{ id: 's1' }], permissions: [] } as never)
     vi.spyOn(organizationApi, 'panel').mockResolvedValue({ openJobs: 2, truncated: false, at: new Date().toISOString(), lines: [{
       blueprintId: 'bp', name: 'Feature idea', kind: 'company', version: 1,
       stations: [{ id: 'rev', label: 'Review', kind: 'stage', next: ['build'], older: false }, { id: 'build', label: 'Build', kind: 'stage', next: [], older: false }],
@@ -57,6 +59,31 @@ describe('Home', () => {
     expect(await screen.findByRole('link', { name: /^2\s*Jobs moving\s*1 urgent/ })).toHaveAttribute('href', '/work/jobs')
     expect(screen.getByRole('link', { name: /^1\s*Late\s*Dark mode/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Saved carts/ })).toHaveAttribute('href', '/work/jobs/j1')
+  })
+
+  it('gives a new organization its first step instead of an error, and does not say work is moving', async () => {
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue([])
+    vi.spyOn(agentsApi, 'list').mockResolvedValue([])
+    vi.spyOn(organizationApi, 'jobs').mockResolvedValue({ limit: 50, offset: 0, items: [] } as never)
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ organization: false } as never)
+    const panel = vi.spyOn(organizationApi, 'panel')
+    renderWithSnapshot(<HomePage />, makeSnapshot('ORGANIZATION', 'OWNER'))
+    expect(await screen.findByRole('link', { name: 'Turn it on' })).toHaveAttribute('href', '/blueprints')
+    expect(screen.queryByText(/Couldn’t load/)).toBeNull()
+    expect(screen.getByText(/Nothing is moving yet/)).toBeInTheDocument()
+    expect(panel).not.toHaveBeenCalled()
+  })
+
+  it('tells an owner with no role how jobs will reach them', async () => {
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue([])
+    vi.spyOn(agentsApi, 'list').mockResolvedValue([])
+    vi.spyOn(organizationApi, 'jobs').mockResolvedValue({ limit: 50, offset: 0, items: [] } as never)
+    vi.spyOn(organizationApi, 'status').mockResolvedValue({ organization: true } as never)
+    vi.spyOn(organizationApi, 'access').mockResolvedValue({ seats: [], permissions: [] } as never)
+    vi.spyOn(organizationApi, 'panel').mockResolvedValue({ openJobs: 0, truncated: false, at: new Date().toISOString(), lines: [] })
+    renderWithSnapshot(<HomePage />, makeSnapshot('ORGANIZATION', 'OWNER'))
+    expect(await screen.findByText("You don't have a role yet")).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /^0\s*Jobs moving\s*Start one from Blueprints/ })).toBeInTheDocument()
   })
 
   it('fills the ask box from a suggestion and sends it to a new chat', async () => {

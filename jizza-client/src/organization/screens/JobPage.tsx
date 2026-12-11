@@ -83,15 +83,16 @@ function JobBody({ view }: { view: JobView }) {
   const units = org.units.filter(u => u.status === 'active').map(u => ({ id: u.id, name: u.name }))
 
   return (
-    <div className="page max-w-4xl space-y-4">
+    <div className="page space-y-4">
       <BackLink />
       <header className="space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">{view.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-semibold text-gray-700 dark:text-gray-300">{view.number}</span>
-          {view.confidential && <ConfidentialChip />}
           <StatusChip status={view.status === 'open' ? 'active' : view.status === 'done' ? 'done' : 'cancelled'}
             label={view.status === 'open' ? 'Open' : view.status === 'done' ? 'Done' : 'Cancelled'} />
-          <PriorityChip priority={view.priority} />
+          {view.confidential && <ConfidentialChip />}
+          {/* Normal priority is the default, so only a different one is worth a chip. */}
+          {view.priority !== 'normal' && <PriorityChip priority={view.priority} />}
           <LevelChip level={view.level} />
           {view.reworkCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
@@ -102,70 +103,74 @@ function JobBody({ view }: { view: JobView }) {
             <ClockChip dueAt={soonest?.dueAt ?? null} clock={clock} showEmpty
               model={worstClock(openStages.map(s => clockModel({ enteredAt: s.enteredAt, dueAt: s.dueAt, status: s.status, now: clock.now, escalation: clock.escalation }))) ?? undefined} />
           )}
+          <span className="text-sm text-gray-500 dark:text-gray-400">
+            <Briefcase className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />
+            {view.blueprint.name} · started{seat ? ` as ${seat.title}` : ''} by {view.poster.name}, {whenText(view.createdAt)}
+            {view.wantedBy && <> · wanted by {dateText(view.wantedBy)}</>}
+            <span className="ml-1 font-mono text-xs text-gray-400">{view.number}</span>
+          </span>
         </div>
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">{view.title}</h1>
-        <p className="flex flex-wrap items-center gap-x-1 text-sm text-gray-600 dark:text-gray-400">
-          <Briefcase className="h-4 w-4" aria-hidden="true" />
-          {view.blueprint.name} v{view.blueprint.version} · posted{seat ? ` from the ${seat.title} role` : ''} by {view.poster.name}, {whenText(view.createdAt)}
-          {view.wantedBy && <> · wanted by {dateText(view.wantedBy)}</>}
-        </p>
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          You can see this because {whyYouCanSee(view, { userId: me, isOwner })}.{levelHelp(view.level) && ` ${levelHelp(view.level)}`}
-        </p>
-        <p className="text-xs">
-          <Link to={withWorkspace(`/activity?job=${view.id}`, snapshot?.workspaces.find(w => w.type === 'PERSONAL')?.id)} className="text-brand-600 hover:underline dark:text-brand-400">What your agents did for this Job</Link>
-        </p>
       </header>
 
-      {filesFailed ? <Callout tone="warn" role="alert">The job was posted, but {filesFailed} file{filesFailed === 1 ? '' : 's'} could not be added. Add {filesFailed === 1 ? 'it' : 'them'} again under Activity.</Callout> : null}
+      {filesFailed ? <Callout tone="warn" role="alert">The job was started, but {filesFailed} file{filesFailed === 1 ? '' : 's'} could not be added. Add {filesFailed === 1 ? 'it' : 'them'} again under Activity.</Callout> : null}
       {closed && <Callout tone={view.status === 'cancelled' ? 'bad' : 'info'} role="status">{closed}</Callout>}
       <ConfidentialNote view={view} canSee={sections.activity} />
       {actions.conflict && <Callout tone="warn" role="alert">{actions.conflict}</Callout>}
       {actions.error && <Callout tone="bad" role="alert">{actions.error}</Callout>}
-
       {waitingOnPoster && !canResend && (
         <Callout tone="warn" role="note">This job was sent back to Start. It is waiting for {view.poster.name} to amend the form and send it on.</Callout>
       )}
-      {canResend && <ResendSection view={view} m={m} />}
-
       {late && (
         <Callout tone="warn" icon={AlertTriangle} role="note">
           <span className="font-medium">{late}.</span>{view.wantedBy ? ` It is wanted by ${dateText(view.wantedBy)}.` : ''} This only warns; it changes nothing about who gets the work.
         </Callout>
       )}
-      {open && view.estimate && !late && (
-        <Callout icon={Route} role="note">
-          About {workingDays(view.estimate.workingDays)} left along the longest path{view.estimate.path.length > 0 ? `: ${view.estimate.path.join(', ')}` : ''}.
-        </Callout>
-      )}
 
-      {open && mine.map(s => s.child
-        ? (
-          <section key={s.id} aria-label={`Your step: ${s.label}`} className="rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
-            <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {s.label}</h2>
-            <p className="text-sm text-gray-700 dark:text-gray-300">This step is being done as a sub-job. Follow it there; you have nothing to do here until it comes back.</p>
-            <ChildProgress stage={s} linkTo={id => `/work/jobs/${id}`} />
-          </section>
-        )
-        : <StageActions key={s.id} stage={s} view={view} busy={actions.busy} run={actions.run} units={units} clock={clock} />)}
-      {open && sections.route && openStages.length > 0 && openStages.every(s => s.queued) && (
-        <Callout role="note">Every open step is waiting in a shared queue. Someone with the right job title needs to claim it.</Callout>
-      )}
-
-      <BriefSection view={view} />
-      {sections.route && <RouteSection view={view} me={me} linkTo={id => `/work/jobs/${id}`} />}
-      {!sections.route && view.parent && (
-        <Callout role="note">
-          Linked job you can see: <Link to={`/work/jobs/${view.parent.id}`} className="font-mono text-brand-600 hover:underline dark:text-brand-400">{view.parent.number}</Link> · {view.parent.title}
-        </Callout>
-      )}
-      {sections.whatComesBack && (view.report ? <ReportSection view={view} /> : <WhatComesBack view={view} />)}
-      {view.status === 'done' && view.blueprint.kind === 'adhoc' && view.level === 'full'
-        && access.can(PERMISSIONS.BLUEPRINT_DESIGN) && <AdhocToBlueprint view={view} units={units} />}
-      <ManageSection view={view} m={m} isPoster={isPoster} canManage={canManage} seats={org.seats} members={tree.data?.members ?? []} />
-      {sections.activity
-        ? <ActivitySection view={view} m={m} />
-        : <p className="text-sm text-gray-500 dark:text-gray-400">At {view.level} level, comments, files and checklists are not shown.</p>}
+      {/* Wide screens: the work on the left, what the job is and who can change it in a side panel. */}
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0 space-y-4">
+          {canResend && <ResendSection view={view} m={m} />}
+          {open && mine.map(s => s.child
+            ? (
+              <section key={s.id} aria-label={`Your step: ${s.label}`} className="rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-800 dark:bg-brand-900/10">
+                <h2 className="font-semibold text-gray-900 dark:text-gray-100">Your stage: {s.label}</h2>
+                <p className="text-sm text-gray-700 dark:text-gray-300">This step is being done as a sub-job. Follow it there; you have nothing to do here until it comes back.</p>
+                <ChildProgress stage={s} linkTo={id => `/work/jobs/${id}`} />
+              </section>
+            )
+            : <StageActions key={s.id} stage={s} view={view} busy={actions.busy} run={actions.run} units={units} clock={clock} />)}
+          {open && sections.route && openStages.length > 0 && openStages.every(s => s.queued) && (
+            <Callout role="note">Every open step is waiting in a shared queue. Someone with the right job title needs to claim it.</Callout>
+          )}
+          {sections.route && <RouteSection view={view} me={me} linkTo={id => `/work/jobs/${id}`} />}
+          {!sections.route && view.parent && (
+            <Callout role="note">
+              Linked job you can see: <Link to={`/work/jobs/${view.parent.id}`} className="font-mono text-brand-600 hover:underline dark:text-brand-400">{view.parent.number}</Link> · {view.parent.title}
+            </Callout>
+          )}
+          {sections.whatComesBack && (view.report ? <ReportSection view={view} /> : <WhatComesBack view={view} />)}
+          {view.status === 'done' && view.blueprint.kind === 'adhoc' && view.level === 'full'
+            && access.can(PERMISSIONS.BLUEPRINT_DESIGN) && <AdhocToBlueprint view={view} units={units} />}
+          {sections.activity
+            ? <ActivitySection view={view} m={m} />
+            : <p className="text-sm text-gray-500 dark:text-gray-400">At {view.level} level, comments, files and checklists are not shown.</p>}
+        </div>
+        <aside className="space-y-4 xl:sticky xl:top-4" aria-label="About this job">
+          <BriefSection view={view} teamName={id => names.unit(id)?.name} />
+          {open && view.estimate && !late && (
+            <Callout icon={Route} role="note">
+              About {workingDays(view.estimate.workingDays)} left along the longest path{view.estimate.path.length > 0 ? `: ${view.estimate.path.join(', ')}` : ''}.
+            </Callout>
+          )}
+          <ManageSection view={view} m={m} isPoster={isPoster} canManage={canManage} seats={org.seats} members={tree.data?.members ?? []} />
+          <div className="space-y-1 px-1 text-xs text-gray-500 dark:text-gray-400">
+            <p>You can see this because {whyYouCanSee(view, { userId: me, isOwner })}.{levelHelp(view.level) && ` ${levelHelp(view.level)}`}</p>
+            <p>
+              <Link to={withWorkspace(`/activity?job=${view.id}`, snapshot?.workspaces.find(w => w.type === 'PERSONAL')?.id)} className="text-brand-600 hover:underline dark:text-brand-400">What your agents did for this job</Link>
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }

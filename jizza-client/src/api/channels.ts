@@ -18,5 +18,5 @@ export const channelsApi = {
 }
 
 export const CHOICE_LABEL: Record<ChannelChoice, string> = {
-  everything: 'Everything', questions: 'Questions and urgent notes', urgent: 'Urgent only', nothing: 'Nothing',
+  everything: 'Everything', questions: 'Questions and urgent notes', urgent: 'Urgent only', nothing: 'Nothing (turned off)',
 }
