@@ -318,6 +318,7 @@ public class AgentController {
   /** Assigning a capability widens what an agent can do, so it needs a fresh re-authentication. */
   @PostMapping("/{id}/capabilities")
   @com.jizza.engine.api.util.StepUpRequired
+  @RequiresPermission(Permissions.AGENT_MODIFY)
   public Responses.Message grant(@PathVariable UUID id,
                                  @Valid @RequestBody Requests.CapabilityGrant grant) {
     owned(id);
@@ -329,6 +330,7 @@ public class AgentController {
 
   @DeleteMapping("/{id}/capabilities/{type}/{ref}")
   @com.jizza.engine.api.util.StepUpRequired
+  @RequiresPermission(Permissions.AGENT_MODIFY)
   public Responses.Message revoke(@PathVariable UUID id, @PathVariable CapabilityType type,
                                   @PathVariable UUID ref) {
     owned(id);

@@ -11,6 +11,7 @@ import com.jizza.engine.api.enums.CapabilityType;
 import com.jizza.engine.api.error.NotFoundException;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.orchestrator.AgentDirectory;
+import com.jizza.engine.api.workflow.WorkflowRegistry;
 import com.jizza.engine.api.service.ServiceDefinitions;
 import com.jizza.engine.api.service.ServiceModel;
 import com.jizza.engine.api.service.ServiceModel.Action;
@@ -72,12 +73,13 @@ public class ConnectorServiceUseCase {
   private final ConnectionUseCase connections;
   private final CapabilityRegistry capabilities;
   private final AgentDirectory agents;
+  private final WorkflowRegistry workflows;
   private final AuditLog audit;
   private final String oauthRedirectUri;
 
   public ConnectorServiceUseCase(ServiceDefinitions definitions, ServiceRunner runner,
                                  ConnectionUseCase connections, CapabilityRegistry capabilities,
-                                 AgentDirectory agents, AuditLog audit,
+                                 AgentDirectory agents, WorkflowRegistry workflows, AuditLog audit,
                                  @org.springframework.beans.factory.annotation.Value(
                                      "${jizza.connectors.callback-base-url:http://localhost:8080}"
                                      + "${jizza.connectors.callback-path:/api/oauth/callback}")
@@ -87,6 +89,7 @@ public class ConnectorServiceUseCase {
     this.connections = connections;
     this.capabilities = capabilities;
     this.agents = agents;
+    this.workflows = workflows;
     this.audit = audit;
     this.oauthRedirectUri = oauthRedirectUri;
   }
@@ -276,8 +279,9 @@ public class ConnectorServiceUseCase {
         capabilities.grant(agentId, CapabilityType.SERVICE_ACTION, actionId);
       }
     }
+    // Only the caller's own agents are theirs to take away: other members' grants stay.
     for (UUID agentId : action.agentIds()) {
-      if (!wanted.contains(agentId)) {
+      if (!wanted.contains(agentId) && agents.byId(agentId).filter(a -> a.userId().equals(access.userId())).isPresent()) {
         capabilities.revoke(agentId, CapabilityType.SERVICE_ACTION, actionId);
       }
     }
@@ -330,10 +334,14 @@ public class ConnectorServiceUseCase {
   /** Every trigger of the person's services, for choosing what starts a workflow. */
   public List<TriggerChoice> triggerChoices(Access access) {
     List<TriggerChoice> out = new ArrayList<>();
+    // Which workflows a trigger starts is shown for the caller's own workflows only.
+    Set<UUID> mine = new HashSet<>();
+    workflows.list(access.userId()).forEach(w -> mine.add(w.id()));
     for (Info service : list(access)) {
       for (Trigger t : definitions.triggers(service.id())) {
+        List<UUID> theirs = t.workflowIds() == null ? List.of() : t.workflowIds().stream().filter(mine::contains).toList();
         out.add(new TriggerChoice(service.id(), service.name(), t.id(), t.label(), t.kind(),
-            t.enabled(), ServiceModel.LIVE.equals(service.versionStatus()), t.workflowIds()));
+            t.enabled(), ServiceModel.LIVE.equals(service.versionStatus()), theirs));
       }
     }
     return out;
