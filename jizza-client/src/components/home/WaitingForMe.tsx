@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Briefcase, CheckCircle2, ClipboardCheck, GitBranch, Hand, MessageCircleQuestion, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { notificationsApi } from '@/api/notifications'
-import { useMyWork } from '@/organization/useMyWork'
+import { useJobStepsWaiting } from '@/organization/useMyWork'
 import { Spinner } from '@/components/ui/Spinner'
 import { WAIT_LABEL, waitingFromNotifications, waitingFromWork, type WaitItem, type WaitKind } from './waiting'
 
@@ -14,11 +14,11 @@ export const WAIT_ICON: Record<WaitKind, LucideIcon> = {
 /** Everything waiting on the person, from the inbox and their Job stages, in one list. */
 export function useWaitingForMe() {
   const inbox = useQuery({ queryKey: ['notifications', 'waiting'], queryFn: () => notificationsApi.list(), refetchInterval: 60_000 })
-  const work = useMyWork()
+  const work = useJobStepsWaiting()
   const items = useMemo(() => {
-    const all = [...waitingFromNotifications(inbox.data, Date.now()), ...waitingFromWork(work.data)]
+    const all = [...waitingFromNotifications(inbox.data, Date.now()), ...waitingFromWork(work.data, work.orgLinks)]
     return all.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.at.localeCompare(a.at))
-  }, [inbox.data, work.data])
+  }, [inbox.data, work.data, work.orgLinks])
   return { items, loading: inbox.isLoading, error: inbox.error }
 }
 

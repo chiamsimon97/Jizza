@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useMyWork } from '@/organization/useMyWork'
+import { useJobStepsWaiting } from '@/organization/useMyWork'
 import { waitingFromWork } from '@/components/home/waiting'
 import { ago } from '@/components/home/WaitingForMe'
 import { ArrowRight, Bell, Briefcase, CheckCheck, Search, X } from 'lucide-react'
@@ -101,8 +101,8 @@ export function NotificationsPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [visible, focusedId])
 
-  const work = useMyWork()
-  const jobSteps = view === 'needs_you' && !filtered ? waitingFromWork(work.data) : []
+  const work = useJobStepsWaiting()
+  const jobSteps = view === 'needs_you' && !filtered ? waitingFromWork(work.data, work.orgLinks) : []
 
   const toggleKind = (k: NotificationKind) => setFilters(f => ({
     ...f, kinds: f.kinds.includes(k) ? f.kinds.filter(x => x !== k) : [...f.kinds, k],

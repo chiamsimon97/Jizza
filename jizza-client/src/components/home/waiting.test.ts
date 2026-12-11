@@ -37,7 +37,9 @@ describe('what is waiting for the person', () => {
         status: 'active', gate: true, enteredAt: '2026-12-10T09:00:00Z', dueAt: null, queued: false, badge: null },
     ] }] } as unknown as MyWork
     expect(waitingFromWork(work)).toEqual([expect.objectContaining({
-      kind: 'stage', title: 'JOB-7 · Saved carts', who: 'Acme Soft', why: 'Review: a decision for you', to: '/tasks/my-work',
+      kind: 'stage', title: 'Saved carts', who: 'Acme Soft', why: 'Review: a decision for you', to: '/tasks/my-work',
     })])
+    // Inside the organization, each step opens its own job page.
+    expect(waitingFromWork(work, true)[0].to).toBe('/work/jobs/j1')
   })
 })

@@ -230,7 +230,7 @@ public class DefaultAssigner implements Assigner {
         }
         unit = unit.parentId() == null ? null : s.units().get(unit.parentId());
       }
-      return owner("No head seat is filled above");
+      return owner("No lead is assigned above");
     }
 
     Assignment owner(String why) {

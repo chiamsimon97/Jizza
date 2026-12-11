@@ -52,15 +52,18 @@ export function waitingFromNotifications(list: NotificationDto[] | undefined, no
   return out.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.at.localeCompare(a.at))
 }
 
-/** The Job stages assigned to the person across their shared accounts. */
-export function waitingFromWork(work: MyWork | undefined): WaitItem[] {
+/**
+ * The Job stages assigned to the person across their shared accounts. `orgLinks` (inside an Organization or
+ * Family account) opens each job's own page; otherwise they open Tasks › My work in the Individual account.
+ */
+export function waitingFromWork(work: MyWork | undefined, orgLinks = false): WaitItem[] {
   const out: WaitItem[] = []
   for (const g of work?.groups ?? []) {
     for (const w of g.assigned) {
       out.push({
-        id: `s:${w.runId}`, kind: 'stage', title: `${w.jobNumber} · ${w.jobTitle}`,
+        id: `s:${w.runId}`, kind: 'stage', title: w.jobTitle,
         why: w.gate ? `${w.stage}: a decision for you` : `${w.stage} is with you`,
-        who: g.account, to: '/tasks/my-work', at: w.enteredAt, urgent: w.priority === 'urgent',
+        who: g.account, to: orgLinks ? `/work/jobs/${w.jobId}` : '/tasks/my-work', at: w.enteredAt, urgent: w.priority === 'urgent',
       })
     }
   }

@@ -47,7 +47,7 @@ describe('Step panel: target and rule', () => {
   it('offers the team rules for a team, and job titles to claim from a queue', () => {
     render(<Harness selected="pm" />)
     expect(within(screen.getByLabelText('Assignment rule')).getAllByRole('option').map(o => o.textContent))
-      .toEqual(['Head of team', 'Shared queue (claim)', 'Round robin', 'Least busy'])
+      .toEqual(['Team lead', 'Shared queue (claim)', 'Round robin', 'Least busy'])
     const claim = screen.getByRole('group', { name: 'Job titles that may claim it' })
     expect(within(claim).getByLabelText('Team Head')).toBeChecked()
     fireEvent.click(within(claim).getByLabelText('CEO'))

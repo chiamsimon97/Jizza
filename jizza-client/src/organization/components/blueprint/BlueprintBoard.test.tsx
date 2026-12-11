@@ -45,7 +45,7 @@ describe('BlueprintBoard', () => {
     const g = decodeGraph({ nodes: [node('start', 'start', 'Start'), stage('a', 'Review', 'u-gone', 'head_of_unit'), stage('b', 'Build', 'u-eng', 'head_of_unit'), node('done', 'hand_back', 'Hand back')], edges: [edge('start', 'a'), edge('a', 'b'), edge('b', 'done')] })
     render(<Board initial={g} />)
     expect(card('Step: Review')).toHaveTextContent('Choose a team')
-    expect(card('Step: Build')).toHaveTextContent('Engineering, head of team')
+    expect(card('Step: Build')).toHaveTextContent('Engineering, team lead')
     expect(card('Start: Start')).toHaveTextContent('The start form')
   })
 

@@ -42,26 +42,26 @@ afterEach(() => vi.restoreAllMocks())
 describe('Post a job', () => {
   it('offers only the blueprints the person may start, the roles they hold, and the start form', async () => {
     open()
-    const picker = await screen.findByLabelText('Blueprint')
-    expect(within(picker).getAllByRole('option').map(o => o.textContent)).toEqual(['Feature idea v4', 'Quick job v2'])
-    expect(screen.getByLabelText('Post from role')).toBeInTheDocument()
+    const picker = await screen.findByRole('radiogroup', { name: 'Blueprint' })
+    expect(within(picker).getAllByRole('radio').map(o => (o as HTMLInputElement).value)).toEqual(['bp-feature', 'bp-quick'])
+    expect(screen.getByLabelText('Start as')).toBeInTheDocument()
     expect(await screen.findByLabelText('what')).toBeInTheDocument()
     expect(screen.getByLabelText('why')).toBeInTheDocument()
     expect(screen.getByLabelText(/target date/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Priority')).toHaveValue('normal')
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked()
     expect(screen.getByLabelText(/Wanted by/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Confidential/)).toBeInTheDocument()
   })
 
   it('starts with the blueprint it was opened for, and ignores one the person may not start', async () => {
     open({ at: '/work/post?blueprint=bp-quick' })
-    await waitFor(() => expect(screen.getByLabelText('Blueprint')).toHaveValue('bp-quick'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Quick job/ })).toBeChecked())
     expect(screen.getByRole('heading', { name: 'Start a job' })).toBeInTheDocument()
   })
 
   it('falls back to the first blueprint when the one asked for may not be started', async () => {
     open({ at: '/work/post?blueprint=bp-hr' })
-    await waitFor(() => expect(screen.getByLabelText('Blueprint')).toHaveValue('bp-feature'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Feature idea/ })).toBeChecked())
   })
 
   it('shows the route and who gets the first step', async () => {
@@ -74,10 +74,10 @@ describe('Post a job', () => {
   it('asks for what is missing before it posts anything', async () => {
     open()
     const post = vi.spyOn(api, 'post')
-    fireEvent.click(await screen.findByRole('button', { name: 'Post job' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Start job' }))
     expect(await screen.findByText('Give the job a title.')).toBeInTheDocument()
     expect(screen.getByText('Fill in what.')).toBeInTheDocument()
-    expect(screen.getByText('Choose which role you post from.')).toBeInTheDocument()
+    expect(screen.getByText('Choose the role you start it as.')).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -89,11 +89,11 @@ describe('Post a job', () => {
     fireEvent.change(await screen.findByLabelText('what'), { target: { value: 'UPI autopay' } })
     fireEvent.change(screen.getByLabelText('why'), { target: { value: 'Fewer failures' } })
     fireEvent.change(screen.getByLabelText('area'), { target: { value: 'App' } })
-    fireEvent.change(screen.getByLabelText('Post from role'), { target: { value: 's-pm' } })
-    fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'urgent' } })
+    fireEvent.change(screen.getByLabelText('Start as'), { target: { value: 's-pm' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Urgent' }))
     fireEvent.change(screen.getByLabelText(/Wanted by/), { target: { value: '2099-12-18' } })
     fireEvent.click(screen.getByLabelText(/Confidential/))
-    fireEvent.click(screen.getByRole('button', { name: 'Post job' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start job' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/organization/jobs', {
       blueprintId: 'bp-feature', title: 'UPI autopay', brief: 'Pay with UPI', priority: 'urgent', wantedBy: '2099-12-18', confidential: true,
       startValues: { what: 'UPI autopay', why: 'Fewer failures', area: 'App' }, fromSeatId: 's-pm',
@@ -104,7 +104,7 @@ describe('Post a job', () => {
   it('shows no confidential box when the blueprint does not allow it, and starts the form again for another blueprint', async () => {
     open()
     fireEvent.change(await screen.findByLabelText('what'), { target: { value: 'typed' } })
-    fireEvent.change(screen.getByLabelText('Blueprint'), { target: { value: 'bp-quick' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Quick job/ }))
     expect(await screen.findByText('This blueprint does not allow confidential jobs.')).toBeInTheDocument()
     expect(screen.queryByLabelText(/Confidential/)).toBeNull()
     expect(await screen.findByLabelText('what')).toHaveValue('')
@@ -113,7 +113,7 @@ describe('Post a job', () => {
   it('takes the only role without asking', async () => {
     open({ seats: [SEATS[0]] })
     expect(await screen.findByText('Delivery Manager, Engineering')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Post from role')).toBeNull()
+    expect(screen.queryByLabelText('Start as')).toBeNull()
   })
 
   it('shows the server\'s reason when posting is refused', async () => {
@@ -123,7 +123,7 @@ describe('Post a job', () => {
     fireEvent.change(await screen.findByLabelText('what'), { target: { value: 'x' } })
     fireEvent.change(screen.getByLabelText('why'), { target: { value: 'y' } })
     fireEvent.change(screen.getByLabelText('area'), { target: { value: 'Web' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Post job' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start job' }))
     expect(await screen.findByText('Too many jobs posted in the last hour. Try again later.')).toBeInTheDocument()
   })
 })
@@ -142,8 +142,8 @@ describe('Post a job: states', () => {
 
   it('is the no-permission state for a person who may not post', async () => {
     open({ permissions: ['org_tree_view'] })
-    expect(await screen.findByText('You can\'t post a job')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Post job' })).toBeNull()
+    expect(await screen.findByText('You can\'t start a job')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start job' })).toBeNull()
   })
 
   it('shows an error with a retry', async () => {

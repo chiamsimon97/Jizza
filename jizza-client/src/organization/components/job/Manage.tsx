@@ -170,7 +170,7 @@ export function ManageSection({ view, m, isPoster, canManage, seats, members }: 
 }) {
   if (view.status !== 'open' || !view.jobActions.includes('cancel')) return null
   return (
-    <SectionCard title={canManage ? 'As a manager in scope' : 'As the poster'}>
+    <SectionCard title={canManage ? 'Manage this job' : 'Your job'}>
       <div className="space-y-2">
         <Disclosure label="Priority and wanted-by" icon={<Flag className="h-4 w-4" aria-hidden="true" />}><PriorityForm view={view} m={m} /></Disclosure>
         {canManage && <Disclosure label="Reassign a step" icon={<UserRoundCog className="h-4 w-4" aria-hidden="true" />}><ReassignForm view={view} m={m} seats={seats} /></Disclosure>}

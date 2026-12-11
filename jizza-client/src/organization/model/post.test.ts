@@ -50,7 +50,7 @@ describe('the post-a-job form', () => {
   })
 
   it('asks which role when the person holds several', () => {
-    expect(postErrors(base, fields, [seat('s1'), seat('s2')], NOW).seat).toBe('Choose which role you post from.')
+    expect(postErrors(base, fields, [seat('s1'), seat('s2')], NOW).seat).toBe('Choose the role you start it as.')
     expect(postErrors({ ...base, fromSeatId: 's2' }, fields, [seat('s1'), seat('s2')], NOW).seat).toBeUndefined()
   })
 

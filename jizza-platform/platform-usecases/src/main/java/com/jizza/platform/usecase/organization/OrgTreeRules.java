@@ -61,7 +61,7 @@ public final class OrgTreeRules {
   public static void checkHeadSeat(Unit unit, Seat seat, Unit seatUnit) {
     if (!seat.active()) throw new ValidationException("That seat is archived.");
     if (!inSubtree(seatUnit.path(), unit.path())) {
-      throw new ValidationException("The head seat must be a seat of this unit or of a unit below it.");
+      throw new ValidationException("The lead must be a role in this team or in a team below it.");
     }
   }
 
