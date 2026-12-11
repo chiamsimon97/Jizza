@@ -55,9 +55,18 @@ public class AuditLogEntity {
   @Column(columnDefinition = "text")
   private String requestId;
 
+  /**
+   * The master key the hash was keyed with (an HMAC); null for entries written before the chain
+   * was keyed, whose hash is a plain SHA-256.
+   */
+  @Column(columnDefinition = "text")
+  private String hashKeyId;
+
   private Instant createdAt;
 
   public Long getSeq() { return seq; }
+  public String getHashKeyId() { return hashKeyId; }
+  public void setHashKeyId(String hashKeyId) { this.hashKeyId = hashKeyId; }
 
   public UUID getId() { return id; }
   public void setId(UUID id) { this.id = id; }
