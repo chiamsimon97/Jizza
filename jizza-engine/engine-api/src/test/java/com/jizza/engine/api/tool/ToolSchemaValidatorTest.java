@@ -65,4 +65,14 @@ class ToolSchemaValidatorTest {
     valid.putArray("items").add("a");
     assertThat(ToolSchemaValidator.validate(composed, valid).valid()).isTrue();
   }
+
+  @Test
+  void aCatastrophicPatternFromAServerSchemaCannotHangValidation() {
+    var schema = Json.read("{\"type\":\"object\",\"properties\":{\"q\":"
+        + "{\"type\":\"string\",\"pattern\":\"^(a+)+$\"}}}");
+    var args = Json.obj().put("q", "a".repeat(40) + "!");
+
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThat(ToolSchemaValidator.validate(schema, args).valid()).isFalse());
+  }
 }

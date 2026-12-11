@@ -140,4 +140,14 @@ class InputRulesTest {
     assertThatThrownBy(() -> ModuleContract.prepareInput(g, Json.read("{\"c\":\"x\"}")))
         .isInstanceOf(ValidationException.class);
   }
+
+  @Test
+  void aCatastrophicAuthorPatternCannotHangARun() {
+    var declaration = Json.obj().put("type", "text").put("pattern", "(a+)+$");
+
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThatThrownBy(() -> InputRules.apply("code",
+            Json.mapper().valueToTree("a".repeat(40) + "!"), declaration))
+            .isInstanceOf(ValidationException.class));
+  }
 }

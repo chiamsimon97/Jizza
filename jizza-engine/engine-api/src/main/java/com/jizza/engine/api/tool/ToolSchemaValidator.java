@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -122,10 +121,13 @@ public final class ToolSchemaValidator {
         errors.add(path + ": longer than maxLength");
       if (schema.has("pattern")) {
         try {
-          if (!Pattern.compile(schema.get("pattern").asText()).matcher(value.asText()).find())
+          // The pattern may come from a remote MCP server: run it where it cannot hang (JZ-24).
+          if (!com.jizza.engine.api.util.SafeRegex.find(schema.get("pattern").asText(), value.asText()))
             errors.add(path + ": does not match pattern");
         } catch (PatternSyntaxException e) {
           errors.add(path + ": schema has an invalid pattern");
+        } catch (com.jizza.engine.api.util.SafeRegex.TooSlowException e) {
+          errors.add(path + ": pattern takes too long to check");
         }
       }
     }

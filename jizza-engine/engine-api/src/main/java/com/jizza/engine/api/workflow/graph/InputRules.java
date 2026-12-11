@@ -8,7 +8,6 @@ import com.jizza.engine.api.util.Json;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -112,13 +111,15 @@ public final class InputRules {
     String pattern = declaration.path("pattern").asText("");
     if (!pattern.isEmpty()) {
       try {
-        if (!Pattern.compile(pattern).matcher(text).matches()) {
+        if (!com.jizza.engine.api.util.SafeRegex.matches(pattern, text)) {
           String hint = declaration.path("patternHint").asText("");
           throw new ValidationException("'" + text + "' is not a valid " + name
               + (hint.isEmpty() ? "" : " (" + hint + ")"));
         }
       } catch (PatternSyntaxException e) {
         // A declaration with a broken pattern never blocks a run.
+      } catch (com.jizza.engine.api.util.SafeRegex.TooSlowException e) {
+        throw new ValidationException("'" + name + "' could not be checked against its pattern");
       }
     }
   }

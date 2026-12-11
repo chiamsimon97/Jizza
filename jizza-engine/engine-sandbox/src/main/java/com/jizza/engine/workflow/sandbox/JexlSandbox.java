@@ -119,8 +119,13 @@ public class JexlSandbox {
   private static JexlBuilder builder(JexlFeatures features) {
     return new JexlBuilder()
         .features(features)
-        // The fmt: functions are the one class added to what an expression may call.
-        .permissions(JexlPermissions.RESTRICTED.compose("com.jizza.engine.workflow.sandbox.*"))
+        // The fmt: functions are the one class added to what an expression may call. The String
+        // methods that take a regex or multiply text are closed (JZ-24): a backtracking regex
+        // ignores the timeout's interrupt, and repeat() allocates in one step. The formula
+        // functions of the same names (fmt:split, fmt:replace) are literal and stay available.
+        .permissions(JexlPermissions.RESTRICTED.compose("com.jizza.engine.workflow.sandbox.*",
+            "java.lang { String { repeat(); matches(); replaceAll(); replaceFirst(); split(); } }"))
+        .arithmetic(new SandboxArithmetic(true))
         .namespaces(java.util.Map.of("fmt", Formatters.class))
         .strict(true)
         .silent(false)

@@ -114,15 +114,16 @@ final class ReadAs {
   /** The pattern's first group (or the whole match when it has none). */
   static String pattern(String text, String regex) {
     if (regex.isBlank()) throw new IllegalArgumentException("Say what pattern to look for");
-    Pattern p;
+    // The author's pattern runs on a linear-time engine, so it cannot hang the step (JZ-24).
     try {
-      p = Pattern.compile(regex);
+      return com.jizza.engine.api.util.SafeRegex.firstGroup(regex, text).orElseThrow(() ->
+          new IllegalArgumentException("\"" + shorten(text) + "\" does not match"));
     } catch (PatternSyntaxException e) {
       throw new IllegalArgumentException("The pattern '" + shorten(regex) + "' is not valid");
+    } catch (com.jizza.engine.api.util.SafeRegex.TooSlowException e) {
+      throw new IllegalArgumentException("The pattern '" + shorten(regex) + "' takes too long to "
+          + "check; make it simpler");
     }
-    Matcher m = p.matcher(text.length() > 10_000 ? text.substring(0, 10_000) : text);
-    if (!m.find()) throw new IllegalArgumentException("\"" + shorten(text) + "\" does not match");
-    return m.groupCount() >= 1 && m.group(1) != null ? m.group(1) : m.group();
   }
 
   private static String shorten(String s) {

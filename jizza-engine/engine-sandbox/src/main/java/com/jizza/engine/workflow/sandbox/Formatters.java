@@ -62,7 +62,18 @@ public final class Formatters {
 
   public static String replace(Object s, Object find, Object with) {
     String needle = text(find);
-    return needle.isEmpty() ? text(s) : text(s).replace(needle, text(with));
+    if (needle.isEmpty()) return text(s);
+    String source = text(s);
+    String replacement = text(with);
+    // Each match can grow the text, so check the size it would reach before building it.
+    if (replacement.length() > needle.length()) {
+      long matches = (source.length() - source.replace(needle, "").length()) / needle.length();
+      if (source.length() + matches * (replacement.length() - needle.length())
+          > SandboxArithmetic.MAX_TEXT) {
+        throw SandboxArithmetic.tooLong();
+      }
+    }
+    return source.replace(needle, replacement);
   }
 
   public static boolean contains(Object s, Object part) { return text(s).contains(text(part)); }

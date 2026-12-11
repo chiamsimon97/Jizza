@@ -59,4 +59,12 @@ class ReadAsTest {
     assertThat(out.path("text").asText()).isEqualTo("Sold out");
     assertThat(read("Sold out", "{\"as\":\"text\"}").has("value")).isFalse();
   }
+
+  @org.junit.jupiter.api.Test
+  void aCatastrophicPatternCannotHangTheStep() {
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            ReadAs.pattern("a".repeat(5000) + "!", "^(a+)+$"))
+            .isInstanceOf(IllegalArgumentException.class));
+  }
 }
