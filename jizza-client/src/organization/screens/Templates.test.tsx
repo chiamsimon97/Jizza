@@ -33,13 +33,12 @@ function open(l: TemplateListing = listing()) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Templates', () => {
-  it('lists both packs with their plan, and refuses the one for the other plan', async () => {
+  it('lists only the packs this account can install, with their plan', async () => {
     open()
     expect(await screen.findByText('IT firm')).toBeInTheDocument()
     expect(screen.getByText('Organization plan')).toBeInTheDocument()
-    expect(screen.getByText('Family plan')).toBeInTheDocument()
-    expect(screen.getByText(/Family installs into a Family-plan account/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Install Family' })).toBeDisabled()
+    expect(screen.queryByText('Family plan')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Install Family' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Install IT firm' })).toBeEnabled()
   })
 

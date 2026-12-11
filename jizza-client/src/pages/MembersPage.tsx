@@ -95,7 +95,7 @@ export function MembersPage() {
 
       <BlueprintsSetupCard family={family} />
 
-      <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         <MembersTable kind={kind} />
         <RequestsSection onSent={setNotice} />
         {!family && (
@@ -272,7 +272,7 @@ function MembersTable({ kind }: { kind: string }) {
             <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-gray-900 dark:text-gray-400">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Email</th>
-                <th className="px-4 py-2.5 font-medium">Role</th>
+                <th className="px-4 py-2.5 font-medium">Account access</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
                 <th className="px-4 py-2.5 font-medium">Joined</th>
                 <th className="px-4 py-2.5 font-medium"><span className="sr-only">Actions</span></th>
@@ -352,16 +352,13 @@ function RequestsSection({ onSent }: { onSent: (notice: string) => void }) {
   const requests = (data ?? []).filter(i => SHOWN.includes(i.status))
   const pendingEmails = new Set(requests.filter(i => i.status === 'PENDING').map(i => i.email.toLowerCase()))
 
+  // Nothing sent and nothing to resend: no empty box; "Invite someone" sits in the header.
+  if (data && requests.length === 0) return null
   return (
     <section>
-      <h2 className="mb-3 text-lg font-semibold text-gray-900 dark:text-gray-100">Requests</h2>
+      <h2 className="mb-3 text-lg font-semibold text-gray-900 dark:text-gray-100">Invitations sent</h2>
       {isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
       {error && <p className="text-sm text-red-500">{errorText(error)}</p>}
-      {data && requests.length === 0 && (
-        <p className="rounded-xl border border-dashed border-gray-200 p-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
-          No open requests.
-        </p>
-      )}
       {requests.length > 0 && (
         <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950">
           {requests.map(inv => (
@@ -415,17 +412,14 @@ function JoinRequestsSection({ onAnswered }: { onAnswered: (notice: string) => v
   const decline = useMutation({ mutationFn: listingApi.decline, onSuccess: answered('was declined') })
   const pending = (data ?? []).filter(r => r.status === 'PENDING')
 
+  // Only shown while someone is waiting; an empty box here was one more thing to read.
+  if (data && pending.length === 0) return null
   return (
     <section>
       <h2 className="mb-1 text-lg font-semibold text-gray-900 dark:text-gray-100">Join requests</h2>
       <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">People who found the organization on Discover. Accepting adds them with the User role.</p>
       {isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
       {error && <p className="text-sm text-red-500">{errorText(error)}</p>}
-      {data && pending.length === 0 && (
-        <p className="rounded-xl border border-dashed border-gray-200 p-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
-          No one is waiting to join.
-        </p>
-      )}
       {pending.length > 0 && (
         <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950">
           {pending.map(r => (

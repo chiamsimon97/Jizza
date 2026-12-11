@@ -12,7 +12,8 @@ const ICONS: Record<string, LucideIcon> = {
 export const iconFor = (name?: string): LucideIcon => (name && ICONS[name]) || Circle
 
 const CATEGORY_COLORS: Record<string, string> = {
-  security: '#f43f5e',
+  // Slate blue, not red: most sign-in events are routine, and red is kept for Critical.
+  security: '#475569',
   agents: '#8b5cf6',
   workflows: '#6366f1',
   tasks: '#0ea5e9',

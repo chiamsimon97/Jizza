@@ -83,7 +83,7 @@ public class ReachToolProvider implements ToolProvider, ActionTypeSource {
       a.put("key", app.key());
       if (app.chosen() == null) {
         a.put("next", "None of its ways is ready (signed out or switched off). Ask the person to "
-            + "reconnect it in Settings > Connectors.");
+            + "reconnect it in Settings > Apps.");
       } else {
         a.put("tryFirst", app.chosen().label());
         a.put("next", guidance(app));

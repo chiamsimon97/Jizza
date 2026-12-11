@@ -133,3 +133,13 @@ describe('powersFor', () => {
     expect(powersFor('OWNER')).toContain('Add members, change roles and remove members')
   })
 })
+
+describe('accessSummary', () => {
+  it('says the strongest thing a job title does with jobs, blueprints and people, in one sentence', async () => {
+    const { accessSummary } = await import('./access')
+    expect(accessSummary(new Set(['job_post', 'job_view_scope', 'job_manage_scope', 'blueprint_view', 'blueprint_design', 'blueprint_publish', 'org_tree_view'])))
+      .toBe('Starts and manages jobs, publishes blueprints and sees the org chart.')
+    expect(accessSummary(new Set(['job_post', 'blueprint_view']))).toBe('Starts jobs and sees blueprints.')
+    expect(accessSummary(new Set())).toBe("Can't do anything here yet.")
+  })
+})

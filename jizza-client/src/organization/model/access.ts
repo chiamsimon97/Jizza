@@ -86,6 +86,27 @@ export const PERMISSION_GROUPS: { title: string; names: string[] }[] = [
   { title: 'Settings', names: ['org_settings_manage'] },
 ]
 
+/**
+ * What a job title allows, in one short sentence: the strongest thing it can do with jobs, blueprints and
+ * people. The full list stays one click away; this is what a person scans.
+ */
+export function accessSummary(granted: Set<string>): string {
+  const has = (n: string) => granted.has(n)
+  const parts: string[] = []
+  if (has('job_manage_scope')) parts.push(has('job_post') ? 'starts and manages jobs' : 'manages jobs')
+  else if (has('job_post')) parts.push(has('job_view_scope') ? 'starts and follows jobs' : 'starts jobs')
+  else if (has('job_view_scope')) parts.push('follows jobs')
+  if (has('blueprint_publish') || has('blueprint_company_design')) parts.push('publishes blueprints')
+  else if (has('blueprint_design')) parts.push('designs blueprints')
+  else if (has('blueprint_view')) parts.push('sees blueprints')
+  if (has('org_positions_manage') || has('org_tree_manage')) parts.push('runs the org chart')
+  else if (has('org_seats_manage')) parts.push('manages roles')
+  else if (has('org_tree_view')) parts.push('sees the org chart')
+  if (parts.length === 0) return "Can't do anything here yet."
+  const line = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return `${line[0].toUpperCase()}${line.slice(1)}.`
+}
+
 /** The short word for a scope, as the server names it. */
 export const SCOPE_WORD: Record<GrantScope, string> = { ORG: 'org', SUBTREE: 'subtree', UNIT: 'unit', SEAT: 'role' }
 export const scopeLabel = (scope: GrantScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
