@@ -34,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The hardened authorization-code handshake (R24).
  *
  * <p>What makes it hardened rather than merely working: the {@code state} is random, single-use,
- * expiring and bound to the session that started it; PKCE is on by default and its verifier never
+ * expiring and must come back to the browser that started it (which keeps the state in its own
+ * cookie, so a provider link sent to someone else cannot finish the handshake); PKCE is on by default and its verifier never
  * leaves the server; tokens are envelope-encrypted before they touch the database; a refresh that
  * returns a new refresh token rotates the stored one; and disconnecting revokes at the provider
  * before clearing anything locally.
@@ -115,7 +116,7 @@ public class DefaultOAuthService implements OAuthService {
 
   @Override
   @Transactional
-  public ConnectionDto completeCallback(String state, String code) {
+  public ConnectionDto completeCallback(String state, String code, String browserState) {
     if (state == null || state.isBlank() || code == null || code.isBlank()) {
       throw new ValidationException("The callback needs both a state and a code");
     }
@@ -134,6 +135,13 @@ public class DefaultOAuthService implements OAuthService {
     }
     stored.setUsed(true);
     states.save(stored);
+    if (!OAuthBrowserBinding.matches(state, browserState)) {
+      // Someone else's browser is finishing this handshake, typically a provider link that the
+      // person who started it sent on. The state is burned so the link cannot be tried again.
+      audit.record(stored.getUserId(), ActorType.SYSTEM, null, "connection.auth_wrong_browser",
+          stored.getConnectionId().toString(), null);
+      throw new AuthException("oauth-state", OAuthBrowserBinding.MISMATCH);
+    }
 
     ConnectionEntity connection = connectionService.require(stored.getConnectionId());
     Map<String, String> form = new LinkedHashMap<>();

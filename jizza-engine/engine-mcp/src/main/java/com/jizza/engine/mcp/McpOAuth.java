@@ -29,7 +29,7 @@ import org.slf4j.LoggerFactory;
  * server as the token's audience (RFC 8707).
  *
  * <p>It is as hardened as a connection's handshake: the state is random, single-use, expiring and
- * bound to the session that started it; the PKCE verifier never leaves the server; every address
+ * must come back to the browser that started it (see {@code OAuthBrowserBinding}); the PKCE verifier never leaves the server; every address
  * goes through the guarded client; and tokens are envelope-encrypted before they are stored.
  */
 public class McpOAuth {

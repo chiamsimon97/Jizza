@@ -39,7 +39,8 @@ import org.springframework.web.multipart.MultipartFile;
  *
  * <p>Connecting a service hands an agent live access to it, so every mutating route here is
  * step-up guarded. The callback itself is not: the provider redirects the browser to it and cannot
- * carry a step-up, which is exactly why the state is single-use, expiring and session-bound.
+ * carry a step-up, which is exactly why the state is single-use, expiring and must return to the
+ * browser that started it (see {@link OAuthBrowserCookie}).
  */
 @RestController
 @AuthenticatedOnly
@@ -52,10 +53,13 @@ public class ConnectionController {
   private final ToolCatalog toolCatalog;
   private final GeneratedToolUseCase toolAdmin;
   private final PlatformProperties platform;
+  private final OAuthBrowserCookie browserCookie;
 
   public ConnectionController(ConnectionUseCase connections, OAuthService oauth,
                               ToolGenerator toolGenerator, ToolCatalog toolCatalog,
-                              GeneratedToolUseCase toolAdmin, PlatformProperties platform) {
+                              GeneratedToolUseCase toolAdmin, PlatformProperties platform,
+                              OAuthBrowserCookie browserCookie) {
+    this.browserCookie = browserCookie;
     this.connections = connections;
     this.oauth = oauth;
     this.toolGenerator = toolGenerator;
@@ -115,10 +119,12 @@ public class ConnectionController {
   @RequiresPermission(Permissions.CONNECTOR_CREATE)
   @PostMapping("/{id}/authorize")
   @com.jizza.engine.api.util.StepUpRequired
-  public Responses.AuthorizeUrl authorize(@PathVariable UUID id) {
+  public Responses.AuthorizeUrl authorize(@PathVariable UUID id,
+                                          jakarta.servlet.http.HttpServletResponse response) {
     owned(id);
-    return new Responses.AuthorizeUrl(
-        oauth.startAuth(id, CurrentUser.sessionId()).toString());
+    java.net.URI url = oauth.startAuth(id, CurrentUser.sessionId());
+    browserCookie.issueFor(url, OAuthBrowserCookie.Kind.CONNECTION, response);
+    return new Responses.AuthorizeUrl(url.toString());
   }
 
   @RequiresPermission(Permissions.CONNECTOR_MODIFY)

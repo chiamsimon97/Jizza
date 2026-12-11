@@ -177,9 +177,12 @@ public class McpServerUseCase {
     return url;
   }
 
-  /** The browser's redirect: the state, not a session, is what authenticates it. */
-  public McpServerDto completeAuth(String state, String code) {
-    McpServerDto server = servers.completeAuth(state, code);
+  /**
+   * The browser's redirect: the state, not a session, is what authenticates it, and it must come
+   * back to the browser that started the sign-in ({@code browserState} is that browser's cookie).
+   */
+  public McpServerDto completeAuth(String state, String code, String browserState) {
+    McpServerDto server = servers.completeAuth(state, code, browserState);
     audit.record(server.userId(), ActorType.USER, null, "mcp_server.connected", server.name(),
         Json.obj().put("serverId", server.id().toString()));
     return server;

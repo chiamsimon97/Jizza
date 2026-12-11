@@ -51,8 +51,13 @@ public interface McpServers {
   /** Where OAuth sign-ins come back to, for a person who registers an OAuth client of their own. */
   default String oauthRedirectUri() { return null; }
 
-  /** The OAuth redirect: single-use, expiring state, then the code exchange. */
-  McpServerDto completeAuth(String state, String code);
+  /**
+   * The OAuth redirect: single-use, expiring state, then the code exchange.
+   *
+   * @param browserState the state the starting browser kept in its own cookie; null when the
+   *     browser finishing the sign-in has none, which is refused
+   */
+  McpServerDto completeAuth(String state, String code, String browserState);
 
   /** Forgets the server's tokens and closes its session. */
   McpServerDto signOut(UUID serverId);

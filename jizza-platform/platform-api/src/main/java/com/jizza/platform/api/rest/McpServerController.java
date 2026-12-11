@@ -58,8 +58,11 @@ public class McpServerController {
 
   private final McpServerUseCase servers;
   private final McpCatalog catalog;
+  private final OAuthBrowserCookie browserCookie;
 
-  public McpServerController(McpServerUseCase servers, McpCatalog catalog) {
+  public McpServerController(McpServerUseCase servers, McpCatalog catalog,
+                             OAuthBrowserCookie browserCookie) {
+    this.browserCookie = browserCookie;
     this.servers = servers;
     this.catalog = catalog;
   }
@@ -140,9 +143,11 @@ public class McpServerController {
   @RequiresPermission(Permissions.CONNECTOR_CREATE)
   @PostMapping("/{id}/authorize")
   @StepUpRequired
-  public Responses.AuthorizeUrl authorize(@PathVariable UUID id) {
-    return new Responses.AuthorizeUrl(servers.startAuth(CurrentWorkspace.access(), id,
-        CurrentUser.sessionId()).toString());
+  public Responses.AuthorizeUrl authorize(@PathVariable UUID id,
+                                          jakarta.servlet.http.HttpServletResponse response) {
+    java.net.URI url = servers.startAuth(CurrentWorkspace.access(), id, CurrentUser.sessionId());
+    browserCookie.issueFor(url, OAuthBrowserCookie.Kind.MCP, response);
+    return new Responses.AuthorizeUrl(url.toString());
   }
 
   @RequiresPermission(Permissions.CONNECTOR_MODIFY)
