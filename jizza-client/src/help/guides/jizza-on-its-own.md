@@ -30,4 +30,4 @@ On the [Memory](/memory) page, **Days** shows a few lines about each day, writte
 
 ## Recipes
 
-Open an agent and the **Recipes** tab. A recipe says, in your words, when to use it, the steps, how the answer should look and which apps to use. When your request matches a recipe, the agent follows it and says "Using your … recipe". A recipe that never changes can become a fixed workflow: **Turn into workflow** asks Jizza to draft one for you to review.
+Open an agent and the **Recipes** tab. A recipe says, in your words, when to use it, the steps, how the answer should look and which apps to use. When your request matches a recipe, the agent follows it and says "Using your … recipe". A recipe that never changes can become a fixed workflow: **Turn into workflow** asks Jizza to draft one for you to review. Versions, suggested recipes and shared recipes are in "Recipes that improve, shared recipes and safer runs".
