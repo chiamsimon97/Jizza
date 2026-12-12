@@ -278,6 +278,15 @@ function Step({ e }: { e: JobEvent }) {
           </div>
         </li>
       )
+    case 'agent.loop_stopped':
+      return (
+        <li className="relative flex gap-2">
+          <Dot tone="amber"><AlertTriangle className="h-2.5 w-2.5" /></Dot>
+          <p className="text-xs text-gray-700 dark:text-gray-300">
+            <span className="font-medium">{e.agentName ?? 'Agent'}</span> stopped because {p.reason ?? 'it kept repeating itself'}.
+          </p>
+        </li>
+      )
     case 'ui.action':
       return (
         <li className="relative flex gap-2">

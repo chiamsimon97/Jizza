@@ -215,6 +215,18 @@ public class AgentProperties {
     public void setMaxTokensPerRun(int v) { this.maxTokensPerRun = v; }
     public int getMaxToolResultChars() { return maxToolResultChars; }
     public void setMaxToolResultChars(int v) { this.maxToolResultChars = v; }
+
+    /** Notice an agent repeating itself (see LoopGuard): tell it at the notice count, stop it after. */
+    private boolean loopGuard = true;
+    private int repeatNotice = 3;
+    private int repeatStop = 4;
+
+    public boolean isLoopGuard() { return loopGuard; }
+    public void setLoopGuard(boolean v) { this.loopGuard = v; }
+    public int getRepeatNotice() { return repeatNotice; }
+    public void setRepeatNotice(int v) { this.repeatNotice = v; }
+    public int getRepeatStop() { return repeatStop; }
+    public void setRepeatStop(int v) { this.repeatStop = v; }
   }
 
   /**

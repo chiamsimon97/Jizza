@@ -208,12 +208,15 @@ public class BackgroundTaskService implements BackgroundTasks {
   /** After a restart, a part that was being worked goes back to waiting and is tried again. */
   @EventListener(ApplicationReadyEvent.class)
   public void afterRestart() {
-    for (var r : jdbc.queryForList("select id, steps from background_tasks where status = 'running'")) {
+    for (var r : jdbc.queryForList(
+        "select id, steps, conversation_id from background_tasks where status = 'running'")) {
       ArrayNode steps = (ArrayNode) Json.read(r.get("steps").toString());
       boolean changed = false;
       for (JsonNode s : steps) {
         if ("running".equals(s.path("state").asText())) {
-          ((ObjectNode) s).put("state", "pending").put("interrupted", true);
+          ObjectNode part = (ObjectNode) s;
+          part.put("state", "pending").put("interrupted", true);
+          unconfirmed(part, (UUID) r.get("conversation_id"));
           changed = true;
         }
       }
@@ -307,6 +310,7 @@ public class BackgroundTaskService implements BackgroundTasks {
     save(taskId, steps);
 
     String prompt = prompt(title, (String) r.get("ask"), steps, next, interrupted);
+    part.remove("unconfirmed"); // told once, in this attempt's prompt
     Instant began = Instant.now();
     UUID conversation = (UUID) r.get("conversation_id");
     String reply;
@@ -349,6 +353,43 @@ public class BackgroundTaskService implements BackgroundTasks {
     }
   }
 
+  /**
+   * The actions the cut-off attempt started whose result was never recorded, kept on the part so
+   * the retry is told not to repeat them blindly (Hermes Agent's rule for resumed work).
+   */
+  void unconfirmed(ObjectNode part, UUID conversation) {
+    if (conversation == null) return;
+    Instant since;
+    try {
+      since = Instant.parse(part.path("startedAt").asText());
+    } catch (RuntimeException e) {
+      return;
+    }
+    try {
+      java.util.Map<String, String> started = new java.util.LinkedHashMap<>();
+      java.util.Set<String> finished = new java.util.HashSet<>();
+      for (var row : jdbc.queryForList("""
+          select e.payload::text as payload from job_events e join jobs j on j.id = e.job_id
+           where j.conversation_id = ? and j.started_at >= ? and e.type = ?
+           order by j.started_at, e.seq""", conversation, Timestamp.from(since.minusSeconds(5)),
+          com.jizza.engine.api.activity.ActivityTypes.TOOL_CALL)) {
+        JsonNode p = Json.read(String.valueOf(row.get("payload")));
+        String id = p.path("id").asText("");
+        if (id.isBlank()) continue;
+        if ("started".equals(p.path("state").asText())) {
+          started.put(id, p.path("label").asText(p.path("tool").asText("an action")));
+        } else {
+          finished.add(id);
+        }
+      }
+      ArrayNode out = part.arrayNode();
+      started.forEach((id, label) -> { if (!finished.contains(id)) out.add(label); });
+      if (!out.isEmpty()) part.set("unconfirmed", out);
+    } catch (RuntimeException e) {
+      log.info("Could not read what the cut-off part had started: {}", e.getMessage());
+    }
+  }
+
   static String prompt(String title, String ask, ArrayNode steps, int next, boolean interrupted) {
     StringBuilder b = new StringBuilder("[Background task, not typed by the user just now] You are working ")
         .append("through a task the user approved, one part at a time, while they are away.\n")
@@ -365,6 +406,15 @@ public class BackgroundTaskService implements BackgroundTasks {
         .append(". Do it fully with your tools, then report what you found or did in a few lines.");
     if (interrupted) {
       b.append(" This part was cut off by a restart before: check what already happened before doing it again.");
+      JsonNode unsure = steps.get(next).path("unconfirmed");
+      if (unsure.isArray() && !unsure.isEmpty()) {
+        List<String> names = new ArrayList<>();
+        unsure.forEach(n -> names.add(n.asText()));
+        b.append(" These actions had started when it was cut off, and Jizza never got their result: ")
+            .append(String.join(", ", names)).append(". Do not repeat any of them unless you can see ")
+            .append("for certain that it did not happen. If you cannot tell, start your reply with ")
+            .append(STUCK).append(" and name the action, so the user checks it.");
+      }
     }
     b.append(" Only this part; the next ones come later. If you cannot go on without the user, start your ")
         .append("reply with ").append(STUCK).append(" and say what you need.");
