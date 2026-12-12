@@ -17,8 +17,9 @@ services:
       POSTGRES_PASSWORD: jizza
       # Flyway creates the pgcrypto, citext and vector extensions; this image ships all three.
       POSTGRES_INITDB_ARGS: "--data-checksums"
+    # Loopback only: the database and its local-only password are not reachable from the network.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - jizza-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -30,9 +31,11 @@ services:
   mailhog:
     image: mailhog/mailhog:v1.0.1
     container_name: jizza-mailhog
+    # Loopback only: the web UI shows every captured email (sign-in and recovery links included)
+    # without a password, so it must not be reachable from the network.
     ports:
-      - "1025:1025"   # SMTP, where Jizza sends escalation nudges
-      - "8025:8025"   # web UI, where you read them
+      - "127.0.0.1:1025:1025"   # SMTP, where Jizza sends escalation nudges
+      - "127.0.0.1:8025:8025"   # web UI, where you read them
     logging:
       driver: none
 

@@ -102,4 +102,26 @@ class EnvelopeEncryptionServiceTest {
     assertThat(encryption.encrypt(null)).isNull();
     assertThat(encryption.decrypt(null)).isNull();
   }
+
+  @Test
+  void aBoundValueDecryptsOnlyWithTheContextItWasWrittenFor() {
+    byte[] victims = encryption.encryptString("JBSWY3DPEHPK3PXP", "users.mfa_secret:victim");
+
+    assertThat(encryption.decryptString(victims, "users.mfa_secret:victim")).isEqualTo("JBSWY3DPEHPK3PXP");
+    // Copied into another person's row, it no longer decrypts.
+    assertThatThrownBy(() -> encryption.decryptString(victims, "users.mfa_secret:attacker"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasRootCauseInstanceOf(javax.crypto.AEADBadTagException.class);
+    // Nor when read as if it were unbound.
+    assertThatThrownBy(() -> encryption.decryptString(victims))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void aValueWrittenBeforeBindingStillDecryptsWhereverItIsRead() {
+    byte[] old = encryption.encryptString("written unbound");
+    assertThat(old[0]).isEqualTo((byte) 1);
+    assertThat(encryption.decryptString(old, "connections.access_token:someone")).isEqualTo("written unbound");
+    assertThat(encryption.encryptString("bound", "x:1")[0]).isEqualTo((byte) 2);
+  }
 }

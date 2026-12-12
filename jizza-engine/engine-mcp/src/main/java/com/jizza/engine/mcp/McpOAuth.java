@@ -127,7 +127,7 @@ public class McpOAuth {
   public void refresh(McpServerEntity server) {
     Map<String, String> form = new LinkedHashMap<>();
     form.put("grant_type", "refresh_token");
-    form.put("refresh_token", encryption.decryptString(server.getRefreshToken()));
+    form.put("refresh_token", encryption.decryptString(server.getRefreshToken(), refreshContext(server)));
     form.put("client_id", server.getOauthClientId());
     form.put("resource", resourceOf(server));
     String secret = encryption.decryptString(server.getOauthClientSecret());
@@ -136,7 +136,7 @@ public class McpOAuth {
   }
 
   public String accessToken(McpServerEntity server) {
-    return encryption.decryptString(server.getAccessToken());
+    return encryption.decryptString(server.getAccessToken(), accessContext(server));
   }
 
   public static void clearState(McpServerEntity server) {
@@ -268,9 +268,9 @@ public class McpOAuth {
     if (access == null) {
       throw new AuthException("oauth-token", server.getName() + " did not return an access token");
     }
-    server.setAccessToken(encryption.encryptString(access));
+    server.setAccessToken(encryption.encryptString(access, accessContext(server)));
     String refresh = tokens.path("refresh_token").asText(null);
-    if (refresh != null) server.setRefreshToken(encryption.encryptString(refresh));
+    if (refresh != null) server.setRefreshToken(encryption.encryptString(refresh, refreshContext(server)));
     else if (initial) server.setRefreshToken(null);
     long expiresIn = tokens.path("expires_in").asLong(0);
     server.setTokenExpiresAt(expiresIn > 0 ? Instant.now().plusSeconds(expiresIn) : null);
@@ -289,5 +289,15 @@ public class McpOAuth {
           .append(URLEncoder.encode(value, StandardCharsets.UTF_8));
     });
     return sb.toString();
+  }
+
+  /** Where an MCP server's access token is bound: the column and its owner. */
+  static String accessContext(McpServerEntity server) {
+    return EncryptionService.context("mcp_servers.access_token", server.getUserId());
+  }
+
+  /** Where an MCP server's refresh token is bound: the column and its owner. */
+  static String refreshContext(McpServerEntity server) {
+    return EncryptionService.context("mcp_servers.refresh_token", server.getUserId());
   }
 }

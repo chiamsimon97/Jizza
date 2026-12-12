@@ -54,13 +54,16 @@ public class SecurityConfig {
       "/actuator/health", "/actuator/health/**", "/actuator/info"
   };
 
+  /** Argon2id memory in KiB: OWASP's minimum for interactive login, m=19 MiB with t=2, p=1. */
+  static final int ARGON2_MEMORY_KIB = 19 * 1024;
+
   /**
-   * Argon2id, the Charter's choice. Parameters follow Spring Security's current defaults
-   * (m=16MiB, t=2, p=1), which are the OWASP-recommended settings for interactive login.
+   * Argon2id, the Charter's choice, at OWASP's minimum (m=19MiB, t=2, p=1); Spring's 5.8 default is
+   * 16 MiB. A stored hash carries its own parameters, so hashes made with 16 MiB still verify.
    */
   @Bean
   public PasswordEncoder passwordEncoder() {
-    return Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+    return new Argon2PasswordEncoder(16, 32, 1, ARGON2_MEMORY_KIB, 2);
   }
 
   @Bean
@@ -142,14 +145,14 @@ public class SecurityConfig {
         "Authentication failed", "A valid session is required for this endpoint");
   }
 
-  private static void writeProblem(jakarta.servlet.http.HttpServletResponse response, int status,
+  static void writeProblem(jakarta.servlet.http.HttpServletResponse response, int status,
                                    String type, String title, String detail) throws java.io.IOException {
     response.setStatus(status);
     response.setContentType("application/problem+json");
-    response.getWriter().write(String.format(
-        "{\"type\":\"%s%s\",\"title\":\"%s\",\"status\":%d,\"detail\":\"%s\"}",
-        com.jizza.engine.api.error.JizzaException.TYPE_BASE, type, title, status,
-        detail == null ? "" : detail.replace("\"", "'")));
+    // Built with the JSON writer, so a backslash or control character in the detail is escaped.
+    response.getWriter().write(com.jizza.engine.api.util.Json.write(com.jizza.engine.api.util.Json.obj()
+        .put("type", com.jizza.engine.api.error.JizzaException.TYPE_BASE + type)
+        .put("title", title).put("status", status).put("detail", detail == null ? "" : detail)));
   }
 
   static CorsConfigurationSource corsSource(SecurityProperties props) {

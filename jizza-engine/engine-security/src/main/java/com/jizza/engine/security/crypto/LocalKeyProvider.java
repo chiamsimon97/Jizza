@@ -7,7 +7,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.EnumSet;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -42,9 +47,16 @@ public class LocalKeyProvider implements KeyProvider {
   public LocalKeyProvider(SecurityProperties props) {
     if (props.getKeystorePath() != null && !props.getKeystorePath().isBlank()) {
       activeKeyId = loadFromKeystore(props);
-    } else if (props.getMasterKeyFile() != null && !props.getMasterKeyFile().isBlank()) {
+    } else if (hasFile(props) && (Files.exists(Path.of(props.getMasterKeyFile())) || !hasEnvKey(props))) {
+      if (hasEnvKey(props)) {
+        log.warn("Both a master key file ({}) and JIZZA_MASTER_KEY are set; the key file is used and "
+            + "the environment key is ignored.", props.getMasterKeyFile());
+      }
       activeKeyId = loadFromFile(Path.of(props.getMasterKeyFile()));
-    } else if (props.getMasterKey() != null && !props.getMasterKey().isBlank()) {
+    } else if (hasEnvKey(props)) {
+      // The key file is only a default location and does not exist yet: the key the operator
+      // supplied is used rather than silently minting a new one beside it, which would leave
+      // everything written under the environment key unreadable.
       if (!props.isAllowEnvMasterKey()) {
         throw new IllegalStateException(
             "An environment-supplied master key is dev-only; configure jizza.security.keystore-path "
@@ -59,6 +71,14 @@ public class LocalKeyProvider implements KeyProvider {
           "No master key configured. Set jizza.security.keystore-path, master-key-file, or "
               + "(development only) JIZZA_MASTER_KEY. See README.md.");
     }
+  }
+
+  private static boolean hasFile(SecurityProperties props) {
+    return props.getMasterKeyFile() != null && !props.getMasterKeyFile().isBlank();
+  }
+
+  private static boolean hasEnvKey(SecurityProperties props) {
+    return props.getMasterKey() != null && !props.getMasterKey().isBlank();
   }
 
   @Override
@@ -98,8 +118,16 @@ public class LocalKeyProvider implements KeyProvider {
         var entry = ks.getKey(alias, password);
         if (entry instanceof SecretKey sk) {
           keys.put(alias, sk);
-          if (active == null || alias.compareTo(active) > 0) active = alias;
+          if (active == null || newerAlias(alias, active)) active = alias;
         }
+      }
+      String chosen = props.getKeystoreActiveAlias();
+      if (chosen != null && !chosen.isBlank()) {
+        if (!keys.containsKey(chosen)) {
+          throw new IllegalStateException("Keystore " + path + " has no secret key '" + chosen
+              + "' (jizza.security.keystore-active-alias)");
+        }
+        active = chosen;
       }
       if (active == null) {
         throw new IllegalStateException("Keystore " + path + " has no secret key with alias prefix "
@@ -116,6 +144,7 @@ public class LocalKeyProvider implements KeyProvider {
   private String loadFromFile(Path path) {
     try {
       if (!Files.exists(path)) generate(path);
+      else tightenPermissions(path);
       Properties p = new Properties();
       try (InputStream in = Files.newInputStream(path)) {
         p.load(in);
@@ -140,27 +169,80 @@ public class LocalKeyProvider implements KeyProvider {
 
   /** First run on a fresh machine: mint a key at 0600 rather than making the operator do it. */
   private void generate(Path path) throws Exception {
-    Files.createDirectories(path.toAbsolutePath().getParent());
+    Path dir = path.toAbsolutePath().getParent();
+    if (!Files.exists(dir)) {
+      try {
+        Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(
+            PosixFilePermissions.fromString("rwx------")));
+      } catch (UnsupportedOperationException e) {
+        Files.createDirectories(dir);
+      }
+    }
     KeyGenerator gen = KeyGenerator.getInstance("AES");
     gen.init(256, SecureRandom.getInstanceStrong());
     Properties p = new Properties();
     p.setProperty(ACTIVE, "k1");
     p.setProperty("k1", Base64.getEncoder().encodeToString(gen.generateKey().getEncoded()));
-    try (OutputStream out = Files.newOutputStream(path)) {
+    // Created owner-only from the start, so there is no moment when the key is readable by others;
+    // CREATE_NEW refuses to write over a file that appeared in the meantime.
+    try (OutputStream out = Channels.newOutputStream(createOwnerOnly(path))) {
       p.store(out, "Jizza master keys — keep this file out of the repository and off backups you "
           + "would not trust with every stored credential.");
     }
-    restrictPermissions(path);
     log.warn("Generated a new master key at {}. Back it up: without it every stored credential "
         + "becomes unreadable.", path);
   }
 
-  private void restrictPermissions(Path path) throws IOException {
+  private static SeekableByteChannel createOwnerOnly(Path path) throws IOException {
+    Set<StandardOpenOption> options = Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
     try {
-      Files.setPosixFilePermissions(path,
-          Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-    } catch (UnsupportedOperationException ignored) {
+      return Files.newByteChannel(path, options,
+          PosixFilePermissions.asFileAttribute(Set.of(PosixFilePermission.OWNER_READ,
+              PosixFilePermission.OWNER_WRITE)));
+    } catch (UnsupportedOperationException e) {
       // Non-POSIX filesystem; the operator owns file permissions there.
+      return Files.newByteChannel(path, options);
     }
   }
+
+  /**
+   * A key file others can read is made owner-only again, with a warning, rather than refusing to
+   * start: an existing install keeps working and is no longer exposed.
+   */
+  static void tightenPermissions(Path path) {
+    try {
+      Set<PosixFilePermission> perms = Files.getPosixFilePermissions(path);
+      Set<PosixFilePermission> loose = EnumSet.of(PosixFilePermission.GROUP_READ,
+          PosixFilePermission.GROUP_WRITE, PosixFilePermission.GROUP_EXECUTE,
+          PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_WRITE,
+          PosixFilePermission.OTHERS_EXECUTE);
+      loose.retainAll(perms);
+      if (loose.isEmpty()) return;
+      Files.setPosixFilePermissions(path,
+          EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+      log.warn("The master key file {} was readable by other users ({}); it is now owner-only (0600).",
+          path, PosixFilePermissions.toString(perms));
+    } catch (UnsupportedOperationException e) {
+      // Non-POSIX filesystem; the operator owns file permissions there.
+    } catch (IOException e) {
+      log.warn("Could not check or tighten the permissions of the master key file {}: {}", path,
+          e.getMessage());
+    }
+  }
+
+  /**
+   * Whether keystore alias {@code a} is newer than {@code b}: aliases are compared by the number
+   * they end in, so jizza-master10 is newer than jizza-master9.
+   */
+  static boolean newerAlias(String a, String b) {
+    java.util.regex.Matcher ma = TRAILING_NUMBER.matcher(a);
+    java.util.regex.Matcher mb = TRAILING_NUMBER.matcher(b);
+    if (ma.matches() && mb.matches() && ma.group(1).equals(mb.group(1))) {
+      return new java.math.BigInteger(ma.group(2)).compareTo(new java.math.BigInteger(mb.group(2))) > 0;
+    }
+    return a.compareTo(b) > 0;
+  }
+
+  private static final java.util.regex.Pattern TRAILING_NUMBER =
+      java.util.regex.Pattern.compile("(.*?)(\\d+)");
 }

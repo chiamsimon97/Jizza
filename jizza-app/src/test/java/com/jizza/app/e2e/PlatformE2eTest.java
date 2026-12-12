@@ -1,6 +1,7 @@
 package com.jizza.app.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jizza.engine.api.dto.AgentDto;
@@ -69,6 +70,7 @@ class PlatformE2eTest extends E2eSupport {
   @Autowired private NotificationProperties notificationProps;
   @Autowired private EscalationSweeper sweeper;
   @Autowired private AuditLogRepository auditEntries;
+  @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
   @Autowired private UserRepository users;
   @Autowired private KnowledgeEntryRepository knowledge;
   @Autowired private WorkflowRepository workflows;
@@ -322,11 +324,21 @@ class PlatformE2eTest extends E2eSupport {
     assertThat(intact.json().path("intact").asBoolean()).as(intact.body()).isTrue();
     assertThat(intact.json().path("entries").asLong()).isGreaterThan(3);
 
-    // Rewrite history the way someone with database access would.
     var entries = auditEntries.findByUserIdOrderBySeqAsc(userId);
     var tampered = entries.get(entries.size() / 2);
-    tampered.setAction("something.else");
-    auditEntries.saveAndFlush(tampered);
+
+    // The table refuses a plain rewrite (V141)...
+    assertThatThrownBy(() -> jdbc.update("update audit_log set action = 'something.else' where id = ?",
+        tampered.getId())).hasStackTraceContaining("audit_log is append-only");
+
+    // ...so rewrite history the way someone who can switch the guard off would, and the chain still
+    // finds it.
+    jdbc.execute("alter table audit_log disable trigger audit_log_no_update");
+    try {
+      jdbc.update("update audit_log set action = 'something.else' where id = ?", tampered.getId());
+    } finally {
+      jdbc.execute("alter table audit_log enable trigger audit_log_no_update");
+    }
 
     var broken = api.get("/api/activity/verify");
     assertThat(broken.json().path("intact").asBoolean()).isFalse();

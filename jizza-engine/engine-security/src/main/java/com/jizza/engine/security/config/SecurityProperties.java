@@ -14,6 +14,11 @@ public class SecurityProperties {
   private String keystorePath;
   private String keystorePassword;
   private String keystoreAlias = "jizza-master";
+  /**
+   * The keystore alias new values are written under. Blank picks the alias ending in the highest
+   * number (jizza-master10 after jizza-master9).
+   */
+  private String keystoreActiveAlias;
 
   /** Dev-only fallback: a base64 master key supplied through the environment. */
   private String masterKey;
@@ -186,6 +191,8 @@ public class SecurityProperties {
   public void setKeystorePassword(String v) { this.keystorePassword = v; }
   public String getKeystoreAlias() { return keystoreAlias; }
   public void setKeystoreAlias(String v) { this.keystoreAlias = v; }
+  public String getKeystoreActiveAlias() { return keystoreActiveAlias; }
+  public void setKeystoreActiveAlias(String v) { this.keystoreActiveAlias = v; }
   public String getMasterKey() { return masterKey; }
   public void setMasterKey(String v) { this.masterKey = v; }
   public boolean isAllowEnvMasterKey() { return allowEnvMasterKey; }

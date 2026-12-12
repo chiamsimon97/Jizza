@@ -85,9 +85,14 @@ public class VoiceTranscriber implements VoiceInput {
         HttpStatus.BAD_REQUEST, "voice-no-provider", "Voice needs a key",
         "To speak in your own language, connect OpenAI, Google Gemini or OpenRouter under Settings, AI models."));
     String provider = entity.getProvider();
-    String key = encryption.decryptString(entity.getApiKey());
+    String key = encryption.decryptString(entity.getApiKey(), ModelProviders.keyContext(entity));
     String base = OpenAiCompatibleLlmClient.trimSlash(entity.getBaseUrl() == null || entity.getBaseUrl().isBlank()
         ? OpenAiCompatibleLlmClient.defaultBaseUrl(provider) : entity.getBaseUrl());
+    // The person may have given their own address; never link-local or the metadata address, and
+    // the lookup made when connecting is held to the same rule.
+    ModelProviders.checkAddress(base);
+    String usual = OpenAiCompatibleLlmClient.defaultBaseUrl(provider);
+    boolean ownAddress = usual == null || !base.equals(OpenAiCompatibleLlmClient.trimSlash(usual));
     RestClient http = RestClient.builder()
         .requestFactory(AnthropicLlmClient.requestFactory(Duration.ofSeconds(60)))
         .defaultHeader("Authorization", "Bearer " + key)
@@ -104,10 +109,13 @@ public class VoiceTranscriber implements VoiceInput {
           : status == 429 ? "it is busy or your credit ran out" : "it answered " + status;
       throw new JizzaException(HttpStatus.BAD_GATEWAY, "voice-provider-failed", "Couldn't hear that",
           ModelProviders.kind(provider).name() + " couldn't turn the recording into text: " + why + ". "
-              + Redaction.scrub(abbreviate(e.getResponseBodyAsString())));
+              // What a server at an address of the person's own choosing answered is not shown, so
+              // this cannot be used to read whatever that address serves.
+              + (ownAddress ? "" : Redaction.scrub(abbreviate(e.getResponseBodyAsString()))));
     } catch (RuntimeException e) {
       throw new JizzaException(HttpStatus.BAD_GATEWAY, "voice-provider-failed", "Couldn't hear that",
-          "Could not reach " + ModelProviders.kind(provider).name() + ": " + e.getMessage());
+          "Could not reach " + ModelProviders.kind(provider).name()
+              + (ownAddress ? "." : ": " + e.getMessage()));
     }
     return new Heard(clean(text), provider);
   }
