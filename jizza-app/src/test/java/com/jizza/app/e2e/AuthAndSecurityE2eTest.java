@@ -235,7 +235,12 @@ class AuthAndSecurityE2eTest extends E2eSupport {
 
     var stepUp = api.post("/api/auth/step-up", Map.of("password", PASSWORD));
     assertThat(stepUp.ok()).as("step-up: %s", stepUp.body()).isTrue();
-    assertThat(api.post("/api/auth/mfa/setup", null).ok()).isTrue();
+    // The password alone does not swap the second factor: the current authenticator must agree.
+    var withoutCode = api.post("/api/auth/mfa/setup", null);
+    assertThat(withoutCode.ok()).as(withoutCode.body()).isFalse();
+    assertThat(withoutCode.problemType()).endsWith("mfa-current-code");
+    var replaced = api.post("/api/auth/mfa/setup", Map.of("currentCode", freshCode(secret)));
+    assertThat(replaced.ok()).as("replace: %s", replaced.body()).isTrue();
   }
 
   @Test
