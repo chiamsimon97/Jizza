@@ -329,7 +329,7 @@ class PlatformE2eTest extends E2eSupport {
 
     // The table refuses a plain rewrite (V141)...
     assertThatThrownBy(() -> jdbc.update("update audit_log set action = 'something.else' where id = ?",
-        tampered.getId())).hasMessageContaining("append-only");
+        tampered.getId())).hasStackTraceContaining("audit_log is append-only");
 
     // ...so rewrite history the way someone who can switch the guard off would, and the chain still
     // finds it.
