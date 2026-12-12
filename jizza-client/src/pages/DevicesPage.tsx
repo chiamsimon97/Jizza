@@ -220,6 +220,16 @@ function AgentDetailsDialog({ device, onClose }: { device: Device; onClose: () =
         <DetailRow label="Created by">{device.createdByEmail ?? (device.ownerUserId === null ? 'Enrollment token' : '—')}</DetailRow>
         <DetailRow label="Created at">{stamp(device.createdAt)}</DetailRow>
         <DetailRow label="Last seen">{device.online ? 'Now' : ago(device.lastSeenAt)}</DetailRow>
+        {device.signInApprovalFrom && (
+          <DetailRow label="Sign-in approvals">
+            <span className="font-normal text-gray-700 dark:text-gray-300">
+              A newly paired device can approve sign-ins from {stamp(device.signInApprovalFrom)}. If you paired it yourself,{' '}
+              <button type="button" className="text-brand-600 underline hover:text-brand-700 dark:text-brand-400"
+                onClick={() => run(() => devicesApi.confirm(device.id), 'Confirmed. It can approve sign-ins now.')}>confirm it now</button>.
+              If you didn't, unregister it.
+            </span>
+          </DetailRow>
+        )}
         <DetailRow label="Auto-update">
           <Switch checked={device.autoUpdate} label="Auto-update"
             onChange={on => run(() => devicesApi.update(device.id, { autoUpdate: on }),

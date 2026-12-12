@@ -8,10 +8,13 @@ import com.jizza.engine.devices.broker.CommandBroker;
 import com.jizza.engine.devices.config.DeviceProperties;
 import com.jizza.engine.devices.protocol.Protocol;
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -24,21 +27,29 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *
  * <p>A device signs in with its access token, either as {@code Authorization: Bearer} on the
  * handshake or in its first message, a {@code hello} whose body carries {@code token}. Until then
- * nothing else is accepted, and a socket that does not sign in within ten seconds is closed.
+ * nothing else is accepted, and a socket that does not sign in within
+ * {@code jizza.devices.socket-sign-in-timeout} (15 seconds) is closed, even if it never sends a
+ * frame. A signed-in socket that goes quiet for {@code jizza.devices.socket-idle-timeout} (five
+ * minutes, many missed heartbeats) is closed too, so silent sockets cannot pile up.
  */
 @Component
 public class DeviceWebSocketHandler extends TextWebSocketHandler {
 
   private static final Logger log = LoggerFactory.getLogger(DeviceWebSocketHandler.class);
   static final String CALLER = "jizza.device.caller";
-  private static final long SIGN_IN_WINDOW_MS = 10_000;
+  private static final String OPENED_AT = "openedAt";
+  private static final String HEARD_AT = "heardAt";
   /** Close code for "sign in again" (application range). */
   static final CloseStatus UNAUTHORIZED = new CloseStatus(4401, "unauthorized");
+  /** Close code for a signed-in socket that went quiet; the device simply reconnects. */
+  static final CloseStatus IDLE = new CloseStatus(4408, "idle");
 
   private final DeviceAgentGateway gateway;
   private final CommandBroker broker;
   private final DeviceHub hub;
   private final DeviceProperties props;
+  /** Every open socket on this node, so silent ones can be found and closed. */
+  private final Map<String, WebSocketSession> open = new ConcurrentHashMap<>();
 
   public DeviceWebSocketHandler(DeviceAgentGateway gateway, CommandBroker broker, DeviceHub hub,
                                 DeviceProperties props) {
@@ -51,6 +62,10 @@ public class DeviceWebSocketHandler extends TextWebSocketHandler {
   @Override
   public void afterConnectionEstablished(WebSocketSession session) {
     session.setTextMessageSizeLimit(props.getMaxMessageBytes());
+    long now = System.currentTimeMillis();
+    session.getAttributes().put(OPENED_AT, now);
+    session.getAttributes().put(HEARD_AT, now);
+    open.put(session.getId(), session);
     String header = session.getHandshakeHeaders().getFirst(HttpHeaders.AUTHORIZATION);
     if (header != null && header.startsWith("Bearer ")) {
       try {
@@ -60,11 +75,41 @@ public class DeviceWebSocketHandler extends TextWebSocketHandler {
         return;
       }
     }
-    session.getAttributes().put("openedAt", System.currentTimeMillis());
+  }
+
+  /**
+   * Closes sockets on this node that never signed in within the sign-in timeout, and signed-in ones
+   * that have sent nothing for the idle timeout. Runs every few seconds on each node.
+   */
+  @Scheduled(fixedDelayString = "${jizza.devices.socket-check-interval:PT5S}")
+  public void closeSilentSockets() {
+    closeSilentSockets(System.currentTimeMillis());
+  }
+
+  void closeSilentSockets(long now) {
+    long signIn = props.getSocketSignInTimeout().toMillis();
+    long idle = props.getSocketIdleTimeout().toMillis();
+    for (WebSocketSession session : open.values()) {
+      if (!session.isOpen()) {
+        open.remove(session.getId());
+        continue;
+      }
+      Map<String, Object> attrs = session.getAttributes();
+      if (attrs.get(CALLER) == null) {
+        if (now - (long) attrs.getOrDefault(OPENED_AT, 0L) > signIn) {
+          closeQuietly(session, UNAUTHORIZED);
+          open.remove(session.getId());
+        }
+      } else if (now - (long) attrs.getOrDefault(HEARD_AT, 0L) > idle) {
+        closeQuietly(session, IDLE);
+        open.remove(session.getId());
+      }
+    }
   }
 
   @Override
   protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
+    session.getAttributes().put(HEARD_AT, System.currentTimeMillis());
     JsonNode envelope;
     try {
       envelope = Json.mapper().readTree(message.getPayload());
@@ -76,8 +121,9 @@ public class DeviceWebSocketHandler extends TextWebSocketHandler {
     if (caller == null) {
       boolean hello = Protocol.HELLO.equals(envelope.path("type").asText());
       String token = envelope.path("body").path("token").asText(null);
-      long openedAt = (long) session.getAttributes().getOrDefault("openedAt", 0L);
-      if (!hello || token == null || System.currentTimeMillis() - openedAt > SIGN_IN_WINDOW_MS) {
+      long openedAt = (long) session.getAttributes().getOrDefault(OPENED_AT, 0L);
+      if (!hello || token == null
+          || System.currentTimeMillis() - openedAt > props.getSocketSignInTimeout().toMillis()) {
         send(session, Protocol.error(null, envelope.path("id").asText(null),
             Protocol.Errors.UNAUTHORIZED, "Sign in first: send hello with your access token"));
         closeQuietly(session, UNAUTHORIZED);
@@ -147,6 +193,7 @@ public class DeviceWebSocketHandler extends TextWebSocketHandler {
 
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+    open.remove(session.getId());
     Object deviceId = session.getAttributes().get("channelDevice");
     if (deviceId instanceof UUID id) {
       // Only forget the channel if it is still this session's; a newer socket may have replaced it.

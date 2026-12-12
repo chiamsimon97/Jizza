@@ -18,6 +18,8 @@ public interface DeviceCommandRepository extends JpaRepository<DeviceCommandEnti
   List<DeviceCommandEntity> findByRunIdAndStatusIn(UUID runId, Collection<String> statuses);
   List<DeviceCommandEntity> findByUserIdAndStatusIn(UUID userId, Collection<String> statuses);
   List<DeviceCommandEntity> findByDeviceIdOrderByCreatedAtDesc(UUID deviceId, Pageable page);
+  List<DeviceCommandEntity> findByDeviceIdAndUserIdOrderByCreatedAtDesc(UUID deviceId, UUID userId,
+                                                                       Pageable page);
   long countByWorkspaceIdAndCreatedAtAfter(UUID workspaceId, Instant after);
 
   @Query("select c from DeviceCommandEntity c where c.status in :statuses and c.deadlineAt < :now")

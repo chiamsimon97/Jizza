@@ -121,4 +121,56 @@ class MessageSignaturesTest {
     assertThat(signatures.check(deviceId,
         envelope("m3", NOW.minusSeconds(3600), "p256:x"))).isEqualTo(Verdict.ACCEPT);
   }
+
+  /** JZ-48: a full cache refuses new messages instead of forgetting ids still inside their window. */
+  @Test
+  void aFullReplayCacheRefusesNewMessagesRatherThanForgettingLiveIds() {
+    when(registry.verifySignature(any(), anyString(), anyString())).thenReturn(true);
+    props.setReplayCacheCapacity(3);
+    for (String id : new String[] {"m1", "m2", "m3"}) {
+      assertThat(signatures.check(deviceId, envelope(id, NOW, "p256:x"))).isEqualTo(Verdict.ACCEPT);
+    }
+    assertThat(signatures.check(deviceId, envelope("m4", NOW, "p256:x")))
+        .isEqualTo(Verdict.REFUSE_BUSY);
+    // The first message is still remembered, so replaying it is caught.
+    assertThat(signatures.check(deviceId, envelope("m1", NOW, "p256:x")))
+        .isEqualTo(Verdict.REPLAY);
+  }
+
+  @Test
+  void idsAreForgottenOnlyOnceTheirWindowHasClosed() {
+    when(registry.verifySignature(any(), anyString(), anyString())).thenReturn(true);
+    props.setReplayCacheCapacity(2);
+    Instant[] now = {NOW};
+    Clock clock = new Clock() {
+      @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+      @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+      @Override public Instant instant() { return now[0]; }
+    };
+    MessageSignatures moving = new MessageSignatures(registry, devices, props, clock);
+    Instant old = NOW.minus(MessageSignatures.MAX_AGE).plusSeconds(30);
+    assertThat(moving.check(deviceId, envelope("m1", old, "p256:x"))).isEqualTo(Verdict.ACCEPT);
+    assertThat(moving.check(deviceId, envelope("m2", NOW, "p256:x"))).isEqualTo(Verdict.ACCEPT);
+    assertThat(moving.check(deviceId, envelope("m3", NOW, "p256:x")))
+        .isEqualTo(Verdict.REFUSE_BUSY);
+
+    // A minute later m1's window has closed (it would be refused as stale), so it is forgotten.
+    now[0] = NOW.plusSeconds(60);
+    moving.sweep();
+    assertThat(moving.remembered()).isEqualTo(1);
+    assertThat(moving.check(deviceId, envelope("m3", NOW, "p256:x"))).isEqualTo(Verdict.ACCEPT);
+  }
+
+  @Test
+  void aDeviceOnAProtocolThatSignsMustSignFromItsFirstMessage() {
+    device.setProtocolVersion(props.getSignedFromProtocol());
+    assertThat(signatures.check(deviceId, envelope("m1", NOW, null)))
+        .isEqualTo(Verdict.REFUSE_UNSIGNED);
+  }
+
+  @Test
+  void aVersionOneDeviceThatNeverSignedIsStillAccepted() {
+    device.setProtocolVersion(1);
+    assertThat(signatures.check(deviceId, envelope("m1", NOW, null))).isEqualTo(Verdict.ACCEPT);
+  }
 }

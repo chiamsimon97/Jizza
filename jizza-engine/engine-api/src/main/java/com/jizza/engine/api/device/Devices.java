@@ -66,6 +66,14 @@ public interface Devices {
   PairingCode startPairing(UUID userId, UUID workspaceId, String serverUrl);
 
   /**
+   * The owner vouches for a newly paired device, so it may approve smart sign-ins before its
+   * probation ends (JZ-03). Doing it again changes nothing.
+   */
+  default DeviceDto confirm(UUID deviceId) {
+    throw new UnsupportedOperationException("confirm");
+  }
+
+  /**
    * Download links for the agent app by platform and architecture, such as {@code macos-arm64};
    * a platform with no link has no published installer yet.
    */

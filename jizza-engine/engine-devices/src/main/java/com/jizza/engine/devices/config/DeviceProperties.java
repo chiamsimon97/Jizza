@@ -11,9 +11,28 @@ public class DeviceProperties {
 
   /** How often devices send a heartbeat; three missed ones mark a device offline. */
   private Duration heartbeat = Duration.ofSeconds(30);
+  /** A device socket that has not signed in by then is closed. */
+  private Duration socketSignInTimeout = Duration.ofSeconds(15);
+  /**
+   * A signed-in device socket that sends nothing for this long is closed. Devices send a heartbeat
+   * at least every {@link #heartbeat} (the browser agent every 20 seconds), so this is ten missed
+   * beats; the device reconnects on its own if it is still alive.
+   */
+  private Duration socketIdleTimeout = Duration.ofMinutes(5);
   /** How long an access token from a challenge sign-in lasts. */
   private Duration tokenTtl = Duration.ofMinutes(15);
   private Duration pairingTtl = Duration.ofMinutes(10);
+  /**
+   * Digits in a pairing code, 6 to 10. Six for now, because the agent apps already installed accept
+   * only six-digit codes. Raise it to 8 (JZ-03: a guessed code is then a hundred times less likely
+   * to hit) once the apps that accept 6 to 10 digits have shipped.
+   */
+  private int pairingCodeDigits = 6;
+  /**
+   * How long a newly paired personal device cannot approve a smart sign-in, unless its owner
+   * confirms it in Settings > Devices first (JZ-03). Zero turns the probation off.
+   */
+  private Duration signInProbation = Duration.ofHours(24);
   private Duration challengeTtl = Duration.ofMinutes(1);
   /** The longest a long poll is held open. */
   private Duration maxPollWait = Duration.ofSeconds(25);
@@ -31,6 +50,17 @@ public class DeviceProperties {
    * an older Android app approving until it signs its messages.
    */
   private boolean allowUnsignedAnswerApprovals = false;
+  /**
+   * Devices that speak this protocol version or newer must sign every message from the first one
+   * (JZ-48). Version 1 apps (the phone apps today) do not all sign, so this starts at 2.
+   */
+  private int signedFromProtocol = 2;
+  /**
+   * The most signed message ids remembered at once, to spot replays inside the acceptance window.
+   * When it is full of ids still inside their window, new signed messages are refused for a
+   * moment (the device retries) rather than forgetting ids early, which would let a replay in.
+   */
+  private int replayCacheCapacity = 200_000;
   /** The longest time limit a command may be given. */
   private Duration maxCommandTimeout = Duration.ofHours(24);
   private int maxQueuedPerDevice = 100;
@@ -53,10 +83,22 @@ public class DeviceProperties {
 
   public Duration getHeartbeat() { return heartbeat; }
   public void setHeartbeat(Duration heartbeat) { this.heartbeat = heartbeat; }
+  public Duration getSocketSignInTimeout() { return socketSignInTimeout; }
+  public void setSocketSignInTimeout(Duration value) { this.socketSignInTimeout = value; }
+  public Duration getSocketIdleTimeout() { return socketIdleTimeout; }
+  public void setSocketIdleTimeout(Duration value) { this.socketIdleTimeout = value; }
   public Duration getTokenTtl() { return tokenTtl; }
   public void setTokenTtl(Duration tokenTtl) { this.tokenTtl = tokenTtl; }
   public Duration getPairingTtl() { return pairingTtl; }
   public void setPairingTtl(Duration pairingTtl) { this.pairingTtl = pairingTtl; }
+  public int getPairingCodeDigits() { return pairingCodeDigits; }
+  public void setPairingCodeDigits(int value) { this.pairingCodeDigits = value; }
+  public Duration getSignInProbation() { return signInProbation; }
+  public void setSignInProbation(Duration value) { this.signInProbation = value; }
+  public int getSignedFromProtocol() { return signedFromProtocol; }
+  public void setSignedFromProtocol(int value) { this.signedFromProtocol = value; }
+  public int getReplayCacheCapacity() { return replayCacheCapacity; }
+  public void setReplayCacheCapacity(int value) { this.replayCacheCapacity = value; }
   public Duration getChallengeTtl() { return challengeTtl; }
   public void setChallengeTtl(Duration challengeTtl) { this.challengeTtl = challengeTtl; }
   public Duration getMaxPollWait() { return maxPollWait; }

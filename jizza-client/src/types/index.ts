@@ -1728,6 +1728,11 @@ export interface Device {
   createdBy: string | null
   createdByEmail: string | null
   updatedAt: string
+  /**
+   * For a newly paired personal device: when it may start approving sign-ins (its probation ends).
+   * Absent or null once it may, or for a shared machine.
+   */
+  signInApprovalFrom?: string | null
 }
 
 export interface DeviceItem { id: string; name: string; description?: string }

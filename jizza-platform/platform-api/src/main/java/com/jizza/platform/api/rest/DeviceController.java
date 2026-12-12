@@ -9,7 +9,9 @@ import com.jizza.engine.api.enums.ActionType;
 import com.jizza.engine.api.error.ValidationException;
 import com.jizza.engine.api.util.RequiresPermission;
 import com.jizza.engine.api.util.StepUpRequired;
+import com.jizza.engine.security.session.CurrentUser;
 import com.jizza.engine.security.session.CurrentWorkspace;
+import com.jizza.engine.security.session.SessionService;
 import com.jizza.platform.api.rest.dto.Responses;
 import com.jizza.platform.usecase.device.DeviceUseCase;
 import java.util.List;
@@ -53,10 +55,13 @@ public class DeviceController {
 
   private final DeviceUseCase devices;
   private final String publicUrl;
+  private final SessionService sessions;
 
   public DeviceController(DeviceUseCase devices,
-                          @Value("${jizza.devices.public-url:}") String publicUrl) {
+                          @Value("${jizza.devices.public-url:}") String publicUrl,
+                          SessionService sessions) {
     this.devices = devices;
+    this.sessions = sessions;
     this.publicUrl = publicUrl;
   }
 
@@ -79,7 +84,7 @@ public class DeviceController {
     return devices.get(CurrentWorkspace.access(), id);
   }
 
-  /** A six-digit code and a QR code for the app, valid for ten minutes and used once. */
+  /** A pairing code (six digits by default) and a QR code, valid for ten minutes, used once. */
   @RequiresPermission(Permissions.DEVICE_PAIR)
   @PostMapping("/pairings")
   @StepUpRequired
@@ -111,9 +116,11 @@ public class DeviceController {
       // Shell widens what the device can be told to do, so it goes through the step-up route.
       throw new ValidationException("Turn shell actions on with the device's Shell switch");
     }
+    // Unblocking an action loosens the device's guardrails, so that needs a fresh step-up.
     return devices.update(CurrentWorkspace.access(), id,
         new Devices.DeviceChanges(changes.name(), changes.tags(), changes.shellEnabled(),
-            changes.blockedActions(), null, changes.autoUpdate()));
+            changes.blockedActions(), null, changes.autoUpdate()),
+        () -> sessions.stepUpFresh(CurrentUser.sessionId()));
   }
 
   /**
@@ -137,7 +144,8 @@ public class DeviceController {
   @StepUpRequired
   public DeviceDto enableShell(@PathVariable UUID id) {
     return devices.update(CurrentWorkspace.access(), id,
-        new Devices.DeviceChanges(null, null, true, null, null, null));
+        new Devices.DeviceChanges(null, null, true, null, null, null),
+        () -> sessions.stepUpFresh(CurrentUser.sessionId()));
   }
 
   public record PhoneAccessBody(com.jizza.engine.api.device.PhoneAccess access) {}
@@ -158,6 +166,17 @@ public class DeviceController {
       throw new com.jizza.engine.api.error.ValidationException("Choose read, approve or full");
     }
     return new PhoneAccessBody(devices.setPhoneAccess(CurrentWorkspace.access(), id, body.access()));
+  }
+
+  /**
+   * "Yes, I paired this": lets a newly paired device approve sign-ins before its 24-hour probation
+   * ends. It vouches for the device, so it needs step-up.
+   */
+  @RequiresPermission(Permissions.DEVICE_VIEW)
+  @PostMapping("/{id}/confirm")
+  @StepUpRequired
+  public DeviceDto confirm(@PathVariable UUID id) {
+    return devices.confirm(CurrentWorkspace.access(), id);
   }
 
   @RequiresPermission(Permissions.DEVICE_VIEW)

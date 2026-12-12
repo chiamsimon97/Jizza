@@ -149,6 +149,10 @@ public class AgentGatewayService implements DeviceAgentGateway {
         return Protocol.error(caller.deviceId(), replyTo, Protocol.Errors.EXPIRED,
             "The message is too old, or dated in the future");
       }
+      case REFUSE_BUSY -> {
+        return Protocol.error(caller.deviceId(), replyTo, Protocol.Errors.RATE_LIMITED,
+            "Too many messages to check right now; send it again in a minute");
+      }
       case REPLAY -> {
         // Already acted on (a resend after a lost ack, or a replay): confirm it, do nothing.
         return Protocol.ACKED.contains(type) ? Protocol.ack(caller.deviceId(), replyTo) : null;
@@ -402,6 +406,21 @@ public class AgentGatewayService implements DeviceAgentGateway {
         .filter(d -> com.jizza.engine.api.device.PhoneAccess.from(d.getPhoneAccess())
             .allows(com.jizza.engine.api.device.PhoneAccess.APPROVE))
         .map(d -> new Owned(d.getOwnerUserId(), d.getName()));
+  }
+
+  @Override
+  public boolean hasApprovalKey(Caller caller) {
+    return registry.hasApprovalKey(caller.deviceId());
+  }
+
+  @Override
+  public boolean verifyApproval(Caller caller, String text, String signature) {
+    return registry.verifyApproval(caller.deviceId(), text, signature);
+  }
+
+  @Override
+  public boolean mayApproveSignIn(Caller caller) {
+    return registry.mayApproveSignIn(caller.deviceId());
   }
 
   @Override
