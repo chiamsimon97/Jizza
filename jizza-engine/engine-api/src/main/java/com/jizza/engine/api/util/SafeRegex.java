@@ -51,6 +51,47 @@ public final class SafeRegex {
     return run(regex, text, false);
   }
 
+  /** Every match replaced, as {@link String#replaceAll} does ({@code $1} names a group). */
+  public static String replaceAll(String text, String regex, String replacement) {
+    return replace(text, regex, replacement, true);
+  }
+
+  /** The first match replaced, as {@link String#replaceFirst} does. */
+  public static String replaceFirst(String text, String regex, String replacement) {
+    return replace(text, regex, replacement, false);
+  }
+
+  /** The text split around matches, as {@link String#split(String)} does. */
+  public static String[] split(String text, String regex) {
+    validate(regex);
+    com.google.re2j.Pattern linear = linear(regex);
+    if (linear != null) {
+      String[] parts = linear.split(text);
+      // String.split drops trailing empty strings; RE2/J's split(text) does the same.
+      return parts;
+    }
+    return Pattern.compile(regex).split(new Deadline(text, System.nanoTime() + BUDGET_NANOS));
+  }
+
+  private static String replace(String text, String regex, String replacement, boolean all) {
+    validate(regex);
+    com.google.re2j.Pattern linear = linear(regex);
+    if (linear != null) {
+      com.google.re2j.Matcher m = linear.matcher(text);
+      return all ? m.replaceAll(replacement) : m.replaceFirst(replacement);
+    }
+    Matcher m = Pattern.compile(regex).matcher(new Deadline(text, System.nanoTime() + BUDGET_NANOS));
+    return all ? m.replaceAll(replacement) : m.replaceFirst(replacement);
+  }
+
+  private static com.google.re2j.Pattern linear(String regex) {
+    try {
+      return com.google.re2j.Pattern.compile(regex);
+    } catch (RuntimeException unsupported) {
+      return null;
+    }
+  }
+
   /**
    * Checks a pattern is valid, as {@link Pattern#compile} would.
    *

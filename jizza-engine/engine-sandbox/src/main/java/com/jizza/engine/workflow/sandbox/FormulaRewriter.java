@@ -48,11 +48,16 @@ public final class FormulaRewriter {
     functionCalls(tokens);
     for (int i = 0; i < tokens.size(); i++) {
       Token t = tokens.get(i);
-      if (t.kind != Kind.IDENT || !FUNCTIONS.contains(t.text)) continue;
+      if (t.kind != Kind.IDENT) continue;
+      boolean safeText = !FUNCTIONS.contains(t.text) && SafeText.METHODS.contains(t.text);
+      if (!FUNCTIONS.contains(t.text) && !safeText) continue;
       int open = next(tokens, i);
       if (open < 0 || !tokens.get(open).is("(")) continue;
       int before = prev(tokens, i);
       Token prior = before < 0 ? null : tokens.get(before);
+      // Java's regex methods on text are closed; a chained call to one runs re:<name> instead.
+      if (safeText && (prior == null || !prior.is("."))) continue;
+      String ns = safeText ? "re:" : "fmt:";
       if (prior != null && prior.is(":") && before == i - 1 && before > 0
           && tokens.get(before - 1).kind == Kind.IDENT) {
         continue; // already fmt:name(…)
@@ -65,7 +70,7 @@ public final class FormulaRewriter {
         int close = matching(tokens, open);
         boolean noArgs = close > 0 && next(tokens, open) == close;
         List<Token> replacement = new ArrayList<>();
-        replacement.add(new Token(Kind.IDENT, "fmt:" + t.text));
+        replacement.add(new Token(Kind.IDENT, ns + t.text));
         replacement.add(new Token(Kind.PUNCT, "("));
         replacement.addAll(receiver);
         if (!noArgs) replacement.add(new Token(Kind.PUNCT, ", "));

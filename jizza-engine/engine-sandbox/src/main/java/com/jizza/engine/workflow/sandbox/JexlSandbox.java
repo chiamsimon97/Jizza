@@ -126,7 +126,7 @@ public class JexlSandbox {
         .permissions(JexlPermissions.RESTRICTED.compose("com.jizza.engine.workflow.sandbox.*",
             "java.lang { String { repeat(); matches(); replaceAll(); replaceFirst(); split(); } }"))
         .arithmetic(new SandboxArithmetic(true))
-        .namespaces(java.util.Map.of("fmt", Formatters.class))
+        .namespaces(java.util.Map.of("fmt", Formatters.class, "re", SafeText.class))
         .strict(true)
         .silent(false)
         .safe(false)

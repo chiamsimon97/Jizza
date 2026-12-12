@@ -194,8 +194,15 @@ class JexlSandboxTest {
         () -> assertThat(sandbox.evaluate("'" + "a".repeat(40) + "!'.matches('(a+)+$')", Map.of())
             .asBoolean()).isFalse());
     assertThat(sandbox.evaluate("'aab'.matches('a+b')", Map.of()).asBoolean()).isTrue();
-    refuses("'abc'.replaceAll('b', 'x')");
-    refuses("'abc'.replaceFirst('b', 'x')");
+    // replaceAll and replaceFirst keep working for scripts, on the linear-time engine.
+    assertThat(sandbox.evaluate("'a1b22c'.replaceAll('[0-9]+', '-')", Map.of()).asText())
+        .isEqualTo("a-b-c");
+    assertThat(sandbox.evaluate("'abab'.replaceFirst('(a)b', '$1x')", Map.of()).asText())
+        .isEqualTo("axab");
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThat(sandbox.evaluate("'" + "a".repeat(40) + "!'.replaceAll('(a+)+$', 'x')",
+            Map.of()).asText()).endsWith("!"));
+    assertThat(sandbox.evaluate("'ab'.repeat(3)", Map.of()).asText()).isEqualTo("ababab");
   }
 
   @Test
