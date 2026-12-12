@@ -9,11 +9,11 @@ Status values: Not started, In progress, Blocked, Done.
 | ID | Task | Req | Mode | Pri | Milestone | Depends on | Acceptance | Verify | Size | Status | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T01 | Cut `release/R1_0_0` from `release/M4_0_0`, make it the default branch, run CI on pushes to it | all | Shared | P0 | M0 | D1, Hermes PR #262 merged | Branch exists; CI runs on every push to it | CI run link | S | In progress | Branch cut at 7fb8b367 (Hermes #262 merge) on 12 Dec 2026; CI push trigger added in #263; default branch switch pending |
-| T02 | Full test run on the tip (mvn with PostgreSQL, vitest, Playwright) and baseline report | all | Shared | P0 | M0 | T01 | RELEASE_TEST_REPORT.md lists every failure | Report | S | Not started | |
-| T03 | Fix the 4 date-dependent Vita tests (VitaMedicines, VitaSharing) | R14 | Personal | P1 | M1 | T02 | Tests pass on any date | Run with a fixed clock | S | Not started | |
+| T02 | Full test run on the tip (mvn with PostgreSQL, vitest, Playwright) and baseline report | all | Shared | P0 | M0 | T01 | RELEASE_TEST_REPORT.md lists every failure | Report | S | Done | 12 Dec 2026: server 2,846/0 failed, web 1,755 passed, Playwright 35/55 after B1; findings B1-B3 in RELEASE_TEST_REPORT.md |
+| T03 | Fix the 4 date-dependent Vita tests (VitaMedicines, VitaSharing) | R14 | Personal | P1 | M1 | T02 | Tests pass on any date | Run with a fixed clock | S | In progress | Pass on 12 Dec 2026 baseline; still to prove on other dates |
 | T04 | JZ review ledger: each of JZ-01 to JZ-60 fixed, accepted or open | R1 | Shared | P0 | M0 | Owner shares the private review, or confirms from it | No open critical or high | Ledger in RELEASE_TEST_REPORT.md | S | Not started | |
 | T05 | Close stale Jizza PRs #2, #6 to #10 | all | Shared | P2 | M0 | none | No open PR older than the release line | GitHub | S | Done | #2, #6, #7, #8, #9, #10 closed 12 Dec 2026 (reopen any if wanted) |
-| T06 | Switch matrix in `application-prod.yml` (section 4 of the plan) | R2 | Shared | P0 | M0 | D3 | Prod profile sets each switch; off areas show nothing | Boot with prod profile | S | Not started | |
+| T06 | Switch matrix in the `prod` profile of `application.yml` (section 4 of the plan) | R2 | Shared | P0 | M0 | D3 | Prod profile sets each switch; off areas show nothing | `ReleaseSwitchMatrixTest` | S | Done | `ReleaseSwitchMatrixTest` passes (2 tests) and fails if a value changes; PR #263 |
 | T07 | Personal journey Playwright test (8 steps, desktop and 390 px) | R3-R7 | Personal | P0 | M1 | T02 | Passes 3 runs in a row | CI | M | Not started | |
 | T08 | Organization journey test (12 steps, owner plus 2 members) | R8 | Org | P0 | M2 | T02 | Passes 3 runs in a row | CI | L | Not started | |
 | T09 | Family journey test (7 steps) | R12 | Family | P1 | M3 | T02 | Passes | CI | M | Not started | |
@@ -41,6 +41,10 @@ Status values: Not started, In progress, Blocked, Done.
 | T31 | Security re-check on the release candidate | R1 | Shared | P0 | M4 | all P0 | No new critical or high | /security-review + API sweeps | M | Not started | |
 | T32 | Release and rollback checklist, staging rehearsal | R11 | Shared | P0 | M4 | T25-T30 | Full deploy, smoke test and rollback done once on staging | Checklist signed off | S | Not started | |
 | T33 | Settle the Mac-only `jizza-client/src/auth/NotFamily.tsx` (commit with a test, or drop) | R12 | Family | P1 | M3 | Owner says whether it was intended | File in Git with a test, or removed from the Mac | Review | S | Not started | |
+| T34 | Early-access invitations for Individual accounts: with sign-up closed, only org and Family invitations can let a new person register, and the closed message says "This Jizza already has its owner" | R1 | Shared | P0 | M1 | D6 | Super Admin can invite a person to an Individual account; closed sign-up message fits a multi-user service | E2E | M | Not started | Found 12 Dec 2026 in `DefaultAuthService` while doing T06 |
+| T35 | Bring the Playwright suite up to date with the redesigned web app (finding B2) | R9 | Shared | P0 | M1 | T02 | All 55 existing browser tests pass on the tip; no test weakened or skipped | `npm run test:e2e` | M | Not started | 15 tests fail on old selectors and texts |
+| T36 | Fix phone-width overflow on Memory, Guardrails, Activity, Usage, Run history and the phone menu (finding B3) | R9 | Shared | P1 | M1 | T35 | Nothing wider than 390 px; responsive tests pass | `responsive.spec.ts` | S | Not started | Elements reach 414 to 585 px |
+| T37 | Stop the "unload is not allowed" console error from `sockjs-client` on current Chrome (finding B1) | R7 | Shared | P1 | M1 | T02 | No console error on any page; real-time updates still arrive and reconnect | Playwright + T15 | S | Not started | Hits every page |
 
 ## Owner actions the backlog waits on
 

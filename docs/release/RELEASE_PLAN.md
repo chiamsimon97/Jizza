@@ -163,7 +163,7 @@ Open: whether the Mac-only `jizza-client/src/auth/NotFamily.tsx` belongs in the 
 | Milestone | Tasks | Gate |
 | --- | --- | --- |
 | M0 Foundation | T01, T02, T04, T05, T06 | Plan approved; release branch with CI; baseline test report; switch matrix in prod config; no open critical or high security item |
-| M1 Personal ready | T03, T07, T14 to T19, T23, T24 | Personal journey green 3 runs in a row on desktop and 390 px; restart tests green |
+| M1 Personal ready | T03, T07, T14 to T19, T23, T24, T34 to T37 | Personal journey green 3 runs in a row on desktop and 390 px; restart tests green |
 | M2 Organization ready | T08, T10 to T13, T21 | Organization journey, bypass, offboarding, switching and privacy tests green |
 | M3 Family ready | T09, T33 | Family journey green; NotFamily settled |
 | M4 Hardening | T20, T22, T25 to T32 | Staging rehearsal done; security re-check clean; owner signs the release checklist |
