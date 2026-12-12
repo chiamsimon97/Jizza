@@ -100,6 +100,15 @@ public class BackgroundTaskService implements BackgroundTasks {
   }
 
   @Override
+  public boolean worksIn(UUID userId, UUID conversationId) {
+    if (userId == null || conversationId == null) return false;
+    Integer n = jdbc.queryForObject(
+        "select count(*) from background_tasks where user_id = ? and conversation_id = ?",
+        Integer.class, userId, conversationId);
+    return n != null && n > 0;
+  }
+
+  @Override
   public Task create(UUID userId, String title, String ask, List<String> parts, Integer maxMinutes,
                      Double spendLimit, UUID askedIn, boolean startNow) {
     String t = title == null ? "" : title.strip();

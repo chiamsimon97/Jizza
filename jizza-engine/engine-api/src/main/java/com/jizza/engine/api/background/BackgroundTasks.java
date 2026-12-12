@@ -35,4 +35,9 @@ public interface BackgroundTasks {
   Task resume(UUID userId, UUID taskId);
 
   Task stop(UUID userId, UUID taskId);
+
+  /** The chat a background task works its parts in: work there is already in the background. */
+  default boolean worksIn(UUID userId, UUID conversationId) {
+    return false;
+  }
 }

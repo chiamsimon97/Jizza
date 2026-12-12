@@ -190,6 +190,7 @@ function Step({ e }: { e: JobEvent }) {
             <p className="flex items-center gap-1 text-xs font-medium text-gray-700 dark:text-gray-200">
               {from} <ArrowRight className="h-3 w-3 text-gray-400" /> {to}
               {p.kind === 'failed' && <span className="text-red-500"> · couldn't finish</span>}
+              {p.kind === 'background' && <span className="text-gray-500"> · in the background, once you approve</span>}
             </p>
             <Quote text={p.text} />
           </div>

@@ -273,4 +273,48 @@ class DelegationToolProviderTest {
       assertThat(step.depth()).isEqualTo(1);
     });
   }
+
+  @Test
+  void aSpecialistsAnswerComesBackWithAStatusAndWhatIsLeft() {
+    org.mockito.Mockito.doReturn(new AgentResult(vita.getId(), "Vita",
+        "You slept 7 hours on average.\n\nStatus: partly done\nLeft: Tuesday has no data",
+        List.of(new ToolCall("1", "health_sleep", Json.obj())), false, 0, 0, null)).when(baseAgent).run(any());
+    var result = provider.invoke(jizza.getId(), new ToolCall("c", "delegate_to_specialist",
+        Json.obj().put("agent_key", "health").put("task", "sleep trend")));
+    assertThat(result.output().path("answer").asText()).isEqualTo("You slept 7 hours on average.");
+    assertThat(result.output().path("status").asText()).isEqualTo("partly");
+    assertThat(result.output().path("left").asText()).isEqualTo("Tuesday has no data");
+    assertThat(result.output().path("tools_used").get(0).asText()).isEqualTo("health_sleep");
+  }
+
+  @Test
+  void aLongHandOffInChatIsProposedAsBackgroundWorkInsteadOfRunningNow() {
+    var tasks = mock(com.jizza.engine.api.background.BackgroundTasks.class);
+    when(tasks.create(any(), any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        .thenAnswer(inv -> new com.jizza.engine.api.background.BackgroundTasks.Task(UUID.randomUUID(),
+            inv.getArgument(1), inv.getArgument(2), "proposed", List.of(), 120, 2.0, 0, 0, null, null, null,
+            null, null, null, null));
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<com.jizza.engine.api.background.BackgroundTasks> provided =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provided.getIfAvailable()).thenReturn(tasks);
+    provider.setBackground(provided);
+    assertThat(provider.toolsFor(jizza.getId()).get(0).inputSchema().path("properties").has("in_background")).isTrue();
+
+    var chat = com.jizza.engine.api.chat.ChatScope.Scope.main(userId, UUID.randomUUID(), jizza.getId(), false);
+    var call = new ToolCall("c", "delegate_to_specialist", Json.obj().put("agent_key", "health")
+        .put("task", "go through two years of sleep data").put("in_background", true));
+    var result = com.jizza.engine.api.chat.ChatScope.run(chat, () -> provider.invoke(jizza.getId(), call));
+    assertThat(result.output().path("status").asText()).isEqualTo("waiting_for_approval");
+    verify(baseAgent, never()).run(any());
+    verify(tasks).create(org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.startsWith("Vita: "),
+        org.mockito.ArgumentMatchers.contains("go through two years"), any(), any(), any(),
+        org.mockito.ArgumentMatchers.eq(chat.conversationId()), org.mockito.ArgumentMatchers.eq(false));
+
+    // Already working in the background, or with no chat (a workflow step): it runs now.
+    when(tasks.worksIn(userId, chat.conversationId())).thenReturn(true);
+    var again = com.jizza.engine.api.chat.ChatScope.run(chat, () -> provider.invoke(jizza.getId(), call));
+    assertThat(again.output().path("answer").asText()).contains("go through two years");
+    assertThat(provider.invoke(jizza.getId(), call).output().has("answer")).isTrue();
+  }
 }
