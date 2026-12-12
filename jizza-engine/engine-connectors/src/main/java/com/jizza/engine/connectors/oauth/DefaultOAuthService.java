@@ -114,8 +114,13 @@ public class DefaultOAuthService implements OAuthService {
     return URI.create(withQuery(connection.getAuthorizationUrl(), params));
   }
 
+  /**
+   * A refused callback (wrong browser, failed exchange) still uses up the state: without
+   * {@code noRollbackFor} the refusal would roll back {@code markUsed} and the state could be
+   * tried again.
+   */
   @Override
-  @Transactional
+  @Transactional(noRollbackFor = com.jizza.engine.api.error.JizzaException.class)
   public ConnectionDto completeCallback(String state, String code, String browserState) {
     if (state == null || state.isBlank() || code == null || code.isBlank()) {
       throw new ValidationException("The callback needs both a state and a code");

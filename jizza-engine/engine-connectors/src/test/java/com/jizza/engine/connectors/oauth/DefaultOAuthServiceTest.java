@@ -373,4 +373,14 @@ class DefaultOAuthServiceTest {
     assertThat(result.ok()).isFalse();
     assertThat(result.message()).contains("No test endpoint");
   }
+
+  @Test
+  void aRefusedCallbackKeepsItsStateUsedUpRatherThanRollingItBack() throws Exception {
+    var method = DefaultOAuthService.class.getMethod("completeCallback", String.class, String.class,
+        String.class);
+    var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+    org.assertj.core.api.Assertions.assertThat(tx.noRollbackFor())
+        .as("a wrong-browser refusal must not roll back markUsed")
+        .contains(com.jizza.engine.api.error.JizzaException.class);
+  }
 }
