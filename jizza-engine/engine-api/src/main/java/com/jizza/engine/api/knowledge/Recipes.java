@@ -81,6 +81,9 @@ public interface Recipes {
   /** Every version, newest first. */
   List<Version> history(UUID userId, UUID recipeId);
 
+  /** One of the user's recipes; not found when it isn't theirs. */
+  Recipe get(UUID userId, UUID recipeId);
+
   /** Puts an earlier version's text back, as a new version. */
   Recipe restore(UUID userId, UUID recipeId, int version);
 

@@ -55,6 +55,11 @@ public class JdbcRecipes implements Recipes {
         (rs, i) -> row(rs), agentId, userId);
   }
 
+  @Override
+  public Recipe get(UUID userId, UUID recipeId) {
+    return owned(userId, recipeId);
+  }
+
   private Recipe owned(UUID userId, UUID id) {
     return jdbc.query("select " + COLUMNS + " where r.id = ? and r.user_id = ?", (rs, i) -> row(rs),
         id, userId).stream().findFirst().orElseThrow(() -> new NotFoundException("Recipe", id));

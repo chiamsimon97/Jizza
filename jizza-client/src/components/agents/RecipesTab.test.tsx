@@ -27,14 +27,29 @@ vi.mock('@/api/recipes', async (orig) => ({
   },
 }))
 
+const takeUpdate = vi.fn((_id: string) => Promise.resolve({}))
+vi.mock('@/api/recipeTemplates', () => ({
+  recipeTemplatesApi: {
+    available: () => Promise.resolve([{ id: 't1', workspaceId: 'w1', workspaceName: 'Acme Soft', name: 'Client update',
+      whenToUse: 'When I ask for a client update', steps: '1. Open the Jobs', apps: [], version: 2, published: true, addedTo: [] }]),
+    add: vi.fn(() => Promise.resolve({})),
+    takeUpdate: (id: string) => takeUpdate(id),
+  },
+}))
+
 import { RecipesTab } from './RecipesTab'
 
 describe('RecipesTab', () => {
   it('shows where a recipe came from, that it is unused, and restores an older version', async () => {
     renderWithSnapshot(<RecipesTab agent={{ id: 'a1', name: 'Jizza' } as AgentDto} />, makeSnapshot())
-    expect(await screen.findByText('From your organization')).toBeInTheDocument()
+    expect((await screen.findAllByText('From your organization')).length).toBeGreaterThan(0)
     expect(screen.getByText('Newer version from your organization')).toBeInTheDocument()
     expect(screen.getByText('Not used for 60 days')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Take version 2/ }))
+    await waitFor(() => expect(takeUpdate).toHaveBeenCalledWith('r1'))
+    fireEvent.click(await screen.findByRole('button', { name: /From your organization/ }))
+    expect(await screen.findByText('Client update')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to Jizza' })).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Lock Meeting brief'))
     await waitFor(() => expect(update).toHaveBeenCalledWith('r1', { locked: true }))
     fireEvent.click(screen.getByLabelText('Versions of Meeting brief'))

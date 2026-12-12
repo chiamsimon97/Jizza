@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, History, Lock, LockOpen, Pencil, Plus, Trash2, Workflow } from 'lucide-react'
+import { BookOpen, Building2, Download, History, Lock, LockOpen, Pencil, Plus, Trash2, Workflow } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Switch'
@@ -8,6 +8,7 @@ import { SlideOver, Field, fieldClass } from '@/components/ui/SlideOver'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Badge } from '@/components/ui/Badge'
 import { recipesApi, updateAvailable, workflowRequest, type Recipe, type RecipeDraft } from '@/api/recipes'
+import { recipeTemplatesApi } from '@/api/recipeTemplates'
 import { useAssistantStore } from '@/jizza/assistantStore'
 import type { AgentDto } from '@/types'
 
@@ -21,8 +22,11 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
   const { data } = useQuery({ queryKey: key, queryFn: () => recipesApi.list(agent.id) })
   const [editing, setEditing] = useState<Recipe | 'new' | null>(null)
   const [history, setHistory] = useState<Recipe | null>(null)
+  const [shared, setShared] = useState(false)
+  const { data: fromOrg } = useQuery({ queryKey: ['recipe-templates', 'available'], queryFn: recipeTemplatesApi.available })
   const done = () => void qc.invalidateQueries({ queryKey: key })
   const toggle = useMutation({ mutationFn: (r: Recipe) => recipesApi.update(r.id, { enabled: !r.enabled }), onSuccess: done })
+  const takeUpdate = useMutation({ mutationFn: (r: Recipe) => recipeTemplatesApi.takeUpdate(r.id), onSuccess: done })
   const lock = useMutation({ mutationFn: (r: Recipe) => recipesApi.update(r.id, { locked: !r.locked }), onSuccess: done })
   const remove = useMutation({ mutationFn: (id: string) => recipesApi.remove(id), onSuccess: done })
   const send = useAssistantStore(s => s.send)
@@ -35,6 +39,9 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
         <p className="min-w-0 flex-1 text-sm text-gray-500 dark:text-gray-400">
           Recipes tell {agent.name} how you like open-ended work done: when to use one, the steps in your words, how the answer should look and which apps to use. {agent.name} follows the one that matches and says which.
         </p>
+        {fromOrg && fromOrg.length > 0 && (
+          <Button size="sm" variant="secondary" onClick={() => setShared(true)}><Building2 className="h-4 w-4" />From your organization</Button>
+        )}
         <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-4 w-4" />New recipe</Button>
       </div>
       {data && data.length === 0 && (
@@ -55,6 +62,10 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
               <p className="text-sm text-gray-600 dark:text-gray-300">When: {r.whenToUse}</p>
               <p className="mt-1 text-xs text-gray-500">{r.uses ? `Used ${r.uses} ${r.uses === 1 ? 'time' : 'times'}` : 'Not used yet'}{r.apps.length ? ` · Apps: ${r.apps.join(', ')}` : ''}{r.version > 1 ? ` · Version ${r.version}` : ''}</p>
             </div>
+            {updateAvailable(r) && !r.locked && (
+              <Button size="sm" variant="secondary" loading={takeUpdate.isPending && takeUpdate.variables?.id === r.id} onClick={() => takeUpdate.mutate(r)}
+                title="Your current text is kept as a version you can restore"><Download className="h-4 w-4" />Take version {r.templateLatest}</Button>
+            )}
             <Switch checked={r.enabled} label={r.enabled ? `Turn ${r.name} off` : `Turn ${r.name} on`} onChange={() => toggle.mutate(r)} />
             <Button size="sm" variant="ghost" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}><Pencil className="h-4 w-4" /></Button>
             <Button size="sm" variant="ghost" onClick={() => lock.mutate(r)} aria-label={r.locked ? `Unlock ${r.name}` : `Lock ${r.name}`}
@@ -67,6 +78,8 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
           </div>
         </Card>
       ))}
+      {takeUpdate.error && <p role="alert" className="text-sm text-red-600">{(takeUpdate.error as Error).message}</p>}
+      {shared && fromOrg && <SharedRecipes agent={agent} templates={fromOrg} onClose={() => setShared(false)} onAdded={() => { done(); void qc.invalidateQueries({ queryKey: ['recipe-templates', 'available'] }) }} />}
       {history && <RecipeHistory recipe={history} onClose={() => setHistory(null)} onRestored={() => { setHistory(null); done() }} />}
       {editing && <RecipeForm agentId={agent.id} recipe={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); done() }} />}
     </div>
@@ -125,6 +138,38 @@ function RecipeHistory({ recipe, onClose, onRestored }: { recipe: Recipe; onClos
         ))}
       </ol>
       {restore.error && <p role="alert" className="mt-3 text-sm text-red-600">{(restore.error as Error).message}</p>}
+    </SlideOver>
+  )
+}
+
+/** Recipes your organizations share: add one as your own copy under this agent. */
+function SharedRecipes({ agent, templates, onClose, onAdded }: {
+  agent: AgentDto; templates: import('@/api/recipeTemplates').RecipeTemplate[]; onClose: () => void; onAdded: () => void
+}) {
+  const add = useMutation({ mutationFn: (id: string) => recipeTemplatesApi.add(id, agent.id), onSuccess: onAdded })
+  return (
+    <SlideOver open onClose={onClose} title="Recipes from your organization"
+      description={`Adding one gives ${agent.name} your own copy. When your organization changes it, you choose whether to take the new version.`}>
+      <ul className="space-y-3">
+        {templates.map(t => {
+          const has = t.addedTo.includes(agent.id)
+          return (
+            <li key={t.id} className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t.name}</span>
+                <span className="text-xs text-gray-500">{t.workspaceName ?? 'Your organization'} · version {t.version}</span>
+                <span className="flex-1" />
+                {has
+                  ? <Badge variant="success">Added</Badge>
+                  : <Button size="sm" loading={add.isPending && add.variables === t.id} onClick={() => add.mutate(t.id)}>Add to {agent.name}</Button>}
+              </div>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">When: {t.whenToUse}</p>
+              <pre className="mt-1 whitespace-pre-wrap font-sans text-xs text-gray-700 dark:text-gray-300">{t.steps}</pre>
+            </li>
+          )
+        })}
+      </ul>
+      {add.error && <p role="alert" className="mt-3 text-sm text-red-600">{(add.error as Error).message}</p>}
     </SlideOver>
   )
 }

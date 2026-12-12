@@ -16,6 +16,7 @@ import { AgentsPage } from '@/pages/AgentsPage'
 import { NewAgentPage } from '@/pages/agents/NewAgentPage'
 import { AgentDetailPage } from '@/pages/agents/AgentDetailPage'
 import { OrganizationAgentTemplatesPage } from '@/pages/OrganizationAgentTemplatesPage'
+import { OrganizationRecipeTemplatesPage } from '@/pages/OrganizationRecipeTemplatesPage'
 import { TasksPage } from '@/pages/TasksPage'
 import { ConnectorsPage } from '@/pages/connectors/ConnectorsPage'
 import { ChannelsPage } from '@/pages/settings/ChannelsPage'
@@ -171,6 +172,7 @@ export default function App() {
               </Route>
               <Route element={<RequirePermission permission={PERMISSIONS.AGENT_TEMPLATE_MANAGE} />}>
                 <Route path="/organization/agent-templates" element={<OrganizationAgentTemplatesPage />} />
+                <Route path="/organization/recipe-templates" element={<OrganizationRecipeTemplatesPage />} />
               </Route>
             </Route>
             {/* Organization Blueprints: Work. Jobs are open to every member; what they see and do comes from OrgAccess. */}
