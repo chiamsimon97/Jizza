@@ -12,8 +12,15 @@ import { formatDay } from './AsOf'
 import { AmountField, SelectField } from './Fields'
 import { Money } from './Money'
 import { Pill, Row } from './Panel'
+import { safeHref } from '@/lib/safeHref'
 
 const TERM = { st: 'Short term', lt: 'Long term' }
+
+function newOrderKey(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
 
 /**
  * Prepare order (Kai part D): Kai fills in the order and shows what it comes to and, for a sale,
@@ -53,9 +60,11 @@ export function OrderDialog({ accountId: fixedAccount, instrumentId, name, side:
     enabled: valid,
     retry: false,
   })
-  useEffect(() => { setConfirming(false); setPassword('') }, [side, qty, type, limit])
+  // One key per order as confirmed: sending it again (a retry, a double click) never places it twice.
+  const [orderKey, setOrderKey] = useState(newOrderKey)
+  useEffect(() => { setConfirming(false); setPassword(''); setOrderKey(newOrderKey()) }, [side, qty, type, limit])
   const place = useMutation({
-    mutationFn: () => financeApi.placeOrder({ ...input, password }),
+    mutationFn: () => financeApi.placeOrder({ ...input, password, idempotencyKey: orderKey }),
     onSuccess: r => { setPlaced(r); setPassword(''); qc.invalidateQueries({ queryKey: financeKeys.all }) },
   })
   const p = preview.data
@@ -135,7 +144,7 @@ export function OrderDialog({ accountId: fixedAccount, instrumentId, name, side:
             <div className="flex flex-col gap-2">
               <p className="text-sm text-gray-600 dark:text-gray-300">{p.whyNot}</p>
               <div className="flex flex-wrap justify-end gap-2">
-                <a href={p.brokerUrl} target="_blank" rel="noreferrer noopener"
+                <a href={safeHref(p.brokerUrl)} target="_blank" rel="noreferrer noopener"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                   <ExternalLink className="h-4 w-4" aria-hidden />Open in my broker
                 </a>

@@ -35,6 +35,7 @@ import { RunInChat } from './RunInChat'
 import { matchAgents, mentionOf, mentionQuery } from './mentions'
 import { AnsweredByLabel, AskAnotherModel, CompareAnswers, DepthSwitch, ModelPicker, TeamStrip } from './ModelControls'
 import { fileAttachment, folderFromFiles, pickLinkedFolder, splitAttachments, withAttachments, type Attachment, type AttachmentKind } from './attachments'
+import { safeHref } from '@/lib/safeHref'
 
 const SUGGESTIONS = [
   'Create a workflow that summarises my week every Friday',
@@ -1022,12 +1023,12 @@ function hasFiles(data: DataTransfer | null) {
 }
 
 /** The web pages a reply drew on, as chips that open them. */
-function Sources({ sources }: { sources: WebSource[] }) {
+export function Sources({ sources }: { sources: WebSource[] }) {
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Sources">
       {sources.map(source => (
         <li key={source.url} className="max-w-full">
-          <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" title={source.url}
+          <a href={safeHref(source.url)} target="_blank" rel="noopener noreferrer nofollow" title={source.url}
             className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 transition-colors hover:border-brand-300 hover:text-brand-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-brand-700 dark:hover:text-brand-300">
             <Globe className="h-3 w-3 shrink-0" aria-hidden />
             <span className="truncate">{source.title}</span>

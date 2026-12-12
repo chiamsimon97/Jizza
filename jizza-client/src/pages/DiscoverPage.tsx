@@ -37,7 +37,7 @@ export function DiscoverPage() {
       <PageHeader icon={Compass} title="Discover"
         description="Public organizations on Jizza. Each one was approved before it appears here, and you can ask to join." />
 
-      <div className="mb-5 flex max-w-5xl flex-wrap gap-3">
+      <div className="mb-5 flex flex-wrap gap-3">
         <label className="relative min-w-[220px] flex-1">
           <span className="sr-only">Search organizations</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -59,7 +59,7 @@ export function DiscoverPage() {
       )}
       {data && data.items.length > 0 && (
         <>
-          <ul className="grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {data.items.map(o => (
               <li key={o.id}>
                 <Link to={`/discover/${o.id}`} className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
@@ -80,7 +80,7 @@ export function DiscoverPage() {
             ))}
           </ul>
           {pages > 1 && (
-            <div className="mt-5 flex max-w-5xl items-center justify-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+            <div className="mt-5 flex items-center justify-center gap-3 text-sm text-gray-600 dark:text-gray-300">
               <Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</Button>
               <span>Page {page + 1} of {pages}</span>
               <Button size="sm" variant="ghost" disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)}>Next</Button>

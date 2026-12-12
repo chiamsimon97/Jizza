@@ -15,6 +15,7 @@ import { errorText, unitsOf, useVitaConfig } from '../data'
 import { configLabel, describeFigure, FIGURE_GROUPS } from '../labels'
 import { vitaKeys } from '../queryKeys'
 import { useLinkedToOwnRecord } from '../useMyMedicines'
+import { safeHref } from '@/lib/safeHref'
 
 /**
  * Settings (7.18): units, emergency numbers, and every figure Vita uses with where it comes from. A
@@ -84,8 +85,8 @@ function FigureRow({ item }: { item: VitaConfigItem }) {
         <p className={`text-sm ${item.state === 'not_set' ? 'text-gray-500 dark:text-gray-400' : 'tabular-nums text-gray-800 dark:text-gray-200'}`}>
           {item.state === 'not_set' ? 'No number' : describeFigure(item.key, item.value)}
         </p>
-        {item.sourceUrl && <p className="text-xs text-gray-500 dark:text-gray-400">Source: {/^https?:/.test(item.sourceUrl)
-          ? <a className="inline-flex items-center gap-0.5 underline" href={item.sourceUrl} target="_blank" rel="noreferrer">{item.sourceUrl}<ExternalLink className="h-3 w-3" aria-hidden /></a>
+        {item.sourceUrl && <p className="text-xs text-gray-500 dark:text-gray-400">Source: {safeHref(item.sourceUrl)
+          ? <a className="inline-flex items-center gap-0.5 underline" href={safeHref(item.sourceUrl)} target="_blank" rel="noreferrer">{item.sourceUrl}<ExternalLink className="h-3 w-3" aria-hidden /></a>
           : item.sourceUrl}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">

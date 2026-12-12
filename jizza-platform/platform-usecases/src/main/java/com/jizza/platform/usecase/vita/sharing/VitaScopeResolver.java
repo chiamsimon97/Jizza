@@ -186,6 +186,11 @@ public class VitaScopeResolver {
     return workspaces.emailOf(user).orElse("Someone in your Family");
   }
 
+  /** A person's name as their manager wrote it, for a share that waits for the member's yes. */
+  public String personName(UUID ownerUserId, UUID personId) {
+    return people.person(ownerUserId, personId).map(PersonRow::displayName).orElse("Someone");
+  }
+
   /** The caller's own "Me", created when missing (never a finance profile). */
   public PersonScope self(UUID callerUserId) {
     VitaScope scope = own(callerUserId);

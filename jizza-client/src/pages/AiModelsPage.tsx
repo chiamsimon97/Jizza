@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Spinner } from '@/components/ui/Spinner'
 import { Switch } from '@/components/ui/Switch'
+import { safeHref } from '@/lib/safeHref'
 
 function errorText(err: unknown) {
   return err instanceof Error ? err.message : 'That did not work'
@@ -180,8 +181,8 @@ function ProviderCard({ kind, connection }: { kind: ProviderKind; connection?: P
               placeholder={kind.defaultBaseUrl ?? 'https://…/v1'}
               hint={kind.provider === 'ollama' ? 'Where Ollama answers, as the Jizza server sees it.' : undefined} />
           )}
-          {kind.keyLink && (
-            <a href={kind.keyLink} target="_blank" rel="noreferrer"
+          {safeHref(kind.keyLink) && (
+            <a href={safeHref(kind.keyLink)} target="_blank" rel="noreferrer"
               className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline">
               Get a key <ExternalLink className="h-3.5 w-3.5" />
             </a>

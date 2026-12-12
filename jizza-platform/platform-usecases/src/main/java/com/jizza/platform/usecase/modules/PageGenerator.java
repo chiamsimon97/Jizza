@@ -96,7 +96,7 @@ public class PageGenerator {
     List<Known> chosen = chosen(in, current, known);
     List<String> notes = new ArrayList<>();
     if (chosen.isEmpty() && sources.recordTypes().isEmpty()) {
-      throw new ValidationException("Add a connector first (Settings > Connectors), or pick the tools the page should use");
+      throw new ValidationException("Add a connector first (Settings > Apps), or pick the tools the page should use");
     }
 
     StringBuilder ask = new StringBuilder();

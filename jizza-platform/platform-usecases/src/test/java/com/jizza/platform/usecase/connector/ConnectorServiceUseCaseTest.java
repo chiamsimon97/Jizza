@@ -42,6 +42,8 @@ class ConnectorServiceUseCaseTest {
   private ServiceDefinitions definitions;
   private CapabilityRegistry capabilities;
   private AgentDirectory agents;
+  private final com.jizza.engine.api.workflow.WorkflowRegistry workflows =
+      mock(com.jizza.engine.api.workflow.WorkflowRegistry.class);
   private ConnectorServiceUseCase useCase;
 
   private Info info(String baseUrl, AuthScheme scheme, boolean credential) {
@@ -60,7 +62,7 @@ class ConnectorServiceUseCaseTest {
     when(connection.workspaceId()).thenReturn(userId);
     when(store.find(serviceId)).thenReturn(Optional.of(connection));
     useCase = new ConnectorServiceUseCase(definitions, mock(ServiceRunner.class),
-        new ConnectionUseCase(store, mock(AuditLog.class)), capabilities, agents,
+        new ConnectionUseCase(store, mock(AuditLog.class)), capabilities, agents, workflows,
         mock(AuditLog.class), "http://localhost/api/oauth/callback");
   }
 
@@ -101,6 +103,39 @@ class ConnectorServiceUseCaseTest {
     verify(capabilities).grant(add, CapabilityType.SERVICE_ACTION, action.id());
     verify(capabilities).revoke(drop, CapabilityType.SERVICE_ACTION, action.id());
     verify(capabilities, never()).grant(eq(keep), any(), any());
+  }
+
+  @Test
+  void savingKeepsOtherMembersGrants() {
+    UUID mine = agent();
+    UUID colleagues = UUID.randomUUID();
+    when(agents.byId(colleagues)).thenReturn(Optional.of(new AgentDto(colleagues, UUID.randomUUID(),
+        "x", "X", null, "p", false, true)));
+    Action action = action(List.of(mine, colleagues));
+    when(definitions.find(serviceId))
+        .thenReturn(Optional.of(info("https://api.test", AuthScheme.NO_AUTH, false)));
+    when(definitions.action(action.id())).thenReturn(Optional.of(action));
+
+    useCase.assignAgents(access, serviceId, action.id(), List.of());
+
+    verify(capabilities).revoke(mine, CapabilityType.SERVICE_ACTION, action.id());
+    verify(capabilities, never()).revoke(eq(colleagues), any(), any());
+  }
+
+  @Test
+  void triggerChoicesNameOnlyTheCallersOwnWorkflows() {
+    UUID mineWf = UUID.randomUUID();
+    UUID theirsWf = UUID.randomUUID();
+    com.jizza.engine.api.dto.WorkflowDto wf = mock(com.jizza.engine.api.dto.WorkflowDto.class);
+    when(wf.id()).thenReturn(mineWf);
+    when(workflows.list(userId)).thenReturn(List.of(wf));
+    when(definitions.list(userId)).thenReturn(List.of(info("https://api.test", AuthScheme.NO_AUTH, false)));
+    when(definitions.triggers(serviceId)).thenReturn(List.of(new com.jizza.engine.api.service.ServiceModel.Trigger(
+        UUID.randomUUID(), serviceId, "new_order", "New order", null, null, null, "webhook", 0, null, null, true,
+        null, null, false, null, null, null, List.of(mineWf, theirsWf))));
+
+    assertThat(useCase.triggerChoices(access)).singleElement()
+        .satisfies(c -> assertThat(c.workflowIds()).containsExactly(mineWf));
   }
 
   @Test

@@ -6,6 +6,7 @@ import { AgentLogo } from '@/components/brand/AgentLogo'
 import type { JobEvent, JobStatus } from '@/types'
 import { useAssistantStore, type JobView } from '../assistantStore'
 import { useAgentKeys } from './useAgentKeys'
+import { safeHref } from '@/lib/safeHref'
 
 /**
  * The top half of the work panel: one card per job in this conversation. A running job is open and
@@ -242,7 +243,7 @@ function Step({ e }: { e: JobEvent }) {
             <ul className="mt-0.5 flex flex-col gap-0.5">
               {sources.map(s => (
                 <li key={s.url} className="truncate">
-                  <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-gray-500 underline decoration-gray-300 underline-offset-2 hover:text-brand-600 dark:text-gray-400">{s.title}</a>
+                  <a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer nofollow" className="text-gray-500 underline decoration-gray-300 underline-offset-2 hover:text-brand-600 dark:text-gray-400">{s.title}</a>
                 </li>
               ))}
             </ul>

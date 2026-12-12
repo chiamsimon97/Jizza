@@ -7,8 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
 import java.util.Locale;
 import java.util.Set;
+import java.time.Duration;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.text.PDFTextStripper;
 
 /**
@@ -23,6 +27,10 @@ final class TextExtractor {
 
   /** Enough for a long document; beyond this the agent gets the start of it. */
   static final int MAX_CHARS = 200_000;
+  /** A PDF is read up to this many pages; the rest of a longer one is left out. */
+  static final int MAX_PDF_PAGES = Integer.getInteger("jizza.knowledge.pdf.max-pages", 500);
+  /** Reading a PDF's text stops after this long; what was read by then is kept. */
+  static final Duration PDF_TIME = Duration.ofSeconds(Long.getLong("jizza.knowledge.pdf.max-seconds", 20));
 
   private static final Set<String> TEXT_TYPES = Set.of(
       "application/json", "application/xml", "application/x-yaml", "application/yaml");
@@ -57,11 +65,59 @@ final class TextExtractor {
   }
 
   private static String pdf(byte[] bytes) {
-    try (PDDocument document = Loader.loadPDF(bytes)) {
-      return new PDFTextStripper().getText(document);
+    return pdf(bytes, MAX_PDF_PAGES, PDF_TIME);
+  }
+
+  /**
+   * A PDF's text, with limits: its decoded streams are cached in a temporary file rather than
+   * the heap, at most {@code maxPages} pages are read, and reading stops once {@code time} has
+   * passed (keeping the pages read so far).
+   */
+  static String pdf(byte[] bytes, int maxPages, Duration time) {
+    try (PDDocument document = Loader.loadPDF(new RandomAccessReadBuffer(bytes), "", null, null,
+        IOUtils.createTempFileOnlyStreamCache())) {
+      Bounded stripper = new Bounded(System.nanoTime() + time.toNanos());
+      stripper.setEndPage(Math.min(document.getNumberOfPages(), Math.max(0, maxPages)));
+      try {
+        return stripper.getText(document);
+      } catch (OutOfTime e) {
+        return stripper.soFar();
+      }
     } catch (IOException | RuntimeException e) {
       // Encrypted or damaged PDFs are kept as files the agent cannot read.
       return null;
+    }
+  }
+
+  private static final class OutOfTime extends IOException {
+    OutOfTime() {
+      super("PDF text extraction took too long");
+    }
+  }
+
+  /** Stops at the deadline or once it holds enough text, checked page by page. */
+  private static final class Bounded extends PDFTextStripper {
+    private final long deadline;
+    private final java.io.StringWriter out = new java.io.StringWriter();
+
+    Bounded(long deadline) {
+      this.deadline = deadline;
+    }
+
+    @Override
+    public String getText(PDDocument doc) throws IOException {
+      writeText(doc, out);
+      return out.toString();
+    }
+
+    String soFar() {
+      return out.toString();
+    }
+
+    @Override
+    protected void startPage(PDPage page) throws IOException {
+      if (System.nanoTime() > deadline || out.getBuffer().length() > MAX_CHARS) throw new OutOfTime();
+      super.startPage(page);
     }
   }
 

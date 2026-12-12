@@ -217,7 +217,7 @@ public class RecordWithJizzaService implements RecordWithJizza {
       long bytes = 0;
       for (JsonNode s : segments) bytes += s.path("bytes").asLong();
       if (bytes > maxBytes) throw new ValidationException("The video is larger than allowed");
-      ArrayNode frames = frames(data.path("frames"), mine, recording.getId());
+      ArrayNode frames = frames(data.path("frames"), mine, recording);
       row.setSegments(segments);
       row.setFrames(frames);
       row.setVideoBytes(bytes);
@@ -269,7 +269,7 @@ public class RecordWithJizzaService implements RecordWithJizza {
   }
 
   /** Before-pictures as sent, then the after-pictures each step already has (its page preview). */
-  private ArrayNode frames(JsonNode raw, Map<UUID, DeviceFileEntity> mine, UUID recordingId) {
+  private ArrayNode frames(JsonNode raw, Map<UUID, DeviceFileEntity> mine, WebRecordingEntity recording) {
     ArrayNode out = Json.mapper().createArrayNode();
     if (raw.isArray() && raw.size() > MAX_FRAMES) throw new ValidationException("Too many pictures");
     int idx = 0;
@@ -284,10 +284,12 @@ public class RecordWithJizzaService implements RecordWithJizza {
     }
     RecordingService rs = recorder.getIfAvailable();
     if (rs != null) {
-      for (ObjectNode step : rs.liveSteps(recordingId)) {
+      for (ObjectNode step : rs.liveSteps(recording.getId())) {
         String preview = step.path("meta").path("pagePreview").asText("");
         UUID fileId = uuid(preview);
         if (fileId == null || idx >= MAX_FRAMES) continue;
+        // The preview id comes from the device: only a picture that same device uploaded is used.
+        if (files.findById(fileId).filter(f -> recording.getDeviceId().equals(f.getDeviceId())).isEmpty()) continue;
         ObjectNode frame = out.addObject().put("idx", idx++).put("fileId", fileId.toString())
             .put("seq", step.path("seq").asInt()).put("kind", "after").put("own", false);
         if (step.path("meta").path("videoMs").isNumber()) frame.put("videoMs", step.path("meta").get("videoMs").asLong());
@@ -496,7 +498,7 @@ public class RecordWithJizzaService implements RecordWithJizza {
   public byte[] segment(Access access, UUID recordingId, int idx) {
     WebRecordingMediaEntity row = mine(access, recordingId);
     for (JsonNode s : row.getSegments()) {
-      if (s.path("idx").asInt(-1) == idx) return bytes(s.path("fileId").asText(null));
+      if (s.path("idx").asInt(-1) == idx) return bytes(s.path("fileId").asText(null), deviceOf(recordingId));
     }
     throw new NotFoundException("Video segment", idx);
   }
@@ -506,15 +508,23 @@ public class RecordWithJizzaService implements RecordWithJizza {
   public byte[] frame(Access access, UUID recordingId, int idx) {
     WebRecordingMediaEntity row = mine(access, recordingId);
     for (JsonNode f : row.getFrames()) {
-      if (f.path("idx").asInt(-1) == idx) return bytes(f.path("fileId").asText(null));
+      if (f.path("idx").asInt(-1) == idx) return bytes(f.path("fileId").asText(null), deviceOf(recordingId));
     }
     throw new NotFoundException("Picture", idx);
   }
 
-  private byte[] bytes(String fileId) {
+  private UUID deviceOf(UUID recordingId) {
+    return recordings.findById(recordingId).map(WebRecordingEntity::getDeviceId)
+        .orElseThrow(() -> new NotFoundException("Recording", recordingId));
+  }
+
+  /** A file's bytes, only if the recording's own device uploaded it. */
+  private byte[] bytes(String fileId, UUID deviceId) {
     UUID id = uuid(fileId);
     DeviceFileEntity file = id == null ? null : files.findById(id).orElse(null);
-    if (file == null) throw new NotFoundException("File", fileId);
+    if (file == null || deviceId == null || !deviceId.equals(file.getDeviceId())) {
+      throw new NotFoundException("File", fileId);
+    }
     return encryption.decrypt(storage.get(file.getStorageRef()));
   }
 
@@ -663,7 +673,7 @@ public class RecordWithJizzaService implements RecordWithJizza {
       int seq = f.path("seq").asInt(-1);
       if (!seqs.contains(seq)) continue;
       try {
-        byte[] data = bytes(f.path("fileId").asText(null));
+        byte[] data = bytes(f.path("fileId").asText(null), prepared.recording.getDeviceId());
         out.add(new Msg.Image("image/jpeg", data,
             "Picture " + f.path("kind").asText() + " step #" + seq + ":"));
       } catch (RuntimeException e) {

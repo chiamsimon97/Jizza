@@ -12,19 +12,40 @@ import java.util.UUID;
  */
 public interface VitaShares {
 
+  /**
+   * @param acceptedAt when the member accepted it; null while it waits for them, when it gives
+   *                   them nothing
+   */
   record Share(UUID id, UUID ownerUserId, UUID workspaceId, UUID personId, UUID granteeUserId, boolean asSelf,
-               String section, String access, Instant grantedAt, Instant endedAt, String endedReason) {
+               String section, String access, Instant grantedAt, Instant endedAt, String endedReason,
+               Instant acceptedAt) {
+    public Share(UUID id, UUID ownerUserId, UUID workspaceId, UUID personId, UUID granteeUserId, boolean asSelf,
+                 String section, String access, Instant grantedAt, Instant endedAt, String endedReason) {
+      this(id, ownerUserId, workspaceId, personId, granteeUserId, asSelf, section, access, grantedAt, endedAt,
+          endedReason, grantedAt);
+    }
+
     public boolean active() { return endedAt == null; }
+    public boolean accepted() { return acceptedAt != null; }
     public boolean edit() { return "edit".equals(access); }
   }
 
-  /** Active shares granted to this user, by anyone. */
+  /** Active shares granted to this user, by anyone, that they accepted: what they may open. */
   List<Share> activeFor(UUID granteeUserId);
 
-  /** Active shares granted to this user for one person. */
+  /** Active, accepted shares granted to this user for one person. */
   List<Share> activeFor(UUID granteeUserId, UUID personId);
 
-  /** Active shares of one person's record, the manager's view. */
+  /** Active shares granted to this user that wait for them to accept. */
+  List<Share> pendingFor(UUID granteeUserId);
+
+  /** The member accepts every waiting share of one person's record. Returns how many. */
+  int accept(UUID granteeUserId, UUID personId);
+
+  /** The member declines every waiting share of one person's record (ended as declined). */
+  int decline(UUID granteeUserId, UUID personId);
+
+  /** Active shares of one person's record, waiting ones too: the manager's view. */
   List<Share> activeOf(UUID ownerUserId, UUID personId);
 
   /** Every share of one person's record, ended ones too, newest first: the access list. */
@@ -40,7 +61,13 @@ public interface VitaShares {
    * {@code replaced}). Returns the new share.
    */
   Share grant(UUID ownerUserId, UUID workspaceId, UUID personId, UUID granteeUserId, boolean asSelf, String section,
-              String access);
+              String access, boolean accepted);
+
+  /** As above, accepted at once. */
+  default Share grant(UUID ownerUserId, UUID workspaceId, UUID personId, UUID granteeUserId, boolean asSelf,
+                      String section, String access) {
+    return grant(ownerUserId, workspaceId, personId, granteeUserId, asSelf, section, access, true);
+  }
 
   /** Ends one share. False when it was not the manager's or had already ended. */
   boolean end(UUID ownerUserId, UUID shareId, String reason);

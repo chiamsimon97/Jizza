@@ -20,6 +20,7 @@ import { useAssistantStore } from '@/jizza/assistantStore'
 import type { AgentDto } from '@/types'
 import type { ReadingKind, ShareSection, VitaPersonInput } from '@/types/vita'
 import { AskBox, ClosedBanner, Disclaimer, NotYet } from './components/Common'
+import { ShareInvites } from './components/ShareInvites'
 import { errorText, useVitaPeople } from './data'
 import { PERSON_KINDS, personName } from './labels'
 import { BUILT_VIEWS, HEALTH_VIEWS, findView } from './nav'
@@ -158,6 +159,7 @@ export function HealthTab({ agent }: { agent: AgentDto }) {
         </span>
       </div>
 
+      <ShareInvites />
       {share.shared && <SharedBanner scope={share} name={name} />}
       {adding && <AddPerson onDone={id => { setAdding(false); if (id) setScope({ person: id, view: 'quick-start' }) }} />}
 

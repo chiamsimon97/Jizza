@@ -243,8 +243,14 @@ public class AgentTemplateUseCase {
     if (agent.originTemplateId() == null) {
       throw new ValidationException(agent.name() + " wasn't made from an organization template");
     }
+    // The same checks as installing: only a published template, and only while the member may
+    // still install the organization's templates (a former member gets nothing new).
     Template template = templates.find(agent.originTemplateId())
+        .filter(t -> "published".equals(t.status()))
         .orElseThrow(() -> new NotFoundException("Template", agent.originTemplateId()));
+    if (!permissions.isAllowed(userId, template.workspaceId(), Permissions.AGENT_TEMPLATE_INSTALL)) {
+      throw new NotFoundException("Template", agent.originTemplateId());
+    }
     List<AgentBlueprint> agents = AgentBlueprint.listFrom(template.definition());
     // A team copy is matched to its blueprint by name; a single agent is the only blueprint.
     AgentBlueprint b = agents.size() == 1 ? agents.get(0) : agents.stream()

@@ -72,7 +72,7 @@ export function MoneyPage() {
   return (
     <div className="page max-w-7xl">
       <AreaHeader icon={Wallet} title="Money" agent={agent} tone="bg-[rgb(var(--agent-finance)/0.12)] text-[rgb(var(--agent-finance))]"
-        about="Your family's money in one place. Kai tracks and flags things; it never buys, sells or moves money." />
+        about="Your money in one place: what you earn, owe, hold and need. Kai tracks and flags things; it never buys, sells or moves money." />
       <AgentPagesStrip agentId={agent.id} agentName={agent.name} />
       <PortfolioTab agent={agent} />
     </div>

@@ -43,6 +43,24 @@ describe('Prepare order', () => {
     expect(await screen.findByText('Kite took the order (1512).')).toBeInTheDocument()
   })
 
+  it('sends the same order key when the same order is sent again, so it is placed once', async () => {
+    vi.spyOn(financeApi, 'prepareOrder').mockResolvedValue(preview())
+    const place = vi.spyOn(financeApi, 'placeOrder')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValue({ orderId: 'o1', status: 'sent', brokerOrderId: '1512', message: 'Kite took the order (1512).' })
+    render(<OrderDialog accountId="a1" instrumentId="i1" name="EXAMPLECO" side="sell" quantity={5} onClose={() => {}} />, { wrapper: wrap() })
+    expect(await screen.findByLabelText('Lots this sale uses')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Place with Kite/ }))
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    await waitFor(() => expect(place).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByRole('button', { name: 'Place order' }))
+    await waitFor(() => expect(place).toHaveBeenCalledTimes(2))
+    const keys = place.mock.calls.map(c => c[0].idempotencyKey)
+    expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    expect(keys[1]).toBe(keys[0])
+  })
+
   it('offers the broker site and I bought it when no connected broker can take it', async () => {
     vi.spyOn(financeApi, 'prepareOrder').mockResolvedValue(preview({ side: 'buy', lots: [], canPlace: false, placeVia: null,
       whyNot: "Kite doesn't offer order placing here." }))

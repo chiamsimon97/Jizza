@@ -210,6 +210,8 @@ class OrgClockE2eTest extends OrgJobsSupport {
     int before = count(ravi, "Reminder: ");
     assertThat(clocks.tick(ist("2026-12-07T12:30"), acme.workspace)).as("75% of 4 h").isEqualTo(1);
     assertThat(count(ravi, "Reminder: ")).isEqualTo(before + 1);
+    // Ravi has seen the first reminder: an unread repeat would be folded into it (G32).
+    assertThat(ravi.post("/api/notifications/read-all", Map.of()).status()).isLessThan(300);
     act(ravi, job, stage(job(ravi, job), "b"), "send-back", Map.of("target", "a", "reason", "Missing tests"));
     handBackAsHolder(job, "a", Map.of());
     JsonNode second = stage(job(acme.anita, job), "b");

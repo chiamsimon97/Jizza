@@ -368,6 +368,11 @@ function Rows({ items, onRequest }: { items: ActivityItem[]; onRequest: (id: str
   )
 }
 
+/** A target worth showing in the list: a name or an address, not an internal id. Ids stay in the details. */
+function readable(target?: string | null): boolean {
+  return !!target && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(target) && !/^[0-9a-f]{16,}$/i.test(target)
+}
+
 function Row({ item, onRequest }: { item: ActivityItem; onRequest: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const color = categoryColor(item.category)
@@ -386,10 +391,10 @@ function Row({ item, onRequest }: { item: ActivityItem; onRequest: (id: string) 
             {item.severity !== 'INFO' && (
               <span className="rounded px-1.5 text-[10px] font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: sev.color }}>{sev.label}</span>
             )}
-            {item.target && <span className="max-w-[18rem] truncate rounded bg-gray-100 px-1.5 font-mono text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300" title={item.target}>{item.target}</span>}
+            {readable(item.target) && <span className="max-w-[18rem] truncate rounded bg-gray-100 px-1.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300" title={item.target!}>{item.target}</span>}
           </div>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {item.actorName ?? ACTOR_LABEL[item.actorType]} · <span className="font-mono">{item.action}</span>
+            {item.actorName ?? ACTOR_LABEL[item.actorType]}
           </p>
         </div>
         <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()} className="shrink-0 text-right text-xs tabular-nums text-gray-400">
@@ -413,6 +418,7 @@ function Row({ item, onRequest }: { item: ActivityItem; onRequest: (id: string) 
                 <dd><Link to={`/runs?run=${item.target}`} className="inline-flex items-center gap-1 text-brand-600 hover:underline dark:text-brand-300"><History className="h-3 w-3" />Open this run step by step</Link></dd>
               </div>
             )}
+            <div className="flex gap-2"><dt className="text-gray-400">Event</dt><dd className="font-mono text-gray-500">{item.action}{item.target && !readable(item.target) ? ` · ${item.target}` : ''}</dd></div>
             <div className="flex items-center gap-2"><dt className="text-gray-400" title="Each entry is sealed with the one before it, so a change shows up">Seal</dt><dd className="inline-flex items-center gap-1 font-mono text-gray-500"><Fingerprint className="h-3 w-3" />{item.hash.slice(0, 16)}…</dd></div>
           </dl>
         </div>

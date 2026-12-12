@@ -199,8 +199,10 @@ public class VitaVisitUseCase {
 
   // ── Parts ──────────────────────────────────────────────────────────────────
 
-  private ObjectNode person(PersonScope p, LocalDate today) {
+  ObjectNode person(PersonScope p, LocalDate today) {
     ObjectNode n = Json.obj().put("id", p.personId().toString()).put("name", p.person().displayName());
+    // Birth date, blood group, sex and height are the profile section: a helper without it sees the name only.
+    if (!p.canView(VitaSection.PROFILE)) return n;
     LocalDate dob = p.person().dob();
     if (dob != null) n.put("dob", dob.toString()).put("age", Period.between(dob, today).getYears());
     records.list("vita_profile", p.owner(), Map.of("personId", p.personId())).stream().findFirst().ifPresent(pr -> {

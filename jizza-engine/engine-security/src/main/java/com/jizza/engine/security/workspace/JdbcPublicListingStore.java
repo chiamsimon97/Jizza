@@ -143,8 +143,7 @@ public class JdbcPublicListingStore implements PublicListingStore {
     if (query != null && !query.isBlank()) {
       where.append(" and (p.approved_snapshot->>'displayName' ilike ? "
           + "or p.approved_snapshot->>'description' ilike ?)");
-      String like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%")
-          .replace("_", "\\_") + "%";
+      String like = contains(query);
       args.add(like);
       args.add(like);
     }
@@ -219,7 +218,7 @@ public class JdbcPublicListingStore implements PublicListingStore {
     List<Object> args = new ArrayList<>();
     if (query != null && !query.isBlank()) {
       sql.append(" where (w.name ilike ? or u.email ilike ?)");
-      String like = "%" + query.trim() + "%";
+      String like = contains(query);
       args.add(like);
       args.add(like);
     }
@@ -308,5 +307,10 @@ public class JdbcPublicListingStore implements PublicListingStore {
 
   private static String upper(String value) {
     return value.toUpperCase(Locale.ROOT);
+  }
+
+  /** An ilike pattern for text containing {@code query}, its own % and _ matched as themselves. */
+  static String contains(String query) {
+    return "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
   }
 }

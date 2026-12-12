@@ -111,6 +111,7 @@ function ShareList({ personId, personName, isSelf, view }: { personId: string; p
                 <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-900 dark:text-gray-100">
                   {l.granteeEmail ?? 'A member'}
                   {l.asSelf && <Pill tone="info">This is them</Pill>}
+                  {l.pending && <Pill tone="warn" title="They see nothing of it until they accept.">Waiting for them to accept</Pill>}
                 </span>
                 <span className="block text-xs text-gray-500 dark:text-gray-400">Can {accessWords(l.sections)}.</span>
               </span>

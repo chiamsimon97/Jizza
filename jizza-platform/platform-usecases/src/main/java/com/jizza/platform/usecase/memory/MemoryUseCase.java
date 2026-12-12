@@ -81,7 +81,15 @@ public class MemoryUseCase {
         draft.data(), draft.classification(), 1.0, draft.importance(), MemorySource.USER, "user",
         true, draft.subjectIds() == null ? List.of() : draft.subjectIds(), draft.domains(),
         draft.expiresAt());
-    return store.remember(userId, fromUser, Actor.user(userId));
+    return shown(store.remember(userId, fromUser, Actor.user(userId)));
+  }
+
+  /**
+   * A write answers with the fact as stored, which may be an older restricted fact it matched or
+   * one the user restricted earlier, so its words are withheld the same way as in list and detail.
+   */
+  static MemoryWrite shown(MemoryWrite w) {
+    return w == null || w.memory() == null ? w : new MemoryWrite(shown(w.memory()), w.outcome(), w.affected());
   }
 
   public Memory correct(UUID userId, UUID memoryId, MemoryDraft changes) {
@@ -92,20 +100,20 @@ public class MemoryUseCase {
         throw new ValidationException("Use move or share to change which agents can see this memory");
       }
     }
-    return store.correct(userId, memoryId, changes, Actor.user(userId));
+    return shown(store.correct(userId, memoryId, changes, Actor.user(userId)));
   }
 
   public Memory confirm(UUID userId, UUID memoryId) {
-    return store.confirm(userId, memoryId, Actor.user(userId));
+    return shown(store.confirm(userId, memoryId, Actor.user(userId)));
   }
 
   /** The user setting a fact aside: no agent uses it until it is restored. */
   public Memory retire(UUID userId, UUID memoryId) {
-    return store.retire(userId, memoryId, "retired by user", Actor.user(userId));
+    return shown(store.retire(userId, memoryId, "retired by user", Actor.user(userId)));
   }
 
   public Memory restore(UUID userId, UUID memoryId) {
-    return store.restore(userId, memoryId, Actor.user(userId));
+    return shown(store.restore(userId, memoryId, Actor.user(userId)));
   }
 
   public void forget(UUID userId, UUID memoryId) {

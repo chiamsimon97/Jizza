@@ -72,6 +72,7 @@ beforeEach(() => {
   vi.spyOn(vitaApi, 'emergencyCard').mockResolvedValue(emptyCard)
   vi.spyOn(vitaApi, 'careNotes').mockResolvedValue([])
   vi.spyOn(vitaApi, 'shares').mockResolvedValue(sharesView())
+  vi.spyOn(vitaApi, 'shareInvites').mockResolvedValue([])
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -127,6 +128,39 @@ describe('A record shared with me', () => {
     expect(viewOpens(s, 'summary')).toBe(false)
     expect(viewOpens(scopeOf(null, 'p-me'), 'sharing')).toBe(true)
     expect(accessWords({})).toBe('nothing yet')
+  })
+})
+
+describe('A share waiting for my yes', () => {
+  it('shows nothing of the record until I accept, then accepts or declines it', async () => {
+    vi.spyOn(vitaApi, 'sharedWithMe').mockResolvedValue([])
+    vi.spyOn(vitaApi, 'shareInvites').mockResolvedValue([{
+      personId: 'p-amma', personName: 'Amma', managerEmail: 'raj@example.com', asSelf: false,
+      grantedAt: '2026-12-01T08:00:00Z', sections: { emergency: 'view' },
+    }])
+    const accept = vi.spyOn(vitaApi, 'acceptShare').mockResolvedValue([caregiver])
+    const decline = vi.spyOn(vitaApi, 'declineShare').mockResolvedValue(undefined)
+    renderTab()
+    expect(await screen.findByText(/shared/, { selector: 'p' })).toHaveTextContent('raj@example.com shared Amma’s health record with you')
+    expect(screen.queryByRole('option', { name: 'Amma (shared)' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() => expect(accept).toHaveBeenCalledWith('p-amma', expect.anything()))
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
+    await waitFor(() => expect(decline).toHaveBeenCalledWith('p-amma', expect.anything()))
+  })
+
+  it('tells the manager a link waits for the member', async () => {
+    vi.spyOn(vitaApi, 'sharedWithMe').mockResolvedValue([])
+    vi.spyOn(vitaApi, 'consents').mockResolvedValue([openConsent])
+    vi.spyOn(vitaApi, 'accessList').mockResolvedValue({ ...accessList, entries: [] })
+    vi.spyOn(vitaApi, 'shares').mockResolvedValue(sharesView({ links: [{
+      personId: 'p-mum', personName: 'Mother', granteeUserId: 'u-bro', granteeEmail: 'brother@example.com', asSelf: false,
+      pending: true, sections: { emergency: 'view' }, shares: [{ id: 's1', section: 'emergency', access: 'view', grantedAt: '2026-12-01T08:00:00Z' }],
+    }] }))
+    renderWithSnapshot(<Sharing personId="p-mum" personName="Mother" kind="parent" closed={false} />, makeSnapshot('PERSONAL', 'OWNER', {
+      workspaces: [{ id: 'ws-personal', type: 'PERSONAL', name: 'Personal', role: 'OWNER' }, { id: 'ws-f', type: 'FAMILY', name: 'The Raos', role: 'OWNER' }],
+    }))
+    expect(await screen.findByText('Waiting for them to accept')).toBeInTheDocument()
   })
 })
 
