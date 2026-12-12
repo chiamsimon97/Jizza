@@ -38,6 +38,12 @@ final class ProposalReader {
   static final String UPDATE = "update";
   static final String LESSON = "lesson";
   static final String MOVE = "move";
+  static final String RECIPE = "recipe";
+  static final String RECIPE_UPDATE = "recipe_update";
+
+  /** A recipe is suggested only from at least this many of the user's own requests. */
+  static final int MIN_RECIPE_REQUESTS = 2;
+  static final int MAX_RECIPE_TEXT = 2_000;
 
   static final int MAX_LESSON_CHARS = 600;
   private static final int MAX_REASON_CHARS = 300;
@@ -68,6 +74,8 @@ final class ProposalReader {
         case UPDATE -> update(p, dossier, maxFactChars);
         case LESSON -> lesson(p, dossier);
         case MOVE -> move(p, dossier);
+        case RECIPE -> recipe(p, dossier);
+        case RECIPE_UPDATE -> recipeUpdate(p, dossier);
         default -> null;
       };
       if (d != null && fingerprints.add(d.fingerprint())) out.add(d);
@@ -236,6 +244,93 @@ final class ProposalReader {
         + content + "”";
     return drafted(LESSON, summary, p, payload, ev, occurrences, content, List.of(),
         a.getId() + "|" + aboutKey);
+  }
+
+  // ── recipes ─────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * A new recipe: open-ended work the user asked for at least twice, written as steps the agent
+   * follows next time. Never from text that tries to give orders.
+   */
+  private static Drafted recipe(JsonNode p, ReviewDossier d) {
+    Evidence ev = evidence(p, d);
+    if (ev.chats() < MIN_RECIPE_REQUESTS) return null;
+    ReviewDossier.Agent agent = d.agents.get(p.path("agent").asText("").strip());
+    if (agent == null) agent = d.orchestrator();
+    if (agent == null) return null;
+    String name = text(p.path("name"), 120);
+    String when = text(p.path("when_to_use"), MAX_RECIPE_TEXT);
+    String steps = steps(p.path("steps"));
+    if (name == null || when == null || steps == null) return null;
+    String format = text(p.path("answer_format"), MAX_RECIPE_TEXT);
+    if (ordersIn(name, when, steps, format)) return null;
+    AgentEntity a = agent.entity();
+    for (ReviewDossier.RecipeRef known : d.recipes.values()) {
+      if (known.agentId().equals(a.getId()) && known.recipe().name().equalsIgnoreCase(name)) return null;
+    }
+    ObjectNode payload = Json.obj().put("agentId", a.getId().toString()).put("agentName", a.getName())
+        .put("name", name).put("whenToUse", when).put("steps", steps).put("content", steps).put("aboutLabel", name);
+    if (format != null) payload.put("answerFormat", format);
+    String summary = "Give " + a.getName() + " a recipe, “" + name + "”, for " + lowerFirst(when);
+    return drafted(RECIPE, summary, p, payload, ev, ev.chats(), steps, List.of(),
+        a.getId() + "|recipe|" + name.toLowerCase(Locale.ROOT));
+  }
+
+  /** A better version of a recipe the agent has, from what the user said about how it should go. */
+  private static Drafted recipeUpdate(JsonNode p, ReviewDossier d) {
+    ReviewDossier.RecipeRef known = d.recipes.get(p.path("recipe").asText("").strip());
+    if (known == null || known.recipe().locked()) return null;
+    Evidence ev = evidence(p, d);
+    if (ev.chats() == 0) return null;
+    String steps = steps(p.path("steps"));
+    if (steps == null || steps.equals(known.recipe().steps())) return null;
+    String when = text(p.path("when_to_use"), MAX_RECIPE_TEXT);
+    if (ordersIn(steps, when)) return null;
+    var r = known.recipe();
+    ObjectNode payload = Json.obj().put("agentId", known.agentId().toString()).put("recipeId", r.id().toString())
+        .put("recipeVersion", r.version()).put("name", r.name()).put("steps", steps).put("content", steps).put("aboutLabel", r.name())
+        .put("previousSteps", r.steps());
+    if (when != null) payload.put("whenToUse", when);
+    String summary = "Improve the recipe “" + r.name() + "”";
+    return drafted(RECIPE_UPDATE, summary, p, payload, ev, ev.chats(), steps, List.of(),
+        r.id() + "|v" + r.version());
+  }
+
+  /** Steps as one numbered block: an array of strings, or text. */
+  private static String steps(JsonNode node) {
+    String text;
+    if (node.isArray()) {
+      StringBuilder b = new StringBuilder();
+      int i = 0;
+      for (JsonNode n : node) {
+        String line = n.asText("").replaceAll("\\s+", " ").strip().replaceFirst("^\\d+[.)]\\s*", "");
+        if (line.isEmpty()) continue;
+        if (b.length() > 0) b.append('\n');
+        b.append(++i).append(". ").append(line);
+      }
+      text = b.toString();
+    } else {
+      text = node.asText("").strip();
+    }
+    if (text.isEmpty() || text.length() > MAX_RECIPE_TEXT) return null;
+    return text;
+  }
+
+  private static String text(JsonNode node, int max) {
+    String t = node == null ? "" : node.asText("").replaceAll("\\s+", " ").strip();
+    return t.isEmpty() || t.length() > max ? null : t;
+  }
+
+  /** Recipe text is followed as instructions, so text that reads like injected orders is dropped. */
+  private static boolean ordersIn(String... texts) {
+    for (String t : texts) {
+      if (t != null && com.jizza.engine.api.security.HiddenOrders.find(t).isPresent()) return true;
+    }
+    return false;
+  }
+
+  private static String lowerFirst(String s) {
+    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
   }
 
   /** A site the review saw: named outright, or the site of a failure the lesson is learned from. */

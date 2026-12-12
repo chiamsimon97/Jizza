@@ -187,6 +187,8 @@ public class BaseAgent implements Agent {
     RunBudget budget = new RunBudget(props.getLoop().getMaxToolIterations(),
         props.getLoop().getMaxTokensPerRun());
     List<ToolCall> callsMade = new ArrayList<>();
+    LoopGuard loops = new LoopGuard(props.getLoop().isLoopGuard(), props.getLoop().getRepeatNotice(),
+        props.getLoop().getRepeatStop());
     // An agent set to think harder always does; otherwise the caller's tier stands.
     ModelTier tier = "deep".equalsIgnoreCase(agent.getModelTier()) && req.tier() != ModelTier.DEEP
         ? ModelTier.DEEP : req.tier();
@@ -265,13 +267,30 @@ public class BaseAgent implements Agent {
         List<Msg.ToolResultRef> results = new ArrayList<>();
         for (ToolCall call : response.toolCalls()) {
           Activity.checkCancelled();
+          if (loops.before(call) == LoopGuard.Verdict.STOP) {
+            // Every call in the round still needs its result; this one is not run.
+            results.add(new Msg.ToolResultRef(call.id(), loops.stoppedResult()));
+            continue;
+          }
           callsMade.add(call);
           ToolResult result = req.dryRun()
               ? capabilities.invoke(agent.getId(), call, req.autonomous(), true)
               : capabilities.invoke(agent.getId(), call, req.autonomous());
-          results.add(new Msg.ToolResultRef(call.id(), truncate(result)));
+          results.add(new Msg.ToolResultRef(call.id(), loops.after(call, truncate(result))));
         }
         messages.add(Msg.toolResults(results));
+        if (loops.stopped()) {
+          log.info("Agent {} stopped on a loop: {}", agent.getKey(), loops.stopReason());
+          audit.record(req.userId(), ActorType.AGENT, agent.getId(), "agent.run.loop_stopped",
+              agent.getKey(), Json.obj().put("reason", loops.stopReason())
+                  .put("tool", loops.stoppedTool()).put("iterations", budget.iterations()));
+          Activity.emit(ActivityTypes.LOOP_STOPPED, agent.getId(), agent.getName(),
+              p -> p.put("reason", loops.stopReason()).put("tool", loops.stoppedTool()));
+          String text = lastText.isBlank() ? loops.plainMessage() : lastText + "\n\n" + loops.plainMessage();
+          usage(agent, req, model, modelInfo, inputTokens, outputTokens, cost);
+          return new AgentResult(agent.getId(), agent.getName(), text, callsMade, true,
+              inputTokens, outputTokens, null);
+        }
       }
     } catch (BudgetExceededException e) {
       // A hit budget is a normal outcome, not a crash: return what the agent produced and say so.

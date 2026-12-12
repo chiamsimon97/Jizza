@@ -855,7 +855,7 @@ function Discussion({ jobId }: { jobId: string }) {
               <span className="shrink-0"><AgentLogo agentKey={agents?.find(a => a.id === e.agentId)?.key ?? 'other'} size={18} /></span>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
-                  {e.agentName ?? 'Agent'} to {e.payload.toAgentName ?? 'Agent'}{e.payload.kind === 'failed' ? ' · could not finish' : ''}
+                  {e.agentName ?? 'Agent'} to {e.payload.toAgentName ?? 'Agent'}{e.payload.kind === 'failed' ? ' · could not finish' : e.payload.kind === 'background' ? ' · in the background, once you approve' : ''}
                 </p>
                 <p className="whitespace-pre-wrap text-xs text-gray-600 dark:text-gray-400">{e.payload.text}</p>
               </div>

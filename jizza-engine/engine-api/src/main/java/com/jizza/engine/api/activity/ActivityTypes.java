@@ -25,6 +25,8 @@ public final class ActivityTypes {
   public static final String TOOL_API = "tool.api";
   /** The memory an agent was handed before it started. */
   public static final String MEMORY_USED = "memory.used";
+  /** An agent run stopped because it kept repeating itself (LoopGuard). */
+  public static final String LOOP_STOPPED = "agent.loop_stopped";
   /** A tool handed the job content of an organization: nothing from it is learned unless allowed. */
   public static final String ORG_CONTENT = "org.content";
   /**

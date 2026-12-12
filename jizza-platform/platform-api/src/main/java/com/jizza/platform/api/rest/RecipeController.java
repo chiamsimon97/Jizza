@@ -41,6 +41,20 @@ public class RecipeController {
     return recipes.update(CurrentUser.userId(), id, draft);
   }
 
+  /** Every saved version, newest first: who or what made it, and why. */
+  @GetMapping("/recipes/{id}/versions")
+  public List<Recipes.Version> versions(@PathVariable UUID id) {
+    return recipes.history(CurrentUser.userId(), id);
+  }
+
+  /** Puts an earlier version back, as a new version. Body: {@code {"version": 2}}. */
+  @PostMapping("/recipes/{id}/restore")
+  public Recipes.Recipe restore(@PathVariable UUID id, @RequestBody java.util.Map<String, Integer> body) {
+    Integer version = body == null ? null : body.get("version");
+    if (version == null) throw new com.jizza.engine.api.error.ValidationException("Say which version to restore");
+    return recipes.restore(CurrentUser.userId(), id, version);
+  }
+
   @DeleteMapping("/recipes/{id}")
   public void delete(@PathVariable UUID id) {
     recipes.delete(CurrentUser.userId(), id);

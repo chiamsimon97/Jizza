@@ -2,7 +2,7 @@ import {
   MessageSquare, Inbox, Bot, Brain, ListTodo, Plug, Workflow, Braces, GitBranch, Shield, Activity, BarChart2,
   History, ShieldCheck, Users, Globe, ClipboardCheck, ClipboardList, UserCog, MonitorSmartphone, Video,
   Cpu, Repeat, LayoutDashboard, Building2, Route, Crown, SlidersHorizontal, Pill, Network, HeartPulse, Wallet, Home, Briefcase, BriefcaseBusiness,
-  MessageCircle, type LucideIcon,
+  MessageCircle, BookOpen, type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS } from '@/lib/permissions'
 import { MEMBERS_PATH, orgHubs, PEOPLE_HUB, WORK_HUB } from '@/organization/nav'
@@ -70,6 +70,7 @@ export const HUBS = {
     { to: '/members', label: 'Members', icon: Users, permission: PERMISSIONS.MEMBERS_VIEW },
     { to: '/organization/listing', label: 'Public listing', icon: Globe, permission: PERMISSIONS.LISTING_MANAGE },
     { to: '/organization/agent-templates', label: 'Shared agents', icon: Bot, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
+    { to: '/organization/recipe-templates', label: 'Shared recipes', icon: BookOpen, permission: PERMISSIONS.AGENT_TEMPLATE_MANAGE },
   ]),
   work: WORK_HUB,
   people: PEOPLE_HUB,

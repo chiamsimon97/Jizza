@@ -190,6 +190,7 @@ function Step({ e }: { e: JobEvent }) {
             <p className="flex items-center gap-1 text-xs font-medium text-gray-700 dark:text-gray-200">
               {from} <ArrowRight className="h-3 w-3 text-gray-400" /> {to}
               {p.kind === 'failed' && <span className="text-red-500"> · couldn't finish</span>}
+              {p.kind === 'background' && <span className="text-gray-500"> · in the background, once you approve</span>}
             </p>
             <Quote text={p.text} />
           </div>
@@ -276,6 +277,15 @@ function Step({ e }: { e: JobEvent }) {
             What came back from <span className="font-medium">{p.app ?? 'an app'}</span> tried to give orders. Ignored; anything that changes something now asks you first.
             {p.excerpt && <Quote text={p.excerpt} />}
           </div>
+        </li>
+      )
+    case 'agent.loop_stopped':
+      return (
+        <li className="relative flex gap-2">
+          <Dot tone="amber"><AlertTriangle className="h-2.5 w-2.5" /></Dot>
+          <p className="text-xs text-gray-700 dark:text-gray-300">
+            <span className="font-medium">{e.agentName ?? 'Agent'}</span> stopped because {p.reason ?? 'it kept repeating itself'}.
+          </p>
         </li>
       )
     case 'ui.action':
