@@ -13,7 +13,7 @@ export const authApi = {
 
   /** What an invitation sign-up link is for. Public; 404 when the link is unknown or used. */
   invitation: (token: string) =>
-    api.get<{ email: string; workspaceName: string }>(`/api/auth/invitations/${encodeURIComponent(token)}`),
+    api.post<{ email: string; workspaceName: string }>('/api/auth/invitations/lookup', { token }),
 
   login: (body: { email: string; password: string }) =>
     api.post<LoginResult>('/api/auth/login', body),
@@ -25,8 +25,9 @@ export const authApi = {
   me: () =>
     api.get<SecurityStatus>('/api/auth/me'),
 
-  setupMfa: () =>
-    api.post<MfaSetup>('/api/auth/mfa/setup'),
+  /** `currentCode`: when replacing an authenticator, a code from the current one or a recovery code. */
+  setupMfa: (currentCode?: string) =>
+    api.post<MfaSetup>('/api/auth/mfa/setup', currentCode ? { currentCode } : {}),
 
   confirmMfa: (code: string) =>
     api.post<{ codes: string[] }>('/api/auth/mfa/confirm', { code }),
@@ -55,6 +56,13 @@ export const authApi = {
 
   revokeSession: (sessionId: string) =>
     api.delete<void>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`),
+
+  /** The emailed confirmation link's token (it travels after #, so no server log sees it). */
+  verifyEmail: (token: string) =>
+    api.post<{ message: string }>('/api/auth/verify-email', { token }),
+
+  resendVerification: () =>
+    api.post<{ message: string }>('/api/auth/verify-email/resend', {}),
 
   requestReset: (email: string) =>
     api.post<void>('/api/auth/recover', { email }),

@@ -25,12 +25,40 @@ export function SecurityPage() {
       <PageHeader icon={ShieldCheck} title="Security"
         description="Two-step sign-in, recovery codes, signed-in browsers, your password and your data." />
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4">
+        <ConfirmEmailNotice />
         <TwoStepCard />
         <SessionsCard />
         <PasswordCard />
         <DataCard />
       </div>
     </div>
+  )
+}
+
+/** Shown only while the email address is unconfirmed; existing accounts count as confirmed. */
+export function ConfirmEmailNotice() {
+  const { data: status } = useQuery({ queryKey: ['auth', 'me'], queryFn: authApi.me })
+  const [sent, setSent] = useState('')
+  const [error, setError] = useState('')
+  if (!status || status.emailVerified !== false) return null
+  async function resend() {
+    setError('')
+    try {
+      setSent((await authApi.resendVerification()).message)
+    } catch (err: unknown) {
+      setError(errorText(err))
+    }
+  }
+  return (
+    <Card padding="lg">
+      <h2 className="font-semibold text-gray-900 dark:text-gray-100">Confirm your email</h2>
+      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        We sent a link to {status.email}. Until you open it, invitations to organizations sent to that address won't reach you.
+      </p>
+      {sent ? <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">{sent}</p>
+        : <Button className="mt-3" variant="secondary" onClick={resend}>Send the link again</Button>}
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
+    </Card>
   )
 }
 
@@ -90,7 +118,7 @@ function TwoStepCard() {
       {newCodes && <RecoveryCodesPanel codes={newCodes} onDone={() => setNewCodes(null)} />}
 
       {!newCodes && (!status.mfaEnabled || mode === 'replace') && (
-        <TwoStepSetup onFinished={() => { reset(); refresh() }} onCancel={status.mfaEnabled ? reset : undefined} />
+        <TwoStepSetup replacing={status.mfaEnabled} onFinished={() => { reset(); refresh() }} onCancel={status.mfaEnabled ? reset : undefined} />
       )}
 
       {!newCodes && status.mfaEnabled && mode === 'idle' && (

@@ -315,13 +315,25 @@ public class McpServerService implements McpServers, StoredMcpServers {
   /** A failed exchange still uses up the state, so the attempt cannot be replayed. */
   @Override
   @Transactional(noRollbackFor = com.jizza.engine.api.error.JizzaException.class)
-  public McpServerDto completeAuth(String state, String code) {
+  public McpServerDto completeAuth(String state, String code, String browserState) {
     if (state == null || state.isBlank() || code == null || code.isBlank()) {
       throw new ValidationException("The sign-in callback needs both a state and a code");
     }
     McpServerEntity entity = servers.findByOauthState(state)
         .orElseThrow(() -> new AuthException("oauth-state",
             "That sign-in attempt is not recognised or was already used. Start it again."));
+    if (!com.jizza.engine.connectors.oauth.OAuthBrowserBinding.matches(state, browserState)) {
+      // Another browser is finishing someone's sign-in (a forwarded link): burn the attempt.
+      McpOAuth.clearState(entity);
+      servers.save(entity);
+      throw new AuthException("oauth-state",
+          com.jizza.engine.connectors.oauth.OAuthBrowserBinding.MISMATCH);
+    }
+    // Spent in the database: two callbacks with the same state cannot both exchange a code.
+    if (servers.claimOauthState(entity.getId(), state) == 0) {
+      throw new AuthException("oauth-state",
+          "That sign-in attempt is not recognised or was already used. Start it again.");
+    }
     try {
       oauth.complete(entity, code);
     } finally {

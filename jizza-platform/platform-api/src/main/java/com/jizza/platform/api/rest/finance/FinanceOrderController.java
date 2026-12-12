@@ -61,7 +61,8 @@ public class FinanceOrderController {
       throw new ValidationException("Enter your password to place the order.");
     }
     var me = CurrentUser.require();
-    auth.stepUp(me.userId(), me.sessionId(), body.password(), null);
+    // Only this order: typing the password here must not unlock other sensitive actions.
+    auth.confirmPassword(me.userId(), me.sessionId(), body.password());
     return orders.place(me.userId(), body.input(), body.idempotencyKey());
   }
 }

@@ -155,6 +155,24 @@ public final class ApiClient {
   /** Presents a session token captured earlier, as a replaying attacker would. */
   public void useSessionCookie(String token) { cookies.put("JIZZA_SESSION", token); }
 
+  /**
+   * The same browser arriving back from a sign-in provider's redirect: it carries this client's
+   * SameSite=Lax cookies (such as the OAuth browser binding) but not the SameSite=Strict session.
+   */
+  public ApiClient returningFromProvider() {
+    ApiClient browser = new ApiClient(baseUrl);
+    cookies.forEach((name, value) -> {
+      if (!name.equals("JIZZA_SESSION") && !name.equals("__Host-JIZZA_SESSION")) {
+        browser.cookies.put(name, value);
+      }
+    });
+    return browser;
+  }
+
+  private ApiClient(String baseUrl) {
+    this.baseUrl = baseUrl;
+  }
+
   /** Headers of the most recent response. */
   public java.net.http.HttpHeaders lastHeaders() { return lastHeaders; }
 

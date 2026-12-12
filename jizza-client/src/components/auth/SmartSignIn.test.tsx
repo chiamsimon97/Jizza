@@ -84,6 +84,20 @@ describe('Approving on the phone', () => {
     expect(await screen.findByText(/The other browser is signing in now/)).toBeInTheDocument()
   })
 
+  it('never vouches for the requester: no green same-network badge, and a different network is called out', async () => {
+    useAuthStore.getState().setAuthenticated('u1')
+    window.history.replaceState(null, '', '/smart-sign-in#the-code')
+    vi.spyOn(smartSignInApi, 'scan').mockResolvedValue({
+      id: attempt.id, browser: 'Chrome on Windows', ip: '198.51.100.7',
+      createdAt: new Date().toISOString(), expiresAt: attempt.expiresAt, sameNetwork: false, state: 'SCANNED',
+    })
+    render(<MemoryRouter><SmartSignInApprovePage /></MemoryRouter>)
+    expect(await screen.findByText('198.51.100.7')).toBeInTheDocument()
+    expect(screen.getByText('A different network from this phone.')).toBeInTheDocument()
+    expect(screen.getByText('as that browser describes itself')).toBeInTheDocument()
+    expect(screen.queryByText('same network as this phone')).toBeNull()
+  })
+
   it('asks a signed-out phone to sign in first and keeps the code for after', () => {
     window.history.replaceState(null, '', '/smart-sign-in#the-code')
     const scan = vi.spyOn(smartSignInApi, 'scan')

@@ -79,6 +79,16 @@ public class SecurityProperties {
     private boolean required = true;
     /** How many one-time recovery codes are issued at a time. */
     private int recoveryCodes = 8;
+    /**
+     * Authenticator codes a signed-in person may try per {@link #codeCheckWindow} on the settings
+     * screens (new recovery codes, turning two-step off, replacing the authenticator).
+     */
+    private int maxCodeChecks = 10;
+    private java.time.Duration codeCheckWindow = java.time.Duration.ofMinutes(15);
+    public int getMaxCodeChecks() { return maxCodeChecks; }
+    public void setMaxCodeChecks(int v) { this.maxCodeChecks = v; }
+    public java.time.Duration getCodeCheckWindow() { return codeCheckWindow; }
+    public void setCodeCheckWindow(java.time.Duration v) { this.codeCheckWindow = v; }
     public boolean isRequired() { return required; }
     public void setRequired(boolean v) { this.required = v; }
     public int getRecoveryCodes() { return recoveryCodes; }
@@ -92,6 +102,10 @@ public class SecurityProperties {
     private Duration lifetime = Duration.ofMinutes(2);
     /** Codes waiting at once across the whole server, so the public start endpoint cannot fill memory. */
     private int maxPending = 10_000;
+    /** Codes waiting at once from one address, so one client cannot take the whole server cap. */
+    private int maxPendingPerClient = 20;
+    public int getMaxPendingPerClient() { return maxPendingPerClient; }
+    public void setMaxPendingPerClient(int v) { this.maxPendingPerClient = v; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean v) { this.enabled = v; }
     public Duration getLifetime() { return lifetime; }
@@ -106,6 +120,18 @@ public class SecurityProperties {
      * on only for a deliberately shared instance or a test suite.
      */
     private boolean allowAdditionalUsers = false;
+    /**
+     * A new account proves its email address with an emailed link before the address is trusted
+     * for invitations or the super admin role (JZ-14). Signing in does not wait for it. Turn off
+     * only on a machine that cannot send mail; new accounts are then trusted as before.
+     */
+    private boolean verifyEmail = true;
+    /** How long an emailed verification link works. */
+    private Duration verificationLinkLifetime = Duration.ofDays(2);
+    public boolean isVerifyEmail() { return verifyEmail; }
+    public void setVerifyEmail(boolean v) { this.verifyEmail = v; }
+    public Duration getVerificationLinkLifetime() { return verificationLinkLifetime; }
+    public void setVerificationLinkLifetime(Duration v) { this.verificationLinkLifetime = v; }
     public boolean isAllowAdditionalUsers() { return allowAdditionalUsers; }
     public void setAllowAdditionalUsers(boolean v) { this.allowAdditionalUsers = v; }
   }

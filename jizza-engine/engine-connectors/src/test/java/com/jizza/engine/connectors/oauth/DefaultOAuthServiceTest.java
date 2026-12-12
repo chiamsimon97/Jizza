@@ -90,6 +90,12 @@ class DefaultOAuthServiceTest {
     });
     when(states.findByState(any())).thenAnswer(inv ->
         stateRows.stream().filter(s -> s.getState().equals(inv.getArgument(0))).findFirst());
+    when(states.markUsed(any())).thenAnswer(inv -> stateRows.stream()
+        .filter(s -> s.getId().equals(inv.getArgument(0)) && !s.isUsed())
+        .findFirst().map(s -> {
+          s.setUsed(true);
+          return 1;
+        }).orElse(0));
 
     http = mock(GuardedHttpClient.class);
     audit = mock(AuditLog.class);
@@ -159,7 +165,7 @@ class DefaultOAuthServiceTest {
         {"access_token":"at-1","refresh_token":"rt-1","expires_in":3600,"token_type":"Bearer"}
         """);
 
-    var dto = oauth.completeCallback(state, "auth-code-1");
+    var dto = oauth.completeCallback(state, "auth-code-1", state);
 
     assertThat(dto.status()).isEqualTo(ConnectionStatus.CONNECTED);
     assertThat(dto.tokenPresent()).isTrue();
@@ -177,7 +183,7 @@ class DefaultOAuthServiceTest {
     String verifier = REVERSIBLE.decryptString(stateRows.get(0).getCodeVerifier());
     tokenEndpointReturns("{\"access_token\":\"at-1\",\"expires_in\":60}");
 
-    var dto = oauth.completeCallback(state, "auth-code-1");
+    var dto = oauth.completeCallback(state, "auth-code-1", state);
 
     ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
     verify(http).send(eq("POST"), any(), any(), body.capture(), any());
@@ -191,7 +197,7 @@ class DefaultOAuthServiceTest {
 
   @Test
   void refusesAnUnknownState() {
-    assertThatThrownBy(() -> oauth.completeCallback("never-issued", "code"))
+    assertThatThrownBy(() -> oauth.completeCallback("never-issued", "code", "never-issued"))
         .isInstanceOf(AuthException.class)
         .hasMessageContaining("not recognised");
     verify(http, never()).send(any(), any(), any(), any(), any());
@@ -202,12 +208,42 @@ class DefaultOAuthServiceTest {
     oauth.startAuth(connection.getId(), UUID.randomUUID());
     String state = stateRows.get(0).getState();
     tokenEndpointReturns("{\"access_token\":\"at-1\",\"expires_in\":60}");
-    oauth.completeCallback(state, "code-1");
+    oauth.completeCallback(state, "code-1", state);
 
-    assertThatThrownBy(() -> oauth.completeCallback(state, "code-1"))
+    assertThatThrownBy(() -> oauth.completeCallback(state, "code-1", state))
         .isInstanceOf(AuthException.class)
         .hasMessageContaining("already been used");
     verify(audit).record(eq(userId), any(), any(), eq("connection.auth_state_replayed"), any(), any());
+  }
+
+  @Test
+  void refusesACallbackInABrowserThatHoldsAnotherFlowsState() {
+    // The attacker starts a connection and sends the provider link on; the victim's browser holds
+    // only its own state (or none), so the callback must not complete on the attacker's connection.
+    oauth.startAuth(connection.getId(), UUID.randomUUID());
+    String attackerState = stateRows.get(0).getState();
+
+    assertThatThrownBy(() -> oauth.completeCallback(attackerState, "victim-code", "victims-own"))
+        .isInstanceOf(AuthException.class)
+        .hasMessageContaining("browser where you started it");
+    assertThatThrownBy(() -> oauth.completeCallback(attackerState, "victim-code", null))
+        .isInstanceOf(AuthException.class);
+    verify(http, never()).send(any(), any(), any(), any(), any());
+    assertThat(stateRows.get(0).isUsed()).isTrue();
+    verify(audit).record(eq(userId), any(), any(), eq("connection.auth_wrong_browser"), any(), any());
+  }
+
+  @Test
+  void twoCallbacksRacingWithOneStateExchangeOnlyOnce() {
+    oauth.startAuth(connection.getId(), UUID.randomUUID());
+    OAuthStateEntity stored = stateRows.get(0);
+    // The other callback spent the state in the database after this one had read the row.
+    when(states.markUsed(stored.getId())).thenReturn(0);
+
+    assertThatThrownBy(() -> oauth.completeCallback(stored.getState(), "code", stored.getState()))
+        .isInstanceOf(AuthException.class)
+        .hasMessageContaining("already been used");
+    verify(http, never()).send(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -215,7 +251,8 @@ class DefaultOAuthServiceTest {
     oauth.startAuth(connection.getId(), UUID.randomUUID());
     stateRows.get(0).setExpiresAt(Instant.now().minusSeconds(1));
 
-    assertThatThrownBy(() -> oauth.completeCallback(stateRows.get(0).getState(), "code"))
+    assertThatThrownBy(() -> oauth.completeCallback(stateRows.get(0).getState(), "code",
+        stateRows.get(0).getState()))
         .isInstanceOf(AuthException.class)
         .hasMessageContaining("expired");
   }
@@ -227,7 +264,8 @@ class DefaultOAuthServiceTest {
         new GuardedHttpClient.Response(400, "{\"error\":\"invalid_client\","
             + "\"client_secret\":\"super-secret\"}", Map.of()));
 
-    assertThatThrownBy(() -> oauth.completeCallback(stateRows.get(0).getState(), "code"))
+    assertThatThrownBy(() -> oauth.completeCallback(stateRows.get(0).getState(), "code",
+        stateRows.get(0).getState()))
         .isInstanceOf(AuthException.class)
         .hasMessageContaining("HTTP 400")
         .hasMessageNotContaining("super-secret");
@@ -334,5 +372,15 @@ class DefaultOAuthServiceTest {
     var result = oauth.test(connection.getId());
     assertThat(result.ok()).isFalse();
     assertThat(result.message()).contains("No test endpoint");
+  }
+
+  @Test
+  void aRefusedCallbackKeepsItsStateUsedUpRatherThanRollingItBack() throws Exception {
+    var method = DefaultOAuthService.class.getMethod("completeCallback", String.class, String.class,
+        String.class);
+    var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+    org.assertj.core.api.Assertions.assertThat(tx.noRollbackFor())
+        .as("a wrong-browser refusal must not roll back markUsed")
+        .contains(com.jizza.engine.api.error.JizzaException.class);
   }
 }

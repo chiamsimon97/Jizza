@@ -199,6 +199,23 @@ class McpServerServiceTest {
   }
 
   @Test
+  void aSignInFinishedInAnotherBrowserIsRefusedAndBurned() {
+    UUID id = service.create(userId, workspaceId, settings("Notion", McpAuthType.OAUTH, null, null)).id();
+    McpServerEntity entity = rows.get(id);
+    entity.setOauthState("attackers-state");
+    entity.setOauthStateExpiresAt(java.time.Instant.now().plusSeconds(600));
+    McpServerRepository repo = repositoryInUse;
+    when(repo.findByOauthState("attackers-state")).thenReturn(Optional.of(entity));
+
+    assertThat(org.assertj.core.api.Assertions.catchThrowable(() ->
+        service.completeAuth("attackers-state", "victim-code", "victims-own")))
+        .isInstanceOf(com.jizza.engine.api.error.AuthException.class)
+        .hasMessageContaining("browser where you started it");
+    org.mockito.Mockito.verify(oauth, org.mockito.Mockito.never()).complete(any(), any());
+    assertThat(entity.getOauthState()).isNull();
+  }
+
+  @Test
   void anUnreachableServerIsReportedNotThrown() {
     UUID id = service.create(userId, workspaceId, settings("Down", McpAuthType.NONE, null, null)).id();
     kite.down = true;
@@ -232,8 +249,11 @@ class McpServerServiceTest {
     return agent;
   }
 
+  private McpServerRepository repositoryInUse;
+
   private McpServerRepository repository() {
     McpServerRepository repo = mock(McpServerRepository.class);
+    repositoryInUse = repo;
     when(repo.save(any())).thenAnswer(inv -> {
       McpServerEntity e = inv.getArgument(0);
       if (e.getId() == null) e.setId(UUID.randomUUID());

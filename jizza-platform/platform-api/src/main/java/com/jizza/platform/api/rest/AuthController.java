@@ -53,10 +53,13 @@ public class AuthController {
   private final ObjectProvider<com.jizza.engine.api.mail.MailSender> mail;
   private final MembershipUseCase memberships;
   private final SessionService sessions;
+  private final com.jizza.engine.api.security.EmailVerification emailVerification;
 
   public AuthController(AuthService auth, SessionCookies cookies,
                         ObjectProvider<com.jizza.engine.api.mail.MailSender> mail,
-                        MembershipUseCase memberships, SessionService sessions) {
+                        MembershipUseCase memberships, SessionService sessions,
+                        com.jizza.engine.api.security.EmailVerification emailVerification) {
+    this.emailVerification = emailVerification;
     this.auth = auth;
     this.cookies = cookies;
     this.mail = mail;
@@ -85,14 +88,16 @@ public class AuthController {
 
   /**
    * What an emailed sign-up link is for: the invited address and the organization's name. An
-   * unknown, used or expired token is simply not found.
+   * unknown, used or expired token is simply not found. The token comes in the body, never the
+   * path, so it stays out of access logs and proxies (JZ-I2).
    */
   @PublicEndpoint
-  @GetMapping("/invitations/{token}")
-  public Responses.InvitationPreview invitation(@PathVariable String token) {
-    return memberships.bySignupToken(token)
+  @PostMapping("/invitations/lookup")
+  public Responses.InvitationPreview invitation(
+      @Valid @RequestBody Requests.InvitationLookup request) {
+    return memberships.bySignupToken(request.token())
         .map(i -> new Responses.InvitationPreview(i.email(), i.workspaceName()))
-        .orElseThrow(() -> new NotFoundException("Invitation", token));
+        .orElseThrow(() -> new NotFoundException("Invitation", "from this link"));
   }
 
   @PublicEndpoint
@@ -135,17 +140,20 @@ public class AuthController {
   /**
    * Starts enrolling an authenticator. The first one needs no re-authentication: the user has just
    * signed in with their password, and until it is set up the password is the only factor anyway.
-   * Replacing one that already protects the account needs a fresh step-up first.
+   * Replacing one that already protects the account needs a fresh step-up first, and a code from
+   * the current authenticator (or a recovery code).
    */
   @AuthenticatedOnly
   @PostMapping("/mfa/setup")
-  public Responses.MfaSetup setupMfa() {
+  public Responses.MfaSetup setupMfa(
+      @RequestBody(required = false) Requests.MfaSetupStart request) {
     var principal = CurrentUser.require();
     if (auth.status(principal.userId(), principal.sessionId()).mfaEnabled()
         && !sessions.stepUpFresh(principal.sessionId())) {
       throw new StepUpRequiredException();
     }
-    var setup = auth.setupMfa(CurrentUser.userId());
+    var setup = auth.setupMfa(CurrentUser.userId(),
+        request == null ? null : request.currentCode());
     return new Responses.MfaSetup(setup.secret(), setup.provisioningUri());
   }
 
@@ -231,17 +239,42 @@ public class AuthController {
   @PostMapping("/recover")
   public Responses.Message requestRecovery(@Valid @RequestBody Requests.RecoverRequest request,
                                            HttpServletRequest http) {
-    auth.requestPasswordReset(request.email(), clientKey(http)).ifPresent(token -> {
+    auth.requestPasswordReset(request.email(), clientKey(http)).ifPresent(issued -> {
       var sender = mail.getIfAvailable();
       if (sender == null) {
         log.warn("A password reset was requested but no mail sender is configured");
         return;
       }
-      sender.send(request.email(), "Reset your Jizza password",
-          "Use this code to set a new password. It is valid for 30 minutes.\n\n" + token);
+      // Sent off the request thread: a slow or failing mail server must not make the answer for
+      // a real account look different from the answer for an unknown one. Mailed to the address
+      // on record, not the one typed in the form.
+      Thread.ofVirtual().start(() -> {
+        try {
+          sender.send(issued.sendTo(), "Reset your Jizza password",
+              "Use this code to set a new password. It is valid for 30 minutes.\n\n"
+                  + issued.token());
+        } catch (RuntimeException e) {
+          log.warn("Could not send a password reset email", e);
+        }
+      });
     });
     return new Responses.Message(
         "If that address has an account, a reset link is on its way.");
+  }
+
+  /** The emailed confirmation link's page posts its token here. */
+  @PublicEndpoint
+  @PostMapping("/verify-email")
+  public Responses.Message verifyEmail(@Valid @RequestBody Requests.VerifyEmail request) {
+    emailVerification.verify(request.token());
+    return new Responses.Message("Email confirmed.");
+  }
+
+  @AuthenticatedOnly
+  @PostMapping("/verify-email/resend")
+  public Responses.Message resendVerification() {
+    emailVerification.resend(CurrentUser.userId());
+    return new Responses.Message("If your email still needs confirming, a new link is on its way.");
   }
 
   @PublicEndpoint

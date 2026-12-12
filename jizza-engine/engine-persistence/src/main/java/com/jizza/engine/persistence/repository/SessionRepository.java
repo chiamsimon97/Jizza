@@ -41,6 +41,28 @@ public interface SessionRepository extends JpaRepository<SessionEntity, UUID> {
   int touch(@Param("id") UUID id, @Param("now") Instant now,
             @Param("idleExpiresAt") Instant idleExpiresAt);
 
+  /** Opens a step-up window, writing only its columns (a whole-row save could undo a revocation). */
+  @Modifying
+  @Query("update SessionEntity s set s.stepUpAt = :at, s.stepUpUntil = :until, "
+      + "s.stepUpFailures = 0 where s.id = :id")
+  int markStepUp(@Param("id") UUID id, @Param("at") Instant at, @Param("until") Instant until);
+
+  /** Counts one wrong step-up answer in the database itself, so concurrent ones all count. */
+  @Modifying
+  @Query("update SessionEntity s set s.stepUpFailures = s.stepUpFailures + 1 where s.id = :id")
+  int addStepUpFailure(@Param("id") UUID id);
+
+  @Query("select s.stepUpFailures from SessionEntity s where s.id = :id")
+  Integer stepUpFailures(@Param("id") UUID id);
+
+  @Modifying
+  @Query("update SessionEntity s set s.revoked = true where s.id = :id")
+  int revokeOne(@Param("id") UUID id);
+
+  @Modifying
+  @Query("update SessionEntity s set s.mfaSatisfied = true where s.id = :id")
+  int markMfaSatisfied(@Param("id") UUID id);
+
   @Modifying
   @Query("delete from SessionEntity s where s.absoluteExpiresAt < :cutoff")
   int deleteExpired(@Param("cutoff") Instant cutoff);

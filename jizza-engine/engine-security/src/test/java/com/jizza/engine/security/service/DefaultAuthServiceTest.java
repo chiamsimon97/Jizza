@@ -104,9 +104,21 @@ class DefaultAuthServiceTest {
         new com.jizza.engine.security.mfa.RecoveryCodes(codeRepository, props), alerts, workspaces);
 
     when(codeRepository.save(any())).thenAnswer(inv -> {
-      storedCodes.add(inv.getArgument(0));
-      return inv.getArgument(0);
+      com.jizza.engine.persistence.entity.MfaRecoveryCodeEntity c = inv.getArgument(0);
+      if (c.getId() == null) c.setId(UUID.randomUUID());
+      storedCodes.add(c);
+      return c;
     });
+    when(codeRepository.markUsed(any(), any())).thenAnswer(inv -> storedCodes.stream()
+        .filter(c -> c.getId().equals(inv.getArgument(0)) && c.getUsedAt() == null)
+        .findFirst().map(c -> {
+          c.setUsedAt(inv.getArgument(1));
+          return 1;
+        }).orElse(0));
+    // The database's conditional updates: a later step, or an unused token, is accepted.
+    when(users.advanceMfaStep(any(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer(inv ->
+        user.getMfaLastStep() == null || user.getMfaLastStep() < (long) inv.getArgument(1) ? 1 : 0);
+    when(resetTokens.markUsed(any())).thenReturn(1);
     when(codeRepository.deleteAllForUser(any())).thenAnswer(inv -> {
       storedCodes.clear();
       return 0;
@@ -159,6 +171,62 @@ class DefaultAuthServiceTest {
 
     verify(events).publishEvent(org.mockito.ArgumentMatchers
         .any(com.jizza.engine.api.event.UserRegistered.class));
+  }
+
+  @Test
+  void aNewAccountWaitsForItsEmailToBeConfirmedBeforeInvitationsReachIt() {
+    EmailVerificationService verification = org.mockito.Mockito.mock(EmailVerificationService.class);
+    auth.setEmailVerification(verification);
+    when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
+    when(users.save(any(UserEntity.class))).thenAnswer(inv -> {
+      UserEntity saved = inv.getArgument(0);
+      if (saved.getId() == null) saved.setId(UUID.randomUUID());
+      return saved;
+    });
+
+    UUID id = auth.register("new@jizza.local", "Correct-Horse-92");
+
+    verify(workspaces, never()).linkPendingInvitations(any(), any());
+    verify(verification).onRegistered(id, false);
+  }
+
+  @Test
+  void signingUpWithATakenAddressLooksLikeSuccessAndTellsTheOwner() {
+    props.getRegistration().setAllowAdditionalUsers(true);
+    UUID result = auth.register("OWNER@jizza.local".toLowerCase(), "Correct-Horse-92");
+    assertThat(result).isNull();
+    verify(users, never()).save(any());
+    verify(alerts, org.mockito.Mockito.timeout(2000)).alert(eq(user.getId()), eq(user.getEmail()),
+        eq("Someone tried to sign up with your address"), any());
+  }
+
+  @Test
+  void aPasswordHashedWithWeakerArgon2SettingsIsRehashedAtSignIn() {
+    var weak = new org.springframework.security.crypto.argon2.Argon2PasswordEncoder(16, 32, 1, 4096, 1);
+    var current = org.springframework.security.crypto.argon2.Argon2PasswordEncoder
+        .defaultsForSpringSecurity_v5_8();
+    String old = weak.encode(PASSWORD);
+    assertThat(current.upgradeEncoding(old)).isTrue();
+    assertThat(current.upgradeEncoding(current.encode(PASSWORD))).isFalse();
+
+    // The service asks the encoder and stores a fresh hash when it says so.
+    PasswordEncoder upgrading = org.mockito.Mockito.spy(ENCODER);
+    org.mockito.Mockito.doReturn(true).when(upgrading).upgradeEncoding(any());
+    org.springframework.test.util.ReflectionTestUtils.setField(auth, "passwordEncoder", upgrading);
+    user.setPasswordHash("enc:" + PASSWORD + "");
+    auth.login(user.getEmail(), PASSWORD, "test", null, "k");
+    verify(upgrading).encode(PASSWORD);
+  }
+
+  @Test
+  void anOrderPasswordUnlocksNothingElse() {
+    UUID sessionId = UUID.randomUUID();
+    auth.confirmPassword(user.getId(), sessionId, PASSWORD);
+    verify(sessions, never()).markStepUp(any());
+    verify(sessions, never()).markStepUp(any(), any());
+    assertThatThrownBy(() -> auth.confirmPassword(user.getId(), sessionId, "wrong"))
+        .isInstanceOf(AuthException.class);
+    verify(sessions).recordStepUpFailure(sessionId);
   }
 
   @Test
@@ -244,7 +312,7 @@ class DefaultAuthServiceTest {
 
     assertThatThrownBy(() -> auth.login("owner@jizza.local", PASSWORD, null, null, "1.2.3.4"))
         .isInstanceOf(AuthException.class)
-        .hasMessageContaining("Too many failed attempts");
+        .hasMessage(DefaultAuthService.SIGN_IN_REFUSED);
     verify(audit).record(eq(user.getId()), eq(ActorType.SYSTEM), any(), eq("auth.lockout"), any(), any());
   }
 
@@ -262,7 +330,69 @@ class DefaultAuthServiceTest {
     when(users.findByEmailIgnoreCase("ghost@jizza.local")).thenReturn(Optional.empty());
     assertThatThrownBy(() -> auth.login("ghost@jizza.local", PASSWORD, null, null, "1.2.3.4"))
         .isInstanceOf(AuthException.class)
-        .hasMessage("Invalid email or password");
+        .hasMessage(DefaultAuthService.SIGN_IN_REFUSED);
+  }
+
+  @Test
+  void lockedDisabledAndUnknownAccountsAllGetTheSameAnswer() {
+    when(users.findByEmailIgnoreCase("ghost@jizza.local")).thenReturn(Optional.empty());
+    String unknown = catchMessage(() -> auth.login("ghost@jizza.local", "x", null, null, "1.2.3.4"));
+
+    user.setStatus(UserStatus.DISABLED);
+    String disabled = catchMessage(() -> auth.login("owner@jizza.local", PASSWORD, null, null, "1.2.3.5"));
+
+    user.setStatus(UserStatus.LOCKED);
+    user.setLockedUntil(Instant.now().plusSeconds(600));
+    String locked = catchMessage(() -> auth.login("owner@jizza.local", PASSWORD, null, null, "1.2.3.6"));
+
+    assertThat(java.util.List.of(unknown, disabled, locked))
+        .containsOnly(DefaultAuthService.SIGN_IN_REFUSED);
+  }
+
+  private static String catchMessage(Runnable call) {
+    try {
+      call.run();
+    } catch (AuthException e) {
+      return e.getMessage();
+    }
+    return null;
+  }
+
+  @Test
+  void aNewerResetAndAPasswordChangeRetireEarlierResetLinks() {
+    when(resetTokens.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    auth.requestPasswordReset("owner@jizza.local", "1.2.3.4");
+    verify(resetTokens).invalidateAllForUser(user.getId());
+
+    auth.changePassword(user.getId(), UUID.randomUUID(), PASSWORD, "Another-Strong-1");
+    verify(resetTokens, org.mockito.Mockito.times(2)).invalidateAllForUser(user.getId());
+  }
+
+  @Test
+  void aResetLinkSpentByAnotherRequestAtTheSameMomentIsRefused() {
+    var entity = new com.jizza.engine.persistence.entity.PasswordResetTokenEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setUserId(user.getId());
+    entity.setTokenHash(com.jizza.engine.api.util.Hashing.sha256Hex("raced"));
+    entity.setExpiresAt(Instant.now().plusSeconds(600));
+    when(resetTokens.findByTokenHash(entity.getTokenHash())).thenReturn(Optional.of(entity));
+    when(resetTokens.markUsed(entity.getId())).thenReturn(0);
+    String before = user.getPasswordHash();
+
+    assertThatThrownBy(() -> auth.resetPassword("raced", "Another-Strong-1"))
+        .isInstanceOf(AuthException.class);
+    assertThat(user.getPasswordHash()).isEqualTo(before);
+  }
+
+  @Test
+  void aTotpStepSpentByAnotherRequestAtTheSameMomentIsRefused() {
+    String secret = enableMfa();
+    var pending = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
+    // The database says a concurrent request already used this step.
+    when(users.advanceMfaStep(any(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(0);
+    assertThatThrownBy(() -> auth.verifyMfa(pending.mfaToken(),
+        totp.code(secret, Instant.now().getEpochSecond()), "Firefox", null, "1.2.3.4"))
+        .isInstanceOf(AuthException.class);
   }
 
   @Test
@@ -290,7 +420,7 @@ class DefaultAuthServiceTest {
 
   @Test
   void mfaSetupStoresTheSecretEncryptedAndOnlyEnablesAfterAProvenCode() {
-    var setup = auth.setupMfa(user.getId());
+    var setup = auth.setupMfa(user.getId(), null);
     assertThat(user.isMfaEnabled()).isFalse();
     assertThat(setup.provisioningUri()).contains("otpauth://totp/");
 
@@ -311,12 +441,35 @@ class DefaultAuthServiceTest {
   @Test
   void startingSetupAgainKeepsTheCurrentAuthenticatorUntilTheNewOneIsProven() {
     String original = enableMfa();
-    auth.setupMfa(user.getId());
+    auth.setupMfa(user.getId(), totp.code(original, Instant.now().getEpochSecond()));
 
     assertThat(user.isMfaEnabled()).isTrue();
     assertThat(new String(user.getMfaSecret(), StandardCharsets.UTF_8)).isEqualTo(original);
     var pending = auth.login("owner@jizza.local", PASSWORD, "Firefox", null, "1.2.3.4");
     assertThat(pending.mfaRequired()).as("still protected mid-setup").isTrue();
+  }
+
+  @Test
+  void replacingTheAuthenticatorNeedsACodeFromTheCurrentOne() {
+    enableMfa();
+    assertThatThrownBy(() -> auth.setupMfa(user.getId(), null))
+        .isInstanceOf(AuthException.class).hasMessageContaining("current authenticator");
+    assertThatThrownBy(() -> auth.setupMfa(user.getId(), "000000"))
+        .isInstanceOf(AuthException.class);
+    assertThat(user.getMfaPendingSecret()).isNull();
+  }
+
+  @Test
+  void codeChecksFromTheSettingsScreensAreLimitedPerPerson() {
+    enableMfa();
+    props.getMfa().setRequired(false);
+    props.getMfa().setMaxCodeChecks(3);
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> auth.disableMfa(user.getId(), "000000"))
+          .isInstanceOf(AuthException.class);
+    }
+    assertThatThrownBy(() -> auth.regenerateRecoveryCodes(user.getId(), "000000"))
+        .isInstanceOf(com.jizza.engine.api.error.RateLimitedException.class);
   }
 
   @Test
@@ -335,7 +488,7 @@ class DefaultAuthServiceTest {
 
   @Test
   void aRecoveryCodeSignsInOnceAndThenIsSpent() {
-    var setup = auth.setupMfa(user.getId());
+    var setup = auth.setupMfa(user.getId(), null);
     var codes = auth.confirmMfa(user.getId(), UUID.randomUUID(),
         totp.code(setup.secret(), Instant.now().getEpochSecond()));
     String recovery = codes.get(0).toUpperCase(java.util.Locale.ROOT);
@@ -353,7 +506,7 @@ class DefaultAuthServiceTest {
 
   @Test
   void recoveryCodesAreStoredOnlyAsHashes() {
-    var setup = auth.setupMfa(user.getId());
+    var setup = auth.setupMfa(user.getId(), null);
     var codes = auth.confirmMfa(user.getId(), UUID.randomUUID(),
         totp.code(setup.secret(), Instant.now().getEpochSecond()));
     assertThat(storedCodes).hasSize(8);
@@ -419,7 +572,8 @@ class DefaultAuthServiceTest {
   @Test
   void resettingAPasswordBurnsTheTokenAndRevokesEverySession() {
     when(resetTokens.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    var token = auth.requestPasswordReset("owner@jizza.local", "1.2.3.4");
+    var token = auth.requestPasswordReset("owner@jizza.local", "1.2.3.4")
+        .map(com.jizza.engine.api.security.AuthService.ResetIssued::token);
     assertThat(token).isPresent();
 
     var entity = new com.jizza.engine.persistence.entity.PasswordResetTokenEntity();
@@ -432,6 +586,16 @@ class DefaultAuthServiceTest {
     assertThat(entity.isUsed()).isTrue();
     assertThat(user.getPasswordHash()).isEqualTo(ENCODER.encode("Another-Strong-1"));
     verify(sessions).revokeAll(user.getId());
+  }
+
+  @Test
+  void resetMailGoesToTheStoredAddressNotTheTypedOne() {
+    // A look-alike (dotless i) that the database folds onto the real account must not get the token.
+    when(users.findByEmailIgnoreCase("owner@jızza.local")).thenReturn(Optional.of(user));
+    when(resetTokens.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    var issued = auth.requestPasswordReset("owner@jızza.local", "1.2.3.4");
+    assertThat(issued).isPresent();
+    assertThat(issued.get().sendTo()).isEqualTo("owner@jizza.local");
   }
 
   @Test

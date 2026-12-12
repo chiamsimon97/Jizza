@@ -129,7 +129,9 @@ public class SecurityAlerts {
         : userAgent.contains("Linux") ? "Linux"
         : null;
     if (browser == null && platform == null) {
-      return userAgent.length() <= 60 ? userAgent : userAgent.substring(0, 60) + "...";
+      // The requester writes this header, so its own words are never shown: on an approval screen
+      // they could say anything ("Your bank", "Jizza support").
+      return "an unrecognised browser";
     }
     if (browser == null) return platform;
     return platform == null ? browser : browser + " on " + platform;

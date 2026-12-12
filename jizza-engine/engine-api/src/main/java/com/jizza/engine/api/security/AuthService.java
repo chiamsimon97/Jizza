@@ -16,14 +16,22 @@ public interface AuthService {
     return register(RegistrationRequest.individual(email, password));
   }
 
-  /** Creates the account, its personal workspace and, for an organization sign-up, the organization. */
+  /**
+   * Creates the account, its personal workspace and, for an organization sign-up, the organization.
+   * Returns null, without an error, when the address already has an account: the owner is emailed
+   * instead, so the sign-up form cannot reveal who has one.
+   */
   UUID register(RegistrationRequest request);
 
   LoginResult login(String email, String password, String device, InetAddress ip, String clientKey);
 
   LoginResult verifyMfa(String mfaToken, String code, String device, InetAddress ip, String clientKey);
 
-  MfaSetup setupMfa(UUID userId);
+  /**
+   * Starts enrolling an authenticator. Replacing one that already protects the account needs a
+   * code from it (or a recovery code) as {@code currentCode}; the first one needs none.
+   */
+  MfaSetup setupMfa(UUID userId, String currentCode);
 
   /**
    * Prove a code from the staged authenticator and switch two-step sign-in on. The session that did
@@ -51,6 +59,12 @@ public interface AuthService {
    */
   void stepUp(UUID userId, UUID sessionId, String password, java.time.Duration window);
 
+  /**
+   * Checks the password for one action only, such as placing a broker order: the same attempt
+   * limit and failure counting as a step-up, but nothing else is unlocked afterwards.
+   */
+  void confirmPassword(UUID userId, UUID sessionId, String password);
+
   void logout(UUID userId, UUID sessionId);
 
   void logoutEverywhere(UUID userId);
@@ -59,7 +73,15 @@ public interface AuthService {
 
   List<SessionDto> sessions(UUID userId, UUID currentSessionId);
 
-  Optional<String> requestPasswordReset(String email, String clientKey);
+  /**
+   * Issue a reset token for the account at {@code email}, or empty for an unknown address. The mail
+   * must go to {@link ResetIssued#sendTo()}, the address on record, never the address the requester
+   * typed: a look-alike that only matches case-insensitively must not receive the token.
+   */
+  Optional<ResetIssued> requestPasswordReset(String email, String clientKey);
+
+  /** A reset token and the stored address it must be mailed to. */
+  record ResetIssued(String token, String sendTo) {}
 
   void resetPassword(String token, String newPassword);
 

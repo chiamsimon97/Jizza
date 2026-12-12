@@ -104,7 +104,7 @@ class MembershipUseCaseTest {
 
     ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
     verify(mail).send(eq("new@acme.test"), anyString(), body.capture());
-    Matcher m = Pattern.compile("https://jizza\\.test/register\\?invite=([A-Za-z0-9_-]+)")
+    Matcher m = Pattern.compile("https://jizza\\.test/register#invite=([A-Za-z0-9_-]+)")
         .matcher(body.getValue());
     assertThat(m.find()).as(body.getValue()).isTrue();
     verify(directory).createInvitation(eq(org), eq("new@acme.test"), isNull(),
@@ -152,6 +152,38 @@ class MembershipUseCaseTest {
     when(directory.invitation(forBob.id())).thenReturn(Optional.of(forBob));
     assertThatThrownBy(() -> useCase.accept(stranger, forBob.id()))
         .isInstanceOf(com.jizza.engine.api.error.NotFoundException.class);
+  }
+
+  @Test
+  void anAccountThatHasNotConfirmedItsEmailIsNotTiedToRequestsSentToThatAddress() {
+    UUID unconfirmed = UUID.randomUUID();
+    var verification = mock(com.jizza.engine.api.security.EmailVerification.class);
+    when(verification.verified(unconfirmed)).thenReturn(false);
+    useCase.setEmailVerification(verification);
+    when(directory.userIdByEmail("bob@acme.test")).thenReturn(Optional.of(unconfirmed));
+    when(directory.membership(org, unconfirmed)).thenReturn(Optional.empty());
+
+    useCase.invite(access, "bob@acme.test", WorkspaceRole.USER);
+    verify(directory).createInvitation(eq(org), eq("bob@acme.test"), isNull(),
+        eq(WorkspaceRole.USER), isNull(), eq(owner), any());
+
+    // Nor can it accept one by matching the address.
+    Invitation byAddress = new Invitation(UUID.randomUUID(), org, "Acme", "bob@acme.test", null,
+        WorkspaceRole.USER, InvitationStatus.PENDING, owner, "o@acme.test", Instant.now(),
+        Instant.now().plus(Duration.ofDays(1)), null);
+    when(directory.emailOf(unconfirmed)).thenReturn(Optional.of("bob@acme.test"));
+    when(directory.invitation(byAddress.id())).thenReturn(Optional.of(byAddress));
+    assertThatThrownBy(() -> useCase.accept(unconfirmed, byAddress.id()))
+        .isInstanceOf(com.jizza.engine.api.error.NotFoundException.class);
+    useCase.received(unconfirmed);
+    verify(directory).pendingFor(unconfirmed, null);
+
+    // Once confirmed, the same request is theirs.
+    when(verification.verified(unconfirmed)).thenReturn(true);
+    Membership joined = memberWith(UUID.randomUUID(), unconfirmed, WorkspaceRole.USER);
+    when(directory.addMember(any(), any(), any())).thenReturn(joined);
+    useCase.accept(unconfirmed, byAddress.id());
+    verify(directory).addMember(org, unconfirmed, WorkspaceRole.USER);
   }
 
   // ── Transferring ownership ────────────────────────────────────────────────

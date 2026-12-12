@@ -235,7 +235,12 @@ class AuthAndSecurityE2eTest extends E2eSupport {
 
     var stepUp = api.post("/api/auth/step-up", Map.of("password", PASSWORD));
     assertThat(stepUp.ok()).as("step-up: %s", stepUp.body()).isTrue();
-    assertThat(api.post("/api/auth/mfa/setup", null).ok()).isTrue();
+    // The password alone does not swap the second factor: the current authenticator must agree.
+    var withoutCode = api.post("/api/auth/mfa/setup", null);
+    assertThat(withoutCode.ok()).as(withoutCode.body()).isFalse();
+    assertThat(withoutCode.problemType()).endsWith("mfa-current-code");
+    var replaced = api.post("/api/auth/mfa/setup", Map.of("currentCode", freshCode(secret)));
+    assertThat(replaced.ok()).as("replace: %s", replaced.body()).isTrue();
   }
 
   @Test
@@ -508,7 +513,7 @@ class AuthAndSecurityE2eTest extends E2eSupport {
     }
     var locked = api.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
     assertThat(locked.status()).isEqualTo(401);
-    assertThat(locked.json().path("detail").asText()).contains("Too many failed attempts");
+    assertThat(locked.json().path("detail").asText()).contains("Invalid email or password");
     assertThat(users.findByEmailIgnoreCase(email).orElseThrow().getStatus())
         .isEqualTo(com.jizza.engine.api.enums.UserStatus.LOCKED);
   }
@@ -627,6 +632,6 @@ class AuthAndSecurityE2eTest extends E2eSupport {
   @Test
   void healthAndMetricsAreLive() {
     assertThat(api.get("/actuator/health").json().path("status").asText()).isEqualTo("UP");
-    assertThat(api.get("/actuator/metrics").status()).isIn(200, 401);
+    assertThat(api.get("/actuator/metrics").status()).isIn(401, 403);
   }
 }

@@ -98,7 +98,7 @@ class ConnectorsE2eTest extends E2eSupport {
     assertThat(authorize.ok()).as(authorize.body()).isTrue();
 
     Map<String, String> params = queryOf(URI.create(authorize.json().path("url").asText()));
-    var callback = new ApiClient(port).get("/api/oauth/callback?state="
+    var callback = api.returningFromProvider().get("/api/oauth/callback?state="
         + params.get("state") + "&code=auth-code-1");
     assertThat(callback.status()).as(callback.body()).isEqualTo(200);
   }
@@ -170,7 +170,7 @@ class ConnectorsE2eTest extends E2eSupport {
     var authorize = api.post("/api/connections/" + connectionId + "/authorize", null);
     String state = queryOf(URI.create(authorize.json().path("url").asText())).get("state");
 
-    assertThat(new ApiClient(port)
+    assertThat(api.returningFromProvider()
         .get("/api/oauth/callback?state=" + state + "&code=auth-code-1").status()).isEqualTo(200);
 
     var replay = new ApiClient(port).get("/api/oauth/callback?state=" + state + "&code=auth-code-1");
@@ -180,6 +180,22 @@ class ConnectorsE2eTest extends E2eSupport {
     var unknown = new ApiClient(port).get("/api/oauth/callback?state=never-issued&code=x");
     assertThat(unknown.status()).isEqualTo(400);
     assertThat(unknown.body()).contains("not recognised");
+  }
+
+  @Test
+  void aCallbackFinishedInAnotherBrowserIsRefusedAndBurned() {
+    var authorize = api.post("/api/connections/" + connectionId + "/authorize", null);
+    String state = queryOf(URI.create(authorize.json().path("url").asText())).get("state");
+
+    // A browser that did not start the handshake (no binding cookie), e.g. a forwarded link.
+    var elsewhere = new ApiClient(port).get("/api/oauth/callback?state=" + state + "&code=c");
+    assertThat(elsewhere.status()).isEqualTo(400);
+    assertThat(elsewhere.body()).contains("browser where you started");
+    // Burned: not even the right browser can use it now.
+    assertThat(api.returningFromProvider()
+        .get("/api/oauth/callback?state=" + state + "&code=c").status()).isEqualTo(400);
+    assertThat(api.get("/api/connections/" + connectionId).json().path("status").asText())
+        .isNotEqualTo("CONNECTED");
   }
 
   @Test

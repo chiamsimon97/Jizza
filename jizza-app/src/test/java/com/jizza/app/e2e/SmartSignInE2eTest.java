@@ -56,6 +56,14 @@ class SmartSignInE2eTest extends E2eSupport {
     assertThat(scanned.json().path("ip").asText()).isNotBlank();
     assertThat(status(id, poll)).isEqualTo("SCANNED");
 
+    // Approving a browser needs a recent password confirmation on the phone.
+    var unconfirmed = phone.post("/api/auth/smart-sign-in/decide",
+        Map.of("code", code, "approve", true));
+    assertThat(unconfirmed.status()).isEqualTo(403);
+    assertThat(unconfirmed.body()).contains("step-up-required");
+    assertThat(status(id, poll)).isEqualTo("SCANNED");
+    assertThat(phone.post("/api/auth/step-up", Map.of("password", PASSWORD)).ok()).isTrue();
+
     var decided = phone.post("/api/auth/smart-sign-in/decide", Map.of("code", code, "approve", true));
     assertThat(decided.ok()).as("decide: %s", decided.body()).isTrue();
     assertThat(status(id, poll)).isEqualTo("APPROVED");
@@ -123,6 +131,15 @@ class SmartSignInE2eTest extends E2eSupport {
       String id = started.path("id").asText();
       String code = started.path("code").asText();
       String poll = started.path("pollToken").asText();
+
+      // A freshly paired phone is on probation and may not look at a sign-in yet.
+      var early = agent("/agent/v1/smart-sign-in/scan", device.token(), Map.of("code", code));
+      assertThat(early.statusCode()).isEqualTo(401);
+      assertThat(early.body()).contains("device_on_probation");
+
+      // "Yes, I paired this" in Settings > Devices (the phone session already stepped up).
+      var confirmed = phone.post("/api/devices/" + device.deviceId() + "/confirm", Map.of());
+      assertThat(confirmed.ok()).as("confirm: %s", confirmed.body()).isTrue();
 
       var scanned = agent("/agent/v1/smart-sign-in/scan", device.token(),
           Map.of("code", code));

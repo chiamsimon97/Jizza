@@ -14,6 +14,11 @@ public interface MfaRecoveryCodeRepository extends JpaRepository<MfaRecoveryCode
 
   long countByUserIdAndUsedAtIsNull(UUID userId);
 
+  /** Spends the code only if nobody else has: 1 for the caller that won, 0 for any other. */
+  @Modifying
+  @Query("update MfaRecoveryCodeEntity c set c.usedAt = :now where c.id = :id and c.usedAt is null")
+  int markUsed(@Param("id") UUID id, @Param("now") java.time.Instant now);
+
   @Modifying
   @Query("delete from MfaRecoveryCodeEntity c where c.userId = :userId")
   int deleteAllForUser(@Param("userId") UUID userId);

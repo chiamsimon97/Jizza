@@ -1,7 +1,9 @@
 # Jizza — application configuration.
 #
-# Nothing secret lives in this file. Every credential is an environment variable with no default,
-# so a missing one fails loudly at startup rather than silently running with a placeholder.
+# Nothing secret lives in this file. Credentials come from environment variables. A few have
+# development defaults (the database password, plain-HTTP cookies, any extension origin) so a laptop
+# runs with no setup; a production server (JIZZA_PRODUCTION=true, the prod profile, or
+# jizza.security.require-https) refuses to start until each is replaced.
 
 spring:
   application:
@@ -70,6 +72,9 @@ management:
       probes:
         enabled: true
       show-details: when-authorized
+      # "Authorized" means the super admin, from a session that passed two-step sign-in
+      # (SessionAuthenticationFilter.OPERATOR). Everyone else sees only UP or DOWN.
+      roles: OPERATOR
   metrics:
     tags:
       application: jizza
@@ -102,6 +107,8 @@ jizza:
       webhook-secret: ${JIZZA_TELEGRAM_WEBHOOK_SECRET:}
   # Development setup. Off in production, where startup is refused without the Public organization.
   development: ${JIZZA_DEVELOPMENT:false}
+  # Production: refuse to start with the development defaults above (see ProductionSafetyCheck).
+  production: ${JIZZA_PRODUCTION:false}
   # Jizza's own Public organization: the platform's account registry, created at startup for the
   # Super Admin. Every account is registered in it; people join only when made Admin or Developer.
   public-organization:
@@ -136,6 +143,9 @@ jizza:
     registration:
       # Single-user: once the owner's account exists, nobody else can register.
       allow-additional-users: ${JIZZA_ALLOW_ADDITIONAL_USERS:false}
+      # New accounts confirm their email address by an emailed link before invitations or the super
+      # admin role trust it. Set false on a machine that cannot send mail (no SMTP).
+      verify-email: ${JIZZA_EMAIL_VERIFICATION:true}
     super-admin:
       # The product owner's account. At startup it gets the super admin role (full access in every
       # account, every use audited); everyone else loses it. Blank: nobody holds it.
@@ -389,6 +399,10 @@ jizza:
   # they next check in. JIZZA_FCM_CREDENTIALS is the path to the Firebase service account key
   # (a JSON file kept outside the repository). See docs/agent-protocol-v1.md section 8.
   devices:
+    # An approval sent over the device protocol should be signed with the device key. The Android app
+    # still sends unsigned answers, so this stays true until it signs; then set it false
+    # (JIZZA_DEVICE_UNSIGNED_APPROVALS=false). Approvals still need the device's APPROVE access.
+    allow-unsigned-answer-approvals: ${JIZZA_DEVICE_UNSIGNED_APPROVALS:true}
     push:
       fcm:
         credentials-file: ${JIZZA_FCM_CREDENTIALS:}

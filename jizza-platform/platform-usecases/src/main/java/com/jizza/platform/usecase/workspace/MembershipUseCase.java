@@ -75,6 +75,18 @@ public class MembershipUseCase {
   private final String clientBaseUrl;
   private final SecureRandom random = new SecureRandom();
   private final Map<UUID, Deque<Instant>> recentInvites = new ConcurrentHashMap<>();
+  /** Absent (tests, or verification switched out): every address counts as proven, as before. */
+  private com.jizza.engine.api.security.EmailVerification verification;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setEmailVerification(com.jizza.engine.api.security.EmailVerification verification) {
+    this.verification = verification;
+  }
+
+  /** Whether {@code userId} has proven its address, so a request sent to that address is theirs. */
+  private boolean addressProven(UUID userId) {
+    return verification == null || verification.verified(userId);
+  }
 
   public MembershipUseCase(WorkspaceDirectory directory, PublicListingStore listings, AuditLog audit,
                            ApplicationEventPublisher events,
@@ -133,9 +145,9 @@ public class MembershipUseCase {
     if (!RoleAssignmentPolicy.canInvite(actor, role, workspace.type())) {
       throw new PermissionDeniedException("members_invite", "members");
     }
-    Optional<UUID> invitee = directory.userIdByEmail(email);
-    if (invitee.isPresent()
-        && directory.membership(access.workspaceId(), invitee.get()).isPresent()) {
+    Optional<UUID> account = directory.userIdByEmail(email);
+    if (account.isPresent()
+        && directory.membership(access.workspaceId(), account.get()).isPresent()) {
       throw new JizzaException(HttpStatus.CONFLICT, "already-member", "Already a member",
           email + " is already a member of " + workspace.name() + ".");
     }
@@ -150,7 +162,10 @@ public class MembershipUseCase {
     }
     throttle(access.workspaceId(), now);
 
-    String token = invitee.isPresent() ? null : newToken();
+    // The request is tied to an existing account only once it has proven the address; until then
+    // it is linked when the owner confirms their email (EmailVerificationService).
+    Optional<UUID> invitee = account.filter(this::addressProven);
+    String token = account.isPresent() ? null : newToken();
     Invitation created = directory.createInvitation(access.workspaceId(), email,
         invitee.orElse(null), role, token == null ? null : Hashing.sha256Hex(token),
         access.userId(), now.plus(expiry));
@@ -271,7 +286,8 @@ public class MembershipUseCase {
 
   @Transactional(readOnly = true)
   public List<Invitation> received(UUID userId) {
-    String email = directory.emailOf(userId).orElse(null);
+    // Requests matched by address only count once the address is proven.
+    String email = addressProven(userId) ? directory.emailOf(userId).orElse(null) : null;
     Instant now = Instant.now();
     return directory.pendingFor(userId, email).stream().filter(i -> !i.expired(now)).toList();
   }
@@ -353,9 +369,11 @@ public class MembershipUseCase {
 
   /** A request belongs to the person it was sent to, by account or by email; anyone else gets 404. */
   private Invitation addressedTo(UUID userId, UUID invitationId) {
-    String email = directory.emailOf(userId).orElse("");
+    // A match by address alone counts only for an account that has proven it owns the address.
+    String email = addressProven(userId) ? directory.emailOf(userId).orElse("") : "";
     Invitation i = directory.invitation(invitationId)
-        .filter(x -> userId.equals(x.inviteeUserId()) || x.email().equalsIgnoreCase(email))
+        .filter(x -> userId.equals(x.inviteeUserId())
+            || (!email.isEmpty() && x.email().equalsIgnoreCase(email)))
         .orElseThrow(() -> new NotFoundException("Request", invitationId));
     if (i.expired(Instant.now())) {
       directory.setInvitationStatus(invitationId, InvitationStatus.EXPIRED);
@@ -403,7 +421,7 @@ public class MembershipUseCase {
             + ". Sign in to accept or decline."
         : "You've been invited to join " + workspaceName + " on Jizza as " + roleLabel(role)
             + ". Create your account with this link to respond: " + clientBaseUrl
-            + "/register?invite=" + token + "\n\nThe link expires in " + expiry.toDays() + " days.";
+            + "/register#invite=" + token + "\n\nThe link expires in " + expiry.toDays() + " days.";
     try {
       sender.send(email, "Invitation to join " + workspaceName + " on Jizza", body);
     } catch (RuntimeException e) {

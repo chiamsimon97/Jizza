@@ -2,6 +2,8 @@ package com.jizza.platform.api.rest;
 
 import com.jizza.engine.api.util.PublicEndpoint;
 import com.jizza.engine.api.connector.OAuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,8 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
  * The public OAuth redirect target (R24).
  *
  * <p>Unauthenticated by necessity: the provider sends the browser here and cannot carry a session
- * cookie or a CSRF token. The single-use, expiring, session-bound {@code state} is what
- * authenticates the callback instead.
+ * cookie (it is SameSite=Strict) or a CSRF token. The single-use, expiring {@code state} is what
+ * authenticates the callback instead, and it only completes in the browser that started the
+ * handshake, which holds the same state in its {@link OAuthBrowserCookie}.
  *
  * <p>It answers with a small HTML page rather than JSON because a human is looking at it.
  */
@@ -22,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OAuthCallbackController {
 
   private final OAuthService oauth;
+  private final OAuthBrowserCookie browserCookie;
 
-  public OAuthCallbackController(OAuthService oauth) {
+  public OAuthCallbackController(OAuthService oauth, OAuthBrowserCookie browserCookie) {
     this.oauth = oauth;
+    this.browserCookie = browserCookie;
   }
 
   @PublicEndpoint
@@ -33,14 +38,18 @@ public class OAuthCallbackController {
                                          @RequestParam(required = false) String code,
                                          @RequestParam(required = false) String error,
                                          @RequestParam(name = "error_description", required = false)
-                                         String errorDescription) {
+                                         String errorDescription,
+                                         HttpServletRequest request,
+                                         HttpServletResponse response) {
+    String browserState = browserCookie.read(request, OAuthBrowserCookie.Kind.CONNECTION);
+    browserCookie.clear(OAuthBrowserCookie.Kind.CONNECTION, response);
     if (error != null) {
       return page(HttpStatus.BAD_REQUEST, "Connection not completed",
           "The service reported: " + escape(error)
               + (errorDescription == null ? "" : " (" + escape(errorDescription) + ")"));
     }
     try {
-      var connection = oauth.completeCallback(state, code);
+      var connection = oauth.completeCallback(state, code, browserState);
       return page(HttpStatus.OK, "Connected",
           escape(connection.serviceName()) + " is connected. You can close this tab.");
     } catch (RuntimeException e) {

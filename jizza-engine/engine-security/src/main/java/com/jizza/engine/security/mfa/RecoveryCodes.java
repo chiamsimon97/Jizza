@@ -59,11 +59,8 @@ public class RecoveryCodes {
     if (!looksLikeRecoveryCode(submitted)) return false;
     return codes.findByUserIdAndCodeHashAndUsedAtIsNull(userId,
             Hashing.sha256Hex(normalize(submitted)))
-        .map(entity -> {
-          entity.setUsedAt(Instant.now());
-          codes.save(entity);
-          return true;
-        })
+        // Spent in the database: the same code sent twice at once works only once.
+        .map(entity -> codes.markUsed(entity.getId(), Instant.now()) == 1)
         .orElse(false);
   }
 

@@ -10,9 +10,15 @@ import type { MfaSetup } from '@/types'
  * Enrols an authenticator app: scan the QR code, prove a code from it, then save recovery codes.
  * The QR code is drawn in the browser, so the secret is never sent to any other service.
  * Setting up the first authenticator needs nothing more than being signed in; replacing one asks
- * the user to confirm their password first (the step-up dialog).
+ * the user to confirm their password first (the step-up dialog) and for a code from the current
+ * authenticator (or a recovery code), so a password alone cannot swap the second factor.
  */
-export function TwoStepSetup({ onFinished, onCancel }: { onFinished: () => void; onCancel?: () => void }) {
+export function TwoStepSetup({ onFinished, onCancel, replacing = false }: {
+  onFinished: () => void
+  onCancel?: () => void
+  replacing?: boolean
+}) {
+  const [currentCode, setCurrentCode] = useState('')
   const [setup, setSetup] = useState<MfaSetup | null>(null)
   const [qr, setQr] = useState('')
   const [code, setCode] = useState('')
@@ -25,7 +31,7 @@ export function TwoStepSetup({ onFinished, onCancel }: { onFinished: () => void;
     setError('')
     setBusy(true)
     try {
-      setSetup(await authApi.setupMfa())
+      setSetup(await authApi.setupMfa(replacing ? currentCode.trim() : undefined))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start setup')
     } finally {
@@ -70,9 +76,17 @@ export function TwoStepSetup({ onFinished, onCancel }: { onFinished: () => void;
           Use an authenticator app such as Google Authenticator, 1Password, Authy or Aegis. After your
           password, Jizza will ask for the 6-digit code it shows.
         </p>
+        {replacing && (
+          <label className="flex flex-col gap-1 text-sm text-gray-700 dark:text-gray-300">
+            Code from your current authenticator app, or a recovery code
+            <input value={currentCode} onChange={e => { setCurrentCode(e.target.value); setError('') }}
+              autoComplete="one-time-code" maxLength={32}
+              className="rounded-lg border border-gray-300 px-3 py-2 font-mono dark:border-gray-700 dark:bg-gray-900" />
+          </label>
+        )}
         {error && <p className="text-sm text-red-500">{error}</p>}
         <div className="flex gap-2">
-          <Button type="button" loading={busy} onClick={start}>Set up authenticator</Button>
+          <Button type="button" loading={busy} disabled={replacing && currentCode.trim().length < 6} onClick={start}>Set up authenticator</Button>
           {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
         </div>
       </div>

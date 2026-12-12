@@ -44,6 +44,13 @@ public class DeviceProperties {
    */
   private boolean requireSignedMessages = false;
   /**
+   * Whether a phone may approve an inbox item with an unsigned protocol {@code answer}. Off: the
+   * {@code biometric} flag in such a message is only the app's own claim, so an approval must come
+   * in a message signed with the device key (or through the signed phone API). Turn on only to keep
+   * an older Android app approving until it signs its messages.
+   */
+  private boolean allowUnsignedAnswerApprovals = false;
+  /**
    * Devices that speak this protocol version or newer must sign every message from the first one
    * (JZ-48). Version 1 apps (the phone apps today) do not all sign, so this starts at 2.
    */
@@ -96,6 +103,8 @@ public class DeviceProperties {
   public void setChallengeTtl(Duration challengeTtl) { this.challengeTtl = challengeTtl; }
   public Duration getMaxPollWait() { return maxPollWait; }
   public void setMaxPollWait(Duration maxPollWait) { this.maxPollWait = maxPollWait; }
+  public boolean isAllowUnsignedAnswerApprovals() { return allowUnsignedAnswerApprovals; }
+  public void setAllowUnsignedAnswerApprovals(boolean v) { this.allowUnsignedAnswerApprovals = v; }
   public boolean isRequireSignedMessages() { return requireSignedMessages; }
   public void setRequireSignedMessages(boolean requireSignedMessages) {
     this.requireSignedMessages = requireSignedMessages;

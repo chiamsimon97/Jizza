@@ -136,7 +136,7 @@ public class SmartSignInController {
     var principal = CurrentUser.require();
     String label = "Browser: " + com.jizza.engine.security.alerts.SecurityAlerts.describe(deviceOf(http));
     return new Decided(smartSignIn.decide(body.code(), principal.userId(), body.approve(),
-        Via.BROWSER, principal.mfaSatisfied(), label));
+        Via.BROWSER, principal.mfaSatisfied(), label, principal.sessionId()));
   }
 
   // ---- The Jizza Agent app on a paired phone -----------------------------------------------------
@@ -148,6 +148,7 @@ public class SmartSignInController {
       @RequestBody Scan body, HttpServletRequest http) {
     var caller = caller(authorization);
     var owner = personalOwner(caller);
+    requireOffProbation(caller);
     if (body == null || body.code() == null) throw new ValidationException("code is required");
     return smartSignIn.scan(body.code(), owner.userId(), ipOf(http));
   }
@@ -163,15 +164,18 @@ public class SmartSignInController {
       @RequestBody DeviceDecide body) {
     var caller = caller(authorization);
     var owner = personalOwner(caller);
+    requireOffProbation(caller);
     if (body == null || body.code() == null || body.approve() == null) {
       throw new ValidationException("code and approve are required");
     }
     String signed = SIGNED_PREFIX + body.code().trim() + (body.approve() ? ":approve" : ":deny");
-    if (!devices.verifySignature(caller, signed, body.signature())) {
-      throw new AuthException("bad_signature", "The device signature does not match");
-    }
+    // A device with an approval key must use it: that key needs the owner present on the phone.
+    boolean ok = devices.hasApprovalKey(caller)
+        ? devices.verifyApproval(caller, signed, body.signature())
+        : devices.verifySignature(caller, signed, body.signature());
+    if (!ok) throw new AuthException("bad_signature", "The device signature does not match");
     return new Decided(smartSignIn.decide(body.code(), owner.userId(), body.approve(), Via.DEVICE,
-        false, "Device: " + owner.name()));
+        false, "Device: " + owner.name(), null));
   }
 
   private DeviceAgentGateway.Caller caller(String authorization) {
@@ -181,9 +185,16 @@ public class SmartSignInController {
     return devices.authenticate(authorization.substring(7).trim());
   }
 
+  private void requireOffProbation(DeviceAgentGateway.Caller caller) {
+    if (!devices.mayApproveSignIn(caller)) {
+      throw new AuthException("device_on_probation", "This device was paired recently. It can "
+          + "approve sign-ins after 24 hours, or once you confirm it in Settings > Devices.");
+    }
+  }
+
   private DeviceAgentGateway.Owned personalOwner(DeviceAgentGateway.Caller caller) {
     return devices.personalOwner(caller).orElseThrow(() -> new AuthException("device_not_personal",
-        "Only a phone paired by a person can approve a sign-in"));
+        "Only your own phone, allowed to answer approvals, can approve a sign-in"));
   }
 
   private static String deviceOf(HttpServletRequest request) {
