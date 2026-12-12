@@ -201,6 +201,24 @@ class DefaultAuthServiceTest {
   }
 
   @Test
+  void aPasswordHashedWithWeakerArgon2SettingsIsRehashedAtSignIn() {
+    var weak = new org.springframework.security.crypto.argon2.Argon2PasswordEncoder(16, 32, 1, 4096, 1);
+    var current = org.springframework.security.crypto.argon2.Argon2PasswordEncoder
+        .defaultsForSpringSecurity_v5_8();
+    String old = weak.encode(PASSWORD);
+    assertThat(current.upgradeEncoding(old)).isTrue();
+    assertThat(current.upgradeEncoding(current.encode(PASSWORD))).isFalse();
+
+    // The service asks the encoder and stores a fresh hash when it says so.
+    PasswordEncoder upgrading = org.mockito.Mockito.spy(ENCODER);
+    org.mockito.Mockito.doReturn(true).when(upgrading).upgradeEncoding(any());
+    org.springframework.test.util.ReflectionTestUtils.setField(auth, "passwordEncoder", upgrading);
+    user.setPasswordHash("enc:" + PASSWORD + "");
+    auth.login(user.getEmail(), PASSWORD, "test", null, "k");
+    verify(upgrading).encode(PASSWORD);
+  }
+
+  @Test
   void anOrderPasswordUnlocksNothingElse() {
     UUID sessionId = UUID.randomUUID();
     auth.confirmPassword(user.getId(), sessionId, PASSWORD);

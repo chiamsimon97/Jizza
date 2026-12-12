@@ -235,6 +235,11 @@ public class DefaultAuthService implements com.jizza.engine.api.security.AuthSer
     // into the code check and is cleared only when that passes too. Clearing it here let every
     // wrong code be followed by a fresh password, so the lockout never triggered.
     if (!user.isMfaEnabled()) user.setFailedLogins(0);
+    // A hash made with weaker Argon2 settings than today's is replaced while the password is at
+    // hand (JZ-47); the encoder reads the settings from the stored hash itself.
+    if (passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
+      user.setPasswordHash(passwordEncoder.encode(password));
+    }
     user.setStatus(UserStatus.ACTIVE);
     user.setLockedUntil(null);
     user.setLastLoginAt(Instant.now());
