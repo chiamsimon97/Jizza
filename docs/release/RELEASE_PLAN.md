@@ -13,7 +13,7 @@ in, which is then recorded in [`SCOPE_CHANGE_LOG.md`](SCOPE_CHANGE_LOG.md).
 | Approval covers | All recommendations D1 to D10 (see [`RELEASE_DECISIONS.md`](RELEASE_DECISIONS.md)) |
 | Draft reviewed | https://claude.ai/artifact/5qw4t2ow8R6SYGDyogiwz5 |
 | Audited at | Jizza `release/M4_0_0` 02338d12 (migrations to V141); jizza-agent-core and -android `release/M1_0_0_Beta` 47894bd / 273aa5e; browser `main` aece45f (0.44.2); iphone `main` d46bc3c; windows `main` 5f753e6 |
-| Release line | `release/R1_0_0`, cut from `release/M4_0_0` after the Hermes PR (#262) merges (D1) |
+| Release line | `release/R1_0_0`, cut from `release/M4_0_0` at 7fb8b367 (Hermes PR #262 merge, 12 Dec 2026); migrations to V143, next free V144 (D1) |
 | Scope changes | SC-001 Hermes build (see change log) |
 | Current status | **Milestone 0 (Foundation), in progress** |
 

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/R1_0_0]
   pull_request:
 
 # The repository is public: nothing here may need more than read access.

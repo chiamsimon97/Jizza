@@ -8,7 +8,7 @@ Status values: Not started, In progress, Blocked, Done.
 
 | ID | Task | Req | Mode | Pri | Milestone | Depends on | Acceptance | Verify | Size | Status | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T01 | Cut `release/R1_0_0` from `release/M4_0_0`, make it the default branch, run CI on pushes to it | all | Shared | P0 | M0 | D1, Hermes PR #262 merged | Branch exists; CI runs on every push to it | CI run link | S | Blocked (waiting on #262) | |
+| T01 | Cut `release/R1_0_0` from `release/M4_0_0`, make it the default branch, run CI on pushes to it | all | Shared | P0 | M0 | D1, Hermes PR #262 merged | Branch exists; CI runs on every push to it | CI run link | S | In progress | Branch cut at 7fb8b367 (Hermes #262 merge) on 12 Dec 2026; CI push trigger added in #263; default branch switch pending |
 | T02 | Full test run on the tip (mvn with PostgreSQL, vitest, Playwright) and baseline report | all | Shared | P0 | M0 | T01 | RELEASE_TEST_REPORT.md lists every failure | Report | S | Not started | |
 | T03 | Fix the 4 date-dependent Vita tests (VitaMedicines, VitaSharing) | R14 | Personal | P1 | M1 | T02 | Tests pass on any date | Run with a fixed clock | S | Not started | |
 | T04 | JZ review ledger: each of JZ-01 to JZ-60 fixed, accepted or open | R1 | Shared | P0 | M0 | Owner shares the private review, or confirms from it | No open critical or high | Ledger in RELEASE_TEST_REPORT.md | S | Not started | |
