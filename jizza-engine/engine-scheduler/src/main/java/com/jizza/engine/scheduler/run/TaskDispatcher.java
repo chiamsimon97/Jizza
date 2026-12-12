@@ -57,8 +57,9 @@ public class TaskDispatcher {
   @Autowired
   public TaskDispatcher(ScheduledTaskRepository tasks, TaskRunner runner,
                         RecurrenceCalculator recurrence, SchedulerProperties props) {
-    this(tasks, runner, recurrence, props, Executors.newFixedThreadPool(
-        Math.max(1, props.getDispatchThreads()), Thread.ofPlatform().daemon()
+    this(tasks, runner, recurrence, props, props.getDispatchThreads() <= 0
+        ? Runnable::run   // 0 threads: run each task inside the poll, one after another
+        : Executors.newFixedThreadPool(props.getDispatchThreads(), Thread.ofPlatform().daemon()
             .name("jizza-task-", 0).factory()));
   }
 
@@ -70,7 +71,7 @@ public class TaskDispatcher {
     this.recurrence = recurrence;
     this.props = props;
     this.pool = pool;
-    this.slots = new Semaphore(Math.max(1, props.getDispatchThreads()));
+    this.slots = new Semaphore(props.getDispatchThreads() <= 0 ? Integer.MAX_VALUE : props.getDispatchThreads());
   }
 
   @Scheduled(fixedDelayString = "${jizza.scheduler.poll-interval:PT20S}")

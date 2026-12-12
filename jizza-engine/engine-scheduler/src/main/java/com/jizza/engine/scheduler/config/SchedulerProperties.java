@@ -26,7 +26,7 @@ public class SchedulerProperties {
   /** The shortest gap allowed between two runs of a recurring task. */
   private Duration minInterval = Duration.ofMinutes(1);
 
-  /** How many scheduled tasks run at the same time on this server. */
+  /** How many scheduled tasks run at the same time on this server. 0 runs them one by one inside the poll. */
   private int dispatchThreads = 4;
 
   /** How many of one person's scheduled tasks run at the same time. */

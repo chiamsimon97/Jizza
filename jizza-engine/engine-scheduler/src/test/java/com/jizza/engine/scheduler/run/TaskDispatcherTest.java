@@ -56,6 +56,22 @@ class TaskDispatcherTest {
   }
 
   @Test
+  void zeroThreadsRunsEveryClaimedTaskInsideThePollItself() {
+    props.setDispatchThreads(0);
+    var inline = new TaskDispatcher(tasks, runner, new RecurrenceCalculator(), props);
+    var first = task(Instant.now().minusSeconds(5), ScheduleType.ONE_TIME);
+    var second = task(Instant.now().minusSeconds(5), ScheduleType.ONE_TIME);
+    when(tasks.findDue(any(), any())).thenReturn(List.of(first, second));
+    when(runner.claim(any())).thenReturn(true);
+
+    inline.dispatchDue();
+
+    // Both ran before dispatchDue returned: no pool thread was involved.
+    verify(runner).run(first.getId());
+    verify(runner).run(second.getId());
+  }
+
+  @Test
   void runsOnlyTasksItSuccessfullyClaims() {
     var claimed = task(Instant.now().minusSeconds(5), ScheduleType.RECURRING);
     var lost = task(Instant.now().minusSeconds(5), ScheduleType.RECURRING);
