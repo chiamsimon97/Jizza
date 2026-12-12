@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/Switch'
 import type { FinConfigItem, FinSettings, JsonValue } from '@/types/finance'
 import { NeedsVerification, SourceBadge } from '../components/Badges'
 import { financeKeys } from '../queryKeys'
+import { safeHref } from '@/lib/safeHref'
 
 /** Settings groups (7.23), by the first part of each key. */
 export const GROUPS: { title: string; areas: string[] }[] = [
@@ -165,8 +166,8 @@ function EditSetting({ item, onClose }: { item: FinConfigItem; onClose: () => vo
             This is a tax or regulatory figure that nobody has confirmed for the financial year starting {item.effectiveFrom}. Check it with your CA before relying on results that use it.
           </p>
         )}
-        {item.sourceUrl && (
-          <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline dark:text-brand-300">
+        {safeHref(item.sourceUrl) && (
+          <a href={safeHref(item.sourceUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline dark:text-brand-300">
             Source <ExternalLink className="h-3.5 w-3.5" />
           </a>
         )}

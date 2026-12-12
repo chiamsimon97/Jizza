@@ -273,7 +273,7 @@ public final class FormFields {
         yield Json.mapper().valueToTree(text(value, max > 0 ? Math.min(max, MAX_TEXT) : 1000));
       }
       case "multi_line" -> Json.mapper().valueToTree(text(value, MAX_TEXT));
-      case "rich_text" -> Json.mapper().valueToTree(text(value, MAX_RICH_TEXT));
+      case "rich_text" -> Json.mapper().valueToTree(richText(text(value, MAX_RICH_TEXT)));
       case "email" -> {
         String v = text(value, 320);
         if (!EMAIL.matcher(v).matches()) throw new IllegalArgumentException("enter an email address");
@@ -425,6 +425,57 @@ public final class FormFields {
     if (v.isEmpty()) return null;
     if (v.length() > max) throw new IllegalArgumentException("can be at most " + max + " characters");
     return v;
+  }
+
+  /** The formatting tags the rich text editor makes. Kept, with every attribute removed. */
+  private static final Set<String> RICH_TAGS = Set.of(
+      "b", "strong", "i", "em", "u", "s", "ul", "ol", "li", "p", "br", "div", "span");
+  private static final Pattern HTML_TAG = Pattern.compile("<[/!?A-Za-z][^>]*>");
+  private static final Pattern TAG_NAME = Pattern.compile("<(/?)([A-Za-z][A-Za-z0-9]*)");
+  private static final Pattern ENTITY = Pattern.compile("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});");
+
+  /**
+   * Rich text answers can come from anyone who has a public form's link, so only plain formatting is
+   * stored: the tags above with no attributes, and text. Any other tag (script, img, a, style, ...) is
+   * dropped and its text kept, so nothing stored can run script when a later screen shows it as HTML.
+   * The only "<" in the result is one this method wrote, which is what makes it safe.
+   */
+  static String richText(String html) {
+    if (html == null) return null;
+    StringBuilder out = new StringBuilder(html.length());
+    var tags = HTML_TAG.matcher(html);
+    int at = 0;
+    while (tags.find()) {
+      escapeText(html.substring(at, tags.start()), out);
+      var name = TAG_NAME.matcher(tags.group());
+      if (name.lookingAt()) {
+        String tag = name.group(2).toLowerCase(java.util.Locale.ROOT);
+        if (RICH_TAGS.contains(tag) && !(tag.equals("br") && !name.group(1).isEmpty())) {
+          out.append('<').append(name.group(1)).append(tag).append('>');
+        }
+      }
+      at = tags.end();
+    }
+    escapeText(html.substring(at), out);
+    String v = out.toString().strip();
+    return v.isEmpty() ? null : v;
+  }
+
+  /** Text between tags: a well-formed entity such as &amp; stays, every other markup character is escaped. */
+  private static void escapeText(String text, StringBuilder out) {
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      switch (c) {
+        case '<' -> out.append("&lt;");
+        case '>' -> out.append("&gt;");
+        case '"' -> out.append("&quot;");
+        case '&' -> {
+          var entity = ENTITY.matcher(text).region(i, text.length());
+          out.append(entity.lookingAt() ? "&" : "&amp;");
+        }
+        default -> out.append(c);
+      }
+    }
   }
 
   static boolean blank(JsonNode v) {

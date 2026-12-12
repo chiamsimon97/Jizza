@@ -2,6 +2,7 @@ import { Building2, ExternalLink } from 'lucide-react'
 import { categoryLabel } from '@/api/listings'
 import { Badge } from '@/components/ui/Badge'
 import type { ListingAction, ListingProfile, ListingReview, ListingStatus } from '@/types'
+import { safeHref } from '@/lib/safeHref'
 
 type Variant = 'default' | 'success' | 'warning' | 'danger' | 'info'
 
@@ -63,8 +64,8 @@ export function ProfilePreview({ profile }: { profile: ListingProfile }) {
         {profile.description && (
           <p className="mt-1 whitespace-pre-line text-sm text-gray-600 dark:text-gray-300">{profile.description}</p>
         )}
-        {profile.website && (
-          <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow"
+        {profile.website && safeHref(profile.website) && (
+          <a href={safeHref(profile.website)} target="_blank" rel="noopener noreferrer nofollow"
             className="mt-2 inline-flex items-center gap-1 text-sm text-brand-600 hover:underline dark:text-brand-400">
             {profile.website.replace(/^https:\/\//, '')}<ExternalLink className="h-3.5 w-3.5" />
           </a>

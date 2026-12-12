@@ -13,6 +13,7 @@ import { AUTH_LABELS, SectionHeader, errorText } from '../shared'
 import type { TabProps } from '../ServiceEditorPage'
 import { Can } from '@/auth/Can'
 import { PERMISSIONS } from '@/lib/permissions'
+import { safeHref } from '@/lib/safeHref'
 
 /** How the service signs in, and this account's connection to it. */
 export function AuthenticationTab({ detail, refresh }: TabProps) {
@@ -60,7 +61,7 @@ export function AuthenticationTab({ detail, refresh }: TabProps) {
   })
   const connect = useMutation({
     mutationFn: () => servicesApi.authorize(id),
-    onSuccess: r => { window.location.href = r.url },
+    onSuccess: r => { const url = safeHref(r.url); if (url) window.location.href = url },
   })
   const test = useMutation({ mutationFn: () => servicesApi.testAuth(id) })
   const revoke = useMutation({ mutationFn: () => servicesApi.revoke(id), onSuccess: () => { refetch(); refresh() } })
