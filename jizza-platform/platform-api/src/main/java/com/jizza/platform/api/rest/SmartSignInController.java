@@ -169,9 +169,11 @@ public class SmartSignInController {
       throw new ValidationException("code and approve are required");
     }
     String signed = SIGNED_PREFIX + body.code().trim() + (body.approve() ? ":approve" : ":deny");
-    if (!devices.verifySignature(caller, signed, body.signature())) {
-      throw new AuthException("bad_signature", "The device signature does not match");
-    }
+    // A device with an approval key must use it: that key needs the owner present on the phone.
+    boolean ok = devices.hasApprovalKey(caller)
+        ? devices.verifyApproval(caller, signed, body.signature())
+        : devices.verifySignature(caller, signed, body.signature());
+    if (!ok) throw new AuthException("bad_signature", "The device signature does not match");
     return new Decided(smartSignIn.decide(body.code(), owner.userId(), body.approve(), Via.DEVICE,
         false, "Device: " + owner.name(), null));
   }

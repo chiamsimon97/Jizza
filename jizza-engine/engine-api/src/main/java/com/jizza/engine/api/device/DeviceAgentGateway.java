@@ -89,6 +89,20 @@ public interface DeviceAgentGateway {
   }
 
   /**
+   * Whether this device has registered a separate approval key, one the phone only unlocks with
+   * the owner's fingerprint, face or passcode (JZ-17). The device registry supplies the real
+   * answer; this default says none.
+   */
+  default boolean hasApprovalKey(Caller caller) {
+    return false;
+  }
+
+  /** Whether {@code signature} (base64) is the device's approval key signing {@code text}. */
+  default boolean verifyApproval(Caller caller, String text, String signature) {
+    return false;
+  }
+
+  /**
    * Whether {@code signature} (base64) is the device's current key signing {@code text}'s UTF-8
    * bytes.
    */

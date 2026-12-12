@@ -59,4 +59,31 @@ class SmartSignInControllerTest {
     verify(smartSignIn, never()).decide(any(), any(), anyBoolean(), any(), anyBoolean(), any(),
         any());
   }
+
+  @Test
+  void aDeviceWithAnApprovalKeyMustSignWithIt() {
+    when(devices.mayApproveSignIn(caller)).thenReturn(true);
+    when(devices.hasApprovalKey(caller)).thenReturn(true);
+    when(devices.verifyApproval(caller, SmartSignInController.SIGNED_PREFIX + "code:approve", "sig")).thenReturn(false);
+    // The everyday device key alone is not enough.
+    assertThatThrownBy(() -> controller.deviceDecide("Bearer token",
+        new SmartSignInController.DeviceDecide("code", true, "sig")))
+        .isInstanceOf(AuthException.class).hasMessageContaining("signature");
+    verify(smartSignIn, never()).decide(any(), any(), anyBoolean(), any(), anyBoolean(), any(),
+        any());
+
+    when(devices.verifyApproval(caller, SmartSignInController.SIGNED_PREFIX + "code:approve", "sig")).thenReturn(true);
+    controller.deviceDecide("Bearer token", new SmartSignInController.DeviceDecide("code", true, "sig"));
+    verify(smartSignIn).decide(any(), any(), anyBoolean(), any(), anyBoolean(), any(), any());
+  }
+
+  @Test
+  void aDeviceWithoutAnApprovalKeySignsWithItsDeviceKey() {
+    when(devices.mayApproveSignIn(caller)).thenReturn(true);
+    when(devices.hasApprovalKey(caller)).thenReturn(false);
+    controller.deviceDecide("Bearer token", new SmartSignInController.DeviceDecide("code", false, "sig"));
+    verify(devices).verifySignature(caller, SmartSignInController.SIGNED_PREFIX + "code:deny", "sig");
+    verify(devices, never()).verifyApproval(any(), any(), any());
+    verify(smartSignIn).decide(any(), any(), anyBoolean(), any(), anyBoolean(), any(), any());
+  }
 }
