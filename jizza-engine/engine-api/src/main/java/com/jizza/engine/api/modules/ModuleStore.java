@@ -17,8 +17,20 @@ public interface ModuleStore {
                 UUID orgReviewedBy, Instant orgReviewedAt, String builtBy, Instant createdAt,
                 Instant updatedAt) {}
 
+  /**
+   * @param approvedVersion the published version an organization last approved, which its members
+   *                        see; null when none has been approved
+   */
   record Page(UUID id, UUID moduleId, String slug, String title, int position, JsonNode draft,
-              JsonNode published, int publishedVersion, Instant publishedAt, Instant updatedAt) {}
+              JsonNode published, int publishedVersion, Instant publishedAt, Instant updatedAt,
+              Integer approvedVersion) {
+
+    public Page(UUID id, UUID moduleId, String slug, String title, int position, JsonNode draft,
+                JsonNode published, int publishedVersion, Instant publishedAt, Instant updatedAt) {
+      this(id, moduleId, slug, title, position, draft, published, publishedVersion, publishedAt,
+          updatedAt, null);
+    }
+  }
 
   record PageVersion(UUID id, UUID pageId, int version, JsonNode definition, UUID publishedBy,
                      Instant publishedAt) {}
@@ -60,6 +72,12 @@ public interface ModuleStore {
   Page publish(UUID pageId, JsonNode definition, UUID by);
 
   List<PageVersion> versions(UUID pageId);
+
+  /**
+   * Marks every page's current published version as the one the organization approved, or, with
+   * {@code approve} false, clears the approval (the module left or moved organization).
+   */
+  void approvePages(UUID moduleId, boolean approve);
 
   void deletePage(UUID pageId);
 

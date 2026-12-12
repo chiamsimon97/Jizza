@@ -123,7 +123,10 @@ class VitaSharingE2eTest extends E2eSupport {
     body.put("granteeUserId", users.get(who).toString());
     if (preset != null) body.put("preset", preset);
     if (sections != null) body.put("sections", sections);
-    return clients.get("you").post("/api/vita/shares", body);
+    ApiClient.Result r = clients.get("you").post("/api/vita/shares", body);
+    // A share waits for the member to accept it (JZ-34); these tests take the yes as given.
+    if (r.ok()) clients.get(who).post("/api/vita/shared-with-me/" + person + "/accept", null);
+    return r;
   }
 
   private List<JsonNode> notes(String who, String text) {
@@ -403,6 +406,9 @@ class VitaSharingE2eTest extends E2eSupport {
     assertThat(refused.problemType()).endsWith("step-up-required");
     assertThat(brother.post("/api/auth/step-up", Map.of("password", PASSWORD)).ok()).isTrue();
     assertThat(brother.post("/api/vita/shares", edit).ok()).isTrue();
+    // Nothing reaches You until You accept.
+    assertThat(clients.get("you").get("/api/vita/people/" + wife + "/medicines").status()).isEqualTo(404);
+    assertThat(clients.get("you").post("/api/vita/shared-with-me/" + wife + "/accept", null).ok()).isTrue();
 
     // You, with Edit on medicines, still cannot share Wife on, export or delete her record.
     String path = "/api/vita/people/" + wife;

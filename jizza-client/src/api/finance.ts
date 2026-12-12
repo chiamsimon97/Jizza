@@ -110,7 +110,7 @@ export const financeApi = {
   // ── Orders the person places (part D) ───────────────────────────────────────
   prepareOrder: (body: OrderInput) => api.post<OrderPreview>('/api/finance/orders/prepare', body),
   /** Asks for the password every time; Kai never places an order on its own. */
-  placeOrder: (body: OrderInput & { password: string }) => api.post<OrderPlaced>('/api/finance/orders/place', body),
+  placeOrder: (body: OrderInput & { password: string; idempotencyKey?: string }) => api.post<OrderPlaced>('/api/finance/orders/place', body),
   achieveGoal: (id: string) => api.post<GoalView>(`/api/finance/goals/${id}/achieve`),
   /** Does each goal meet its target: worked out now, stores nothing. */
   goalChecks: () => api.get<GoalCheck[]>('/api/finance/goal-checks'),

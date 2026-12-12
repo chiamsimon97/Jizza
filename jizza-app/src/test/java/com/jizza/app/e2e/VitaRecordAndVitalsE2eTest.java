@@ -140,7 +140,10 @@ class VitaRecordAndVitalsE2eTest extends E2eSupport {
     assertThat(notes.size()).isEqualTo(before + 1);
     String body = notes.toString();
     assertThat(body).contains("Father: a blood pressure reading needs attention today.");
-    assertThat(body).doesNotContain("182");
+    // Only the words people read: ids and hashes elsewhere in the JSON can contain any digits.
+    StringBuilder texts = new StringBuilder();
+    for (JsonNode note : notes) texts.append(note.path("title").asText("")).append(' ').append(note.path("body").asText("")).append('\n');
+    assertThat(texts.toString()).doesNotContain("182");
 
     // The same answer again alerts nobody twice; a yes to the signs raises it to "Call now".
     assertThat(api.post(path(father, "/measurements/" + id + "/red-flag"), Map.of("right", true)).json()

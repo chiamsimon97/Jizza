@@ -85,11 +85,11 @@ public class CosmosUseCase {
 
   /** Lets one more agent see a fact: its domain is added to the fact's. */
   public Memory share(UUID userId, UUID memoryId, UUID agentId) {
-    return memory.share(userId, memoryId, domainOf(owned(userId, agentId)), Actor.user(userId));
+    return MemoryUseCase.shown(memory.share(userId, memoryId, domainOf(owned(userId, agentId)), Actor.user(userId)));
   }
 
   public Memory unshare(UUID userId, UUID memoryId, UUID agentId) {
-    return memory.unshare(userId, memoryId, domainOf(owned(userId, agentId)), Actor.user(userId));
+    return MemoryUseCase.shown(memory.unshare(userId, memoryId, domainOf(owned(userId, agentId)), Actor.user(userId)));
   }
 
   /**
@@ -107,29 +107,29 @@ public class CosmosUseCase {
       if (!held.contains(domain)) throw new ValidationException("None of your agents works in '" + d + "'");
       target.add(domain);
     }
-    return memory.setDomains(userId, memoryId, target, Actor.user(userId));
+    return MemoryUseCase.shown(memory.setDomains(userId, memoryId, target, Actor.user(userId)));
   }
 
   public Memory restrictFact(UUID userId, UUID memoryId, boolean restricted) {
-    return memory.restrict(userId, memoryId, restricted, Actor.user(userId));
+    return MemoryUseCase.shown(memory.restrict(userId, memoryId, restricted, Actor.user(userId)));
   }
 
   // ── notes ───────────────────────────────────────────────────────────────────────────────────
 
   public KnowledgeEntry editNote(UUID userId, UUID agentId, UUID noteId, String title, String content) {
     owned(userId, agentId);
-    return knowledge.edit(agentId, noteId, title, content, Actor.user(userId));
+    return shown(knowledge.edit(agentId, noteId, title, content, Actor.user(userId)));
   }
 
   public KnowledgeEntry moveNote(UUID userId, UUID agentId, UUID noteId, UUID toAgentId) {
     owned(userId, agentId);
     owned(userId, toAgentId);
-    return knowledge.move(agentId, noteId, toAgentId, Actor.user(userId));
+    return shown(knowledge.move(agentId, noteId, toAgentId, Actor.user(userId)));
   }
 
   public KnowledgeEntry restrictNote(UUID userId, UUID agentId, UUID noteId, boolean restricted) {
     owned(userId, agentId);
-    return knowledge.restrict(agentId, noteId, restricted, Actor.user(userId));
+    return shown(knowledge.restrict(agentId, noteId, restricted, Actor.user(userId)));
   }
 
   /**
@@ -155,9 +155,10 @@ public class CosmosUseCase {
     MemoryWrite written = memory.remember(userId, draft, Actor.user(userId));
     if (note.item().restricted()) {
       memory.restrict(userId, written.memory().id(), true, Actor.user(userId));
+      written = new MemoryWrite(written.memory().redacted(), written.outcome(), written.affected());
     }
     if (removeNote) knowledge.delete(agentId, noteId);
-    return written;
+    return MemoryUseCase.shown(written);
   }
 
   // ── reset ───────────────────────────────────────────────────────────────────────────────────
@@ -183,6 +184,13 @@ public class CosmosUseCase {
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────────────────────────
+
+  /** A restricted note's title and words are shown only through the step-up guarded reveal, as in the passport. */
+  static KnowledgeEntry shown(KnowledgeEntry e) {
+    if (e == null || !e.restricted()) return e;
+    return new KnowledgeEntry(e.id(), e.userId(), e.agentId(), null, null, null,
+        e.classification(), e.createdAt(), e.updatedAt(), e.score(), true, e.lesson());
+  }
 
   private AgentDto owned(UUID userId, UUID agentId) {
     if (agentId == null) throw new ValidationException("Say which agent");

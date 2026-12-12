@@ -48,7 +48,15 @@ public class InstrumentService {
     scopes.own(caller);
     if (q == null || q.trim().length() < 2) return List.of();
     UUID owner = scopes.own(caller).ownerUserId();
-    return market.searchInstruments(q.trim(), 20).stream().map(i -> shown(i, owner)).toList();
+    return market.searchInstruments(q.trim(), 20).stream()
+        .filter(i -> mineOrShared(i, owner))
+        .map(i -> shown(i, owner)).toList();
+  }
+
+  /** One a user typed in is theirs alone: nobody else finds it, holds it or orders it (JZ-35). */
+  public static boolean mineOrShared(ObjectNode i, UUID owner) {
+    String by = i.path("addedBy").asText(null);
+    return by == null || by.isEmpty() || by.equals(owner.toString());
   }
 
   public ObjectNode get(UUID id) {
@@ -68,12 +76,13 @@ public class InstrumentService {
   public ObjectNode create(UUID caller, JsonNode body) {
     UUID owner = scopes.own(caller).ownerUserId();
     ObjectNode v = clean(body, true);
-    if (v.hasNonNull("isin") && market.instrumentByIsin(v.get("isin").asText()).isPresent()) {
-      throw new ConflictException("That ISIN is already listed. Search for it instead.");
-    }
-    if (v.hasNonNull("symbol") && v.hasNonNull("exchange")
-        && market.instrumentBySymbol(v.get("exchange").asText(), v.get("symbol").asText()).isPresent()) {
-      throw new ConflictException("That symbol is already listed. Search for it instead.");
+    // An ISIN or an exchange symbol is a key everyone's imports and orders look instruments up
+    // by, so a user may not claim one: those come from statements and the price feeds.
+    for (String key : List.of("isin", "symbol", "exchange")) {
+      if (v.hasNonNull(key)) {
+        throw new ValidationException("An instrument you add by hand has a name only. To use its " + key
+            + ", search for it or import a statement that lists it.");
+      }
     }
     fillClass(v);
     v.put("addedBy", owner.toString());
@@ -123,8 +132,10 @@ public class InstrumentService {
       if (found.isPresent()) return found.get();
     }
     if (cleanIsin == null && !n.isEmpty()) {
+      // Never one a user typed in: that is theirs alone.
       var exact = market.searchInstruments(n, 5).stream()
-          .filter(i -> i.path("name").asText().equalsIgnoreCase(n) && !i.hasNonNull("isin")).findFirst();
+          .filter(i -> i.path("name").asText().equalsIgnoreCase(n) && !i.hasNonNull("isin"))
+          .filter(i -> !i.hasNonNull("addedBy") || i.path("addedBy").asText().isEmpty()).findFirst();
       if (exact.isPresent()) return exact.get();
     }
     ObjectNode v = Json.obj().put("name", n.isEmpty() ? (cleanIsin == null ? "Unnamed holding" : cleanIsin) : clip(n, 160))

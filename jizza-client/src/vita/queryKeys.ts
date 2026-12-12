@@ -50,6 +50,7 @@ export const vitaKeys = {
   insights: (personId: string) => ['vita', personId, 'insights'] as const,
   shares: (personId: string) => ['vita', personId, 'shares'] as const,
   sharedWithMe: ['vita', '_', 'shared-with-me'] as const,
+  shareInvites: ['vita', '_', 'share-invites'] as const,
   accessList: (personId: string) => ['vita', personId, 'access-list'] as const,
   consents: (personId: string) => ['vita', personId, 'consents'] as const,
   careNotes: (personId: string) => ['vita', personId, 'care-notes'] as const,

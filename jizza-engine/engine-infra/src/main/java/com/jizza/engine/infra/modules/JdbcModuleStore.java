@@ -21,7 +21,7 @@ public class JdbcModuleStore implements ModuleStore {
   private static final String MODULE = "id, user_id, agent_id, name, icon, theme, position, org_id, org_status, "
       + "org_note, org_requested_at, org_reviewed_by, org_reviewed_at, built_by, created_at, updated_at";
   private static final String PAGE = "id, module_id, slug, title, position, draft, published, published_version, "
-      + "published_at, updated_at";
+      + "published_at, updated_at, approved_version";
   private static final String TYPE = "id, user_id, agent_id, name, description, fields, key_fields, tags, "
       + "classification, source, stores_rows, created_at, updated_at";
   private static final String ROW = "id, record_type_id, user_id, data, key_hash, created_at, updated_at";
@@ -54,7 +54,7 @@ public class JdbcModuleStore implements ModuleStore {
   private static Page page(ResultSet rs, int i) throws SQLException {
     return new Page(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4),
         rs.getInt(5), json(rs.getString(6)), json(rs.getString(7)), rs.getInt(8), at(rs.getTimestamp(9)),
-        at(rs.getTimestamp(10)));
+        at(rs.getTimestamp(10)), rs.getObject(11, Integer.class));
   }
 
   private static RecordType type(ResultSet rs, int i) throws SQLException {
@@ -181,6 +181,14 @@ public class JdbcModuleStore implements ModuleStore {
             + "where page_id = ? order by version desc limit 50",
         (rs, i) -> new PageVersion(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3),
             json(rs.getString(4)), rs.getObject(5, UUID.class), at(rs.getTimestamp(6))), pageId);
+  }
+
+  @Override
+  @Transactional
+  public void approvePages(UUID moduleId, boolean approve) {
+    jdbc.update(approve
+        ? "update module_page set approved_version = case when published is null then null else published_version end where module_id = ?"
+        : "update module_page set approved_version = null where module_id = ?", moduleId);
   }
 
   @Override

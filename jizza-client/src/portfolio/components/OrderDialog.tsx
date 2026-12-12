@@ -16,6 +16,12 @@ import { safeHref } from '@/lib/safeHref'
 
 const TERM = { st: 'Short term', lt: 'Long term' }
 
+function newOrderKey(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
 /**
  * Prepare order (Kai part D): Kai fills in the order and shows what it comes to and, for a sale,
  * which lots go first and the gain on each. The person changes what they like, then places it
@@ -54,9 +60,11 @@ export function OrderDialog({ accountId: fixedAccount, instrumentId, name, side:
     enabled: valid,
     retry: false,
   })
-  useEffect(() => { setConfirming(false); setPassword('') }, [side, qty, type, limit])
+  // One key per order as confirmed: sending it again (a retry, a double click) never places it twice.
+  const [orderKey, setOrderKey] = useState(newOrderKey)
+  useEffect(() => { setConfirming(false); setPassword(''); setOrderKey(newOrderKey()) }, [side, qty, type, limit])
   const place = useMutation({
-    mutationFn: () => financeApi.placeOrder({ ...input, password }),
+    mutationFn: () => financeApi.placeOrder({ ...input, password, idempotencyKey: orderKey }),
     onSuccess: r => { setPlaced(r); setPassword(''); qc.invalidateQueries({ queryKey: financeKeys.all }) },
   })
   const p = preview.data

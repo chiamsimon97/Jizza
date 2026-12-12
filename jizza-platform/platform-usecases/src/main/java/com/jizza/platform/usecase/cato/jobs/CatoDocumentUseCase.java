@@ -10,7 +10,6 @@ import com.jizza.engine.api.finance.StatementFiles;
 import com.jizza.engine.api.util.Json;
 import com.jizza.platform.usecase.cato.records.CatoRecordsUseCase;
 import com.jizza.platform.usecase.cato.records.CatoTable;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -53,8 +52,12 @@ public class CatoDocumentUseCase {
     if (!records.enabled()) throw new NotFoundException("Work record", "professional");
     if (bytes == null || bytes.length == 0) throw new ValidationException("The file is empty.");
     if (bytes.length > MAX_BYTES) throw new ValidationException("Files can be at most 10 MB.");
-    String type = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT).split(";")[0].strip();
-    if (!TYPES.contains(type)) throw new ValidationException("Upload a PDF, PNG, JPEG or Word (.docx) file.");
+    // The declared type must be one we take, and the type kept is what the bytes say.
+    String declared = contentType == null ? "" : contentType.toLowerCase(java.util.Locale.ROOT).split(";")[0].strip();
+    String type = sniff(bytes);
+    if (!TYPES.contains(declared) || type == null || !TYPES.contains(type)) {
+      throw new ValidationException("Upload a PDF, PNG, JPEG or Word (.docx) file.");
+    }
     if (details == null) details = Json.obj();
     if (!details.hasNonNull("title") || details.path("title").asText().isBlank()) {
       details.put("title", filename == null || filename.isBlank() ? "Document" : filename);
@@ -82,6 +85,30 @@ public class CatoDocumentUseCase {
     };
     String name = row.path("title").asText("document").replaceAll("[^A-Za-z0-9 ._-]", "").strip();
     return new Download((name.isEmpty() ? "document" : name) + ext, row.path("contentType").asText(), bytes);
+  }
+
+  /** The type the first bytes say (PDF, PNG, JPEG, or a ZIP that holds a Word document), or null. */
+  static String sniff(byte[] b) {
+    if (b.length >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return "application/pdf";
+    if (b.length >= 3 && (b[0] & 0xff) == 0xFF && (b[1] & 0xff) == 0xD8 && (b[2] & 0xff) == 0xFF) return "image/jpeg";
+    if (b.length >= 8 && (b[0] & 0xff) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+    if (b.length >= 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4 && holdsWordDocument(b)) {
+      return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    }
+    return null;
+  }
+
+  private static boolean holdsWordDocument(byte[] zip) {
+    try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+      java.util.zip.ZipEntry e;
+      int n = 0;
+      while ((e = in.getNextEntry()) != null && n++ < 200) {
+        if (e.getName().equals("word/document.xml")) return true;
+      }
+    } catch (java.io.IOException e) {
+      return false;
+    }
+    return false;
   }
 
   /** Removes the row and its stored file. */

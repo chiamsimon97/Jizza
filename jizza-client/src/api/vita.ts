@@ -6,7 +6,7 @@ import type {
   GoalCheckinInput, GoalContext, GoalInput, GoalKind, GoalPreview, HealthGoal, JournalEntry, JournalInput,
   Allergy, AllergyInput, Condition, ConditionInput, EmergencyCard, EmergencyContact, EmergencyContactInput, Measurement,
   MeasurementInput, QuickStartStep, ConditionSummary, Doctor, DoctorInput, HomeView, RangeInput, RangeView, Reading, ReadingInput,
-  ReadingKind, RedFlagAnswer, ClaimInput, HealthClaim, HealthPolicy, PolicyDetail, PolicyDetailInput, PolicyInput, AccessList, CareNote, HealthConsent, ShareInput, SharedWithMe, SharesView, HealthEvent, HealthEventInput, HealthSummary, MailCheckResult, MailSource, MailSourceInput, MailSourcesView, Vaccination, VaccinationInput, VisitPrep, CheckInput, LabReport, LabReportInput, LabReportView, LabTest, LabTrend, VitaCheck, DocumentDraft, DocumentInput, DraftView, VitaDocument, Adherence, DoseAction, DoseSlot, Medicine, MedicineChange, MedicineEvent, MedicineInput, ReminderInput, VitaReminder, TrendView, UsualRange, Visit, VisitInput, VitaConfigItem, VitaPerson, VitaPersonInput, VitaProfileInput, VitaProfileView, VitaQuickStartView,
+  ReadingKind, RedFlagAnswer, ClaimInput, HealthClaim, HealthPolicy, PolicyDetail, PolicyDetailInput, PolicyInput, AccessList, CareNote, HealthConsent, ShareInput, ShareInvite, SharedWithMe, SharesView, HealthEvent, HealthEventInput, HealthSummary, MailCheckResult, MailSource, MailSourceInput, MailSourcesView, Vaccination, VaccinationInput, VisitPrep, CheckInput, LabReport, LabReportInput, LabReportView, LabTest, LabTrend, VitaCheck, DocumentDraft, DocumentInput, DraftView, VitaDocument, Adherence, DoseAction, DoseSlot, Medicine, MedicineChange, MedicineEvent, MedicineInput, ReminderInput, VitaReminder, TrendView, UsualRange, Visit, VisitInput, VitaConfigItem, VitaPerson, VitaPersonInput, VitaProfileInput, VitaProfileView, VitaQuickStartView,
 } from '@/types/vita'
 
 const person = (id: string) => `/api/vita/people/${encodeURIComponent(id)}`
@@ -185,6 +185,10 @@ export const vitaApi = {
   endShares: (personId: string, granteeUserId: string) =>
     api.delete<void>(`/api/vita/shares?personId=${encodeURIComponent(personId)}&granteeUserId=${encodeURIComponent(granteeUserId)}`),
   sharedWithMe: () => api.get<SharedWithMe[]>('/api/vita/shared-with-me'),
+  /** Records shared with the caller that wait for their yes. */
+  shareInvites: () => api.get<ShareInvite[]>('/api/vita/shared-with-me/invites'),
+  acceptShare: (personId: string) => api.post<SharedWithMe[]>(`/api/vita/shared-with-me/${encodeURIComponent(personId)}/accept`, {}),
+  declineShare: (personId: string) => api.post<void>(`/api/vita/shared-with-me/${encodeURIComponent(personId)}/decline`, {}),
   accessList: (personId: string) => api.get<AccessList>(`${person(personId)}/access-list`),
   consents: (personId: string) => api.get<HealthConsent[]>(`${person(personId)}/consents`),
   recordConsent: (personId: string, body: { scope: 'view' | 'manage'; channel?: string | null }) =>

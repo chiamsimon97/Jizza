@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,12 +71,16 @@ public class ModuleUseCase {
   private final AgentDirectory agents;
   private final WorkspaceDirectory workspaces;
   private final AuditLog audit;
+  /** A later publish to an approved module waits for an Owner or Admin again (JZ-30). */
+  private final boolean reapproval;
 
-  public ModuleUseCase(ModuleStore store, AgentDirectory agents, WorkspaceDirectory workspaces, AuditLog audit) {
+  public ModuleUseCase(ModuleStore store, AgentDirectory agents, WorkspaceDirectory workspaces, AuditLog audit,
+                       @Value("${jizza.modules.org-reapproval:true}") boolean reapproval) {
     this.store = store;
     this.agents = agents;
     this.workspaces = workspaces;
     this.audit = audit;
+    this.reapproval = reapproval;
   }
 
   // ── Reading ─────────────────────────────────────────────────────────────────
@@ -132,8 +137,11 @@ public class ModuleUseCase {
     List<ModuleView> shared = new ArrayList<>();
     for (Membership ms : workspaces.membershipsOf(userId)) {
       if (!ms.active()) continue;
-      for (Module m : store.orgModules(ms.workspaceId(), "approved")) {
-        if (m.userId().equals(userId)) continue;
+      List<Module> taken = new ArrayList<>(store.orgModules(ms.workspaceId(), "approved"));
+      // An update waiting for approval: members keep the version approved before it.
+      if (reapproval) taken.addAll(store.orgModules(ms.workspaceId(), "pending"));
+      for (Module m : taken) {
+        if (m.userId().equals(userId) || !builderStillIn(m)) continue;
         ModuleView v = view(m, userId);
         // Members see a shared module once it has a page they can open.
         if (v.pages().stream().anyMatch(PageSummary::published)) shared.add(v);
@@ -152,9 +160,11 @@ public class ModuleUseCase {
     Module m = visible(userId, moduleId);
     Page p = store.page(moduleId, slug).orElseThrow(() -> new NotFoundException("Page", slug));
     boolean mine = m.userId().equals(userId);
-    if (!mine && p.published() == null) throw new NotFoundException("Page", slug);
-    return new PageView(moduleId, p.slug(), p.title(), mine, mine ? p.draft() : null, p.published(),
-        p.publishedVersion(), p.publishedAt(), p.updatedAt(), view(m, userId));
+    Shown shown = shown(userId, m, p);
+    if (!mine && shown == null) throw new NotFoundException("Page", slug);
+    return new PageView(moduleId, p.slug(), p.title(), mine, mine ? p.draft() : null,
+        shown == null ? null : shown.definition(), shown == null ? p.publishedVersion() : shown.version(),
+        p.publishedAt(), p.updatedAt(), view(m, userId));
   }
 
   @Transactional(readOnly = true)
@@ -223,6 +233,7 @@ public class ModuleUseCase {
     store.publish(p.id(), def, userId);
     audit.record(userId, ActorType.USER, userId, "module.page.published", moduleId + "/" + slug,
         Json.obj().put("version", p.publishedVersion() + 1));
+    afterPublish(userId, store.module(moduleId).orElseThrow(), p.title());
     return page(userId, moduleId, slug);
   }
 
@@ -255,8 +266,11 @@ public class ModuleUseCase {
         .orElseThrow(() -> new ValidationException("You are not a member of that organization"));
     if (!ms.workspaceType().hasMembers()) throw new ValidationException("Only an organization or family can take a page in");
     boolean admin = ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN;
+    // An approval belongs to one organization; asking another starts again.
+    if (!in.orgId().equals(m.orgId())) store.approvePages(m.id(), false);
     // An admin's own request needs no second person: it is approved as it is made.
     Module out = store.setOrg(m.id(), in.orgId(), admin ? "approved" : "pending", clip(in.note(), 300), admin ? userId : null);
+    if (admin) store.approvePages(m.id(), true);
     audit.record(userId, ActorType.USER, userId, admin ? "module.org.approved" : "module.org.requested",
         moduleId.toString(), Json.obj().put("orgId", in.orgId().toString()));
     return view(out, userId);
@@ -266,6 +280,7 @@ public class ModuleUseCase {
   @Transactional
   public ModuleView leaveOrg(UUID userId, UUID moduleId) {
     owned(userId, moduleId);
+    store.approvePages(moduleId, false);
     return view(store.setOrg(moduleId, null, null, null, null), userId);
   }
 
@@ -288,7 +303,11 @@ public class ModuleUseCase {
     Membership ms = workspaces.membership(m.orgId(), userId).filter(Membership::active)
         .filter(x -> x.role() == WorkspaceRole.OWNER || x.role() == WorkspaceRole.ADMIN)
         .orElseThrow(() -> new NotFoundException("Module", moduleId));
-    Module out = store.setOrg(moduleId, m.orgId(), in.approve() ? "approved" : "rejected", clip(in.note(), 300), userId);
+    // Turning down an update keeps the module, and members keep the version approved before it.
+    boolean update = reapproval && store.pages(moduleId).stream().anyMatch(p -> p.approvedVersion() != null);
+    String status = in.approve() || update ? "approved" : "rejected";
+    Module out = store.setOrg(moduleId, m.orgId(), status, clip(in.note(), 300), userId);
+    if (in.approve()) store.approvePages(moduleId, true);
     audit.record(userId, ActorType.USER, userId, in.approve() ? "module.org.approved" : "module.org.rejected",
         moduleId.toString(), Json.obj().put("orgId", ms.workspaceId().toString()));
     return view(out, userId);
@@ -307,13 +326,68 @@ public class ModuleUseCase {
   public Module visible(UUID userId, UUID moduleId) {
     Module m = store.module(moduleId).orElseThrow(() -> new NotFoundException("Module", moduleId));
     if (m.userId().equals(userId)) return m;
-    if (m.orgId() != null && "approved".equals(m.orgStatus())
-        && workspaces.membership(m.orgId(), userId).filter(Membership::active).isPresent()) return m;
+    if (m.orgId() != null && ("approved".equals(m.orgStatus()) || hasApprovedUpdatePending(m))
+        && workspaces.membership(m.orgId(), userId).filter(Membership::active).isPresent()
+        && builderStillIn(m)) return m;
     // The organization's Owner and Admins look at a page before they approve it.
     if (m.orgId() != null && "pending".equals(m.orgStatus())
         && workspaces.membership(m.orgId(), userId).filter(Membership::active)
             .filter(ms -> ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN).isPresent()) return m;
     throw new NotFoundException("Module", moduleId);
+  }
+
+  /** A module once approved, with a later publish waiting for approval again. */
+  private boolean hasApprovedUpdatePending(Module m) {
+    return reapproval && "pending".equals(m.orgStatus())
+        && store.pages(m.id()).stream().anyMatch(p -> p.approvedVersion() != null);
+  }
+
+  private boolean orgAdmin(UUID userId, UUID orgId) {
+    return orgId != null && workspaces.membership(orgId, userId).filter(Membership::active)
+        .filter(ms -> ms.role() == WorkspaceRole.OWNER || ms.role() == WorkspaceRole.ADMIN).isPresent();
+  }
+
+  /** A page's definition as one viewer sees it, and its version. */
+  public record Shown(JsonNode definition, int version) {}
+
+  /**
+   * What {@code viewer} sees of a published page: the builder sees the newest publish, as does an
+   * Owner or Admin while it waits for their approval; members of the organization see the version
+   * it approved. Null when there is nothing for them to see.
+   */
+  public Shown shown(UUID viewer, Module m, Page p) {
+    if (p.published() == null) return null;
+    Shown newest = new Shown(p.published(), p.publishedVersion());
+    if (!reapproval || m.userId().equals(viewer) || m.orgId() == null) return newest;
+    if ("pending".equals(m.orgStatus()) && orgAdmin(viewer, m.orgId())) return newest;
+    Integer approved = p.approvedVersion();
+    if (approved == null) return null;
+    if (approved == p.publishedVersion()) return newest;
+    return store.versions(p.id()).stream().filter(v -> v.version() == approved).findFirst()
+        .map(v -> new Shown(v.definition(), v.version())).orElse(null);
+  }
+
+  /**
+   * After the builder publishes a page of an organization's module: an Owner or Admin's own
+   * publish is approved as it is made; anyone else's waits for approval again.
+   */
+  private void afterPublish(UUID userId, Module m, String pageTitle) {
+    if (!reapproval || m.orgId() == null) return;
+    if (!"approved".equals(m.orgStatus()) && !"pending".equals(m.orgStatus())) return;
+    if (orgAdmin(userId, m.orgId())) {
+      if ("approved".equals(m.orgStatus())) store.approvePages(m.id(), true);
+      return;
+    }
+    if ("approved".equals(m.orgStatus())) {
+      store.setOrg(m.id(), m.orgId(), "pending", clip("Updated " + pageTitle, 300), null);
+      audit.record(userId, ActorType.USER, userId, "module.org.requested", m.id().toString(),
+          Json.obj().put("orgId", m.orgId().toString()).put("update", true));
+    }
+  }
+
+  /** An approved module stops reaching members once its builder has left the organization. */
+  private boolean builderStillIn(Module m) {
+    return workspaces.membership(m.orgId(), m.userId()).filter(Membership::active).isPresent();
   }
 
   AgentDto ownAgent(UUID userId, UUID agentId) {
@@ -326,13 +400,22 @@ public class ModuleUseCase {
     Optional<AgentDto> agent = agents.byId(m.agentId());
     String orgName = m.orgId() == null ? null : workspaces.workspace(m.orgId()).map(WorkspaceDirectory.Workspace::name).orElse(null);
     boolean mine = m.userId().equals(viewer);
-    List<PageSummary> pages = store.pages(m.id()).stream()
-        .filter(p -> mine || p.published() != null)
-        .map(p -> new PageSummary(p.slug(), p.title(), p.position(), p.published() != null, p.publishedVersion(),
-            p.publishedAt(), p.published() == null || !Objects.equals(p.published(), checkedOrNull(p.draft()))))
-        .toList();
+    List<PageSummary> pages = new ArrayList<>();
+    for (Page p : store.pages(m.id())) {
+      if (mine) {
+        pages.add(new PageSummary(p.slug(), p.title(), p.position(), p.published() != null, p.publishedVersion(),
+            p.publishedAt(), p.published() == null || !Objects.equals(p.published(), checkedOrNull(p.draft()))));
+        continue;
+      }
+      Shown shown = shown(viewer, m, p);
+      if (shown != null) {
+        pages.add(new PageSummary(p.slug(), p.title(), p.position(), true, shown.version(), p.publishedAt(), false));
+      }
+    }
+    // A member sees an update waiting for approval as the approved module it still is for them.
+    String orgStatus = !mine && "pending".equals(m.orgStatus()) && !orgAdmin(viewer, m.orgId()) ? "approved" : m.orgStatus();
     return new ModuleView(m.id(), m.agentId(), agent.map(AgentDto::name).orElse(""), agent.map(AgentDto::key).orElse(null),
-        m.name(), m.icon(), m.theme(), m.orgId(), orgName, m.orgStatus(), m.orgNote(), m.builtBy(), mine,
+        m.name(), m.icon(), m.theme(), m.orgId(), orgName, orgStatus, m.orgNote(), m.builtBy(), mine,
         mine ? null : agentsOwnerName(m.userId(), m.orgId()), pages, m.updatedAt());
   }
 

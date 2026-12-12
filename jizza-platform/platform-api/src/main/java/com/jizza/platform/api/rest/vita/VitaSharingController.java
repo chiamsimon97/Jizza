@@ -83,6 +83,23 @@ public class VitaSharingController {
     return sharing.sharedWithMe(CurrentUser.userId());
   }
 
+  /** Records shared with the caller that wait for them to accept or decline. */
+  @GetMapping("/shared-with-me/invites")
+  public List<ObjectNode> invites() {
+    return sharing.invites(CurrentUser.userId());
+  }
+
+  @PostMapping("/shared-with-me/{personId}/accept")
+  public List<ObjectNode> accept(@PathVariable UUID personId) {
+    return sharing.accept(CurrentUser.userId(), personId);
+  }
+
+  @PostMapping("/shared-with-me/{personId}/decline")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void decline(@PathVariable UUID personId) {
+    sharing.decline(CurrentUser.userId(), personId);
+  }
+
   @GetMapping("/people/{personId}/access-list")
   public ObjectNode accessList(@PathVariable UUID personId) {
     return sharing.accessList(CurrentUser.userId(), personId);

@@ -43,6 +43,36 @@ class TextExtractorTest {
     assertThat(TextExtractor.extract("big.txt", "text/plain", big)).hasSize(TextExtractor.MAX_CHARS);
   }
 
+  @Test
+  void readsAPdfOnlyUpToThePageLimit() throws Exception {
+    String text = TextExtractor.pdf(pdfOfPages(5), 2, java.time.Duration.ofSeconds(20));
+    assertThat(text).contains("Page 1", "Page 2").doesNotContain("Page 3");
+  }
+
+  @Test
+  void stopsReadingAPdfOnceTheTimeIsUp() throws Exception {
+    String text = TextExtractor.pdf(pdfOfPages(5), 500, java.time.Duration.ZERO);
+    assertThat(text).doesNotContain("Page 1");
+  }
+
+  private static byte[] pdfOfPages(int n) throws Exception {
+    try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      for (int i = 1; i <= n; i++) {
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+          stream.beginText();
+          stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+          stream.newLineAtOffset(72, 700);
+          stream.showText("Page " + i);
+          stream.endText();
+        }
+      }
+      doc.save(out);
+      return out.toByteArray();
+    }
+  }
+
   private static byte[] pdfSaying(String text) throws Exception {
     try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
       PDPage page = new PDPage();
