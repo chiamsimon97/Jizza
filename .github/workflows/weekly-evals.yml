@@ -1,6 +1,6 @@
 name: Weekly evals
 
-# G46: the agent, memory, check-in, watch and routing scenarios against the real model, every
+# G46: the agent, memory, check-in, watch, routing and recipe-suggestion scenarios against the real model, every
 # Monday and on demand. Needs the repository secret ANTHROPIC_API_KEY; without it the run is skipped.
 on:
   schedule:
@@ -41,7 +41,7 @@ jobs:
       - name: Run the evals
         if: steps.key.outputs.skip != 'true'
         run: >
-          mvn -B -ntp -pl jizza-evals -am test -Djizza.evals=true -Dtest=LiveEvalSuiteTest
+          mvn -B -ntp -pl jizza-evals -am test -Djizza.evals=true -Dtest='LiveEvalSuiteTest,RecipeSuggestionLiveEvalTest'
           -Dsurefire.failIfNoSpecifiedTests=false -Djizza.evals.trials=${{ inputs.trials || '3' }}
       - name: Upload the reports
         if: always() && steps.key.outputs.skip != 'true'

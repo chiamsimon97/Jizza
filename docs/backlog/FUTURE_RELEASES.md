@@ -24,7 +24,7 @@ recorded in [`../release/SCOPE_CHANGE_LOG.md`](../release/SCOPE_CHANGE_LOG.md).
 | F12 | Children's accounts, shared family calendar, family-wide memory | Fuller family use | Family value | Family | Family baseline | Privacy, consent | P3 | No |
 | F13 | More industry templates after IT firm | Faster org setup | Org adoption | Blueprints, Org | Org journey stable | None | P3 | No |
 | F14 | Public organization listing and Discover in production | Find public organizations | Discovery | Listing, Org | Super Admin review flow | Moderation | P3 | No |
-| F15 | Hermes ideas not built (13 open decisions in the evaluation doc https://claude.ai/artifact/E5vkZijxPkP6466nyrb4kc) | See the evaluation | Agent quality | Agents, Shared | #262 | Scope | P3 | No |
+| F15 | Hermes ideas not built in #262: see the section below (leftovers 7 and 9 moved into the release as SC-002) | See below | Agent quality | Agents, Shared | #262 | Scope | P3 | Yes, 12 Dec (7 and 9 promoted) |
 
 ## From the personal-agent plan (identified 11 Dec, formerly personal-agent-leftovers.md)
 
@@ -46,6 +46,20 @@ Source: https://claude.ai/artifact/6rmm9E5N6wSX2hb9S4Dhua. Phases 1 to 4 are mer
 | F27 | Email answer links (G37): approve by link with a short-lived step-up | Link can only decline | Notifications, Shared | Security review | P3 | No |
 | F28 | Watch sources beyond MCP "When something new arrives": API triggers and webhooks | Fewer events to react to | Watches, Personal | F09 | P3 | No |
 | F29 | Mac setup: `JIZZA_TELEGRAM_BOT_TOKEN` in `logs/start-backend.sh` from a @BotFather bot | Telegram can't run on the Mac | Channels, Personal | Owner makes the bot | P3 | No |
+
+## From the Hermes build (identified 12 Dec, formerly hermes-leftovers.md)
+
+Source: https://claude.ai/artifact/E5vkZijxPkP6466nyrb4kc, built in Jizza #262. Leftovers 7 and 9 were moved into the release on 12 Dec 2026 (SC-002, backlog T38 and T39).
+
+| # | Idea | Problem it solves | Module, mode | Depends on | Suggested priority | Reviewed |
+| --- | --- | --- | --- | --- | --- | --- |
+| F30 | Background hand-off for several specialists at once (`delegate_to_specialists` gets `in_background`) | Only single hand-offs go to the background | Delegation, Personal | none | P3 | Yes, 12 Dec (left for later) |
+| F31 | Step-up before sharing an organization recipe (`@StepUpRequired`, like agent templates) | Recipes publish without re-authentication | Recipes, Org | none | P3 | Yes, 12 Dec (left for later) |
+| F32 | Pause members' copies when a shared recipe is withdrawn | Copies keep working after withdrawal | Recipes, Org | none | P3 | Yes, 12 Dec (left for later) |
+| F33 | Share a recipe with some job titles only, using positions from `org_connection_lends` | Shared recipes reach every member | Recipes, Org | none | P3 | Yes, 12 Dec (left for later) |
+| F34 | Approval rates of recipe suggestions per agent (pairs with memory review "proposal approval stats") | No measure of suggestion quality | Memory review, Personal | none | P3 | Yes, 12 Dec (left for later) |
+| F35 | Loop guard and scheduling limits in Settings (`jizza.agents.loop.loop-guard`, `repeat-notice`, `repeat-stop`, `jizza.scheduler.allow-agent-scheduling-in-runs`) | Configuration only today | Agents, Shared | none | P3 | Yes, 12 Dec (left for later) |
+| F36 | Show what a specialist left open (`left`) to the person as a list in chat | Only Jizza sees it | Chat, Personal | none | P3 | Yes, 12 Dec (left for later) |
 
 ## How to add an item
 

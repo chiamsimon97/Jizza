@@ -487,6 +487,39 @@ jizza:
       conversation-history: 365d
 
 ---
+# Production: the first release's switch matrix (docs/release/RELEASE_PLAN.md section 4, decision
+# D3). Each value is still overridden by its environment variable. Areas switched off here are not
+# part of the first release; see docs/backlog/FUTURE_RELEASES.md.
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+jizza:
+  org-blueprints:
+    enabled: ${JIZZA_ORG_BLUEPRINTS_ENABLED:true}
+  org-mode:
+    enabled: ${JIZZA_ORG_MODE_ENABLED:true}
+  reach:
+    ladder:
+      enabled: ${JIZZA_REACH_LADDER_ENABLED:true}
+  health:
+    enabled: ${JIZZA_HEALTH_ENABLED:true}
+  finance:
+    enabled: ${JIZZA_FINANCE_ENABLED:true}
+  professional:
+    enabled: ${JIZZA_PROFESSIONAL_ENABLED:true}
+  modules:
+    enabled: ${JIZZA_MODULES_ENABLED:false}
+  webauto:
+    record-with-jizza:
+      enabled: ${JIZZA_RECORD_WITH_JIZZA_ENABLED:false}
+  security:
+    registration:
+      # Invite-only early access (decision D6).
+      allow-additional-users: ${JIZZA_ALLOW_ADDITIONAL_USERS:false}
+
+---
 # The default profile: one process serving the API and running the worker.
 spring:
   config:

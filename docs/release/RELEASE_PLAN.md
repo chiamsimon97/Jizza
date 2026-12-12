@@ -8,13 +8,13 @@ in, which is then recorded in [`SCOPE_CHANGE_LOG.md`](SCOPE_CHANGE_LOG.md).
 
 | | |
 | --- | --- |
-| Version | 1.0 |
+| Version | 1.1 (SC-002, 12 Dec 2026) |
 | Approved by | Chiam (owner), "approved", 12 Dec 2026, 08:01 UTC, project thread "Plan Jizza's first release" |
 | Approval covers | All recommendations D1 to D10 (see [`RELEASE_DECISIONS.md`](RELEASE_DECISIONS.md)) |
 | Draft reviewed | https://claude.ai/artifact/5qw4t2ow8R6SYGDyogiwz5 |
 | Audited at | Jizza `release/M4_0_0` 02338d12 (migrations to V141); jizza-agent-core and -android `release/M1_0_0_Beta` 47894bd / 273aa5e; browser `main` aece45f (0.44.2); iphone `main` d46bc3c; windows `main` 5f753e6 |
 | Release line | `release/R1_0_0`, cut from `release/M4_0_0` at 7fb8b367 (Hermes PR #262 merge, 12 Dec 2026); migrations to V143, next free V144 (D1) |
-| Scope changes | SC-001 Hermes build (see change log) |
+| Scope changes | SC-001 Hermes build; SC-002 Hermes leftovers 7 and 9 (see change log) |
 | Current status | **Milestone 0 (Foundation), in progress** |
 
 ## 1. Release objective
@@ -93,7 +93,7 @@ No module is Complete until it passes an end-to-end run on the release tip.
 - **R1 Accounts and security:** invite-only sign-up, sign-in, two-step, recovery, sessions, step-up, smart sign-in; every JZ review item fixed or accepted.
 - **R2 Workspaces and isolation:** Individual, Organization, Family; switching; no data crosses accounts.
 - **R3 Personal Jizza and specialists:** chat, threads, routing to Vita, Kai, Cato and custom agents, delegation; plain messages when no AI key or budget.
-- **R4 Workflows, tasks and execution:** deterministic steps, scheduler, failed-step recovery, continue after restart, nothing runs twice.
+- **R4 Workflows, tasks and execution:** deterministic steps, scheduler, failed-step recovery, continue after restart, nothing runs twice (including a chat reply continued after a restart, SC-002).
 - **R5 Guardrails and approvals:** 4 autonomy levels, kill switch, approval cards, org gates with reasons.
 - **R6 Connections:** API services, OAuth, MCP servers, Ways into apps, browser extension (packaged).
 - **R7 Notifications and activity:** inbox, push, email, audit log, run history, real-time reconnect.
@@ -109,7 +109,7 @@ No module is Complete until it passes an end-to-end run on the release tip.
 - **R14 Vita, Kai, Cato quality:** date-dependent Vita tests fixed; Kite stays signed in across restarts; tax figures keep "Needs verification" badges.
 - **R15 One name for reusable work:** Help and screens explain workflow, procedure, recipe and skill in one place (wording only).
 - **R16 Production memory search:** embedding provider decided so meaning search works without Ollama.
-- **R17 Reach ladder check and morning brief** (both on by default today).
+- **R17 Reach ladder check and morning brief** (both on by default today); recipe suggestions from the nightly review checked against a real model in the weekly evals (SC-002).
 
 ### C. Excluded from this release
 
@@ -163,10 +163,10 @@ Open: whether the Mac-only `jizza-client/src/auth/NotFamily.tsx` belongs in the 
 | Milestone | Tasks | Gate |
 | --- | --- | --- |
 | M0 Foundation | T01, T02, T04, T05, T06 | Plan approved; release branch with CI; baseline test report; switch matrix in prod config; no open critical or high security item |
-| M1 Personal ready | T03, T07, T14 to T19, T23, T24 | Personal journey green 3 runs in a row on desktop and 390 px; restart tests green |
+| M1 Personal ready | T03, T07, T14 to T19, T23, T24, T34 to T38 | Personal journey green 3 runs in a row on desktop and 390 px; restart tests green |
 | M2 Organization ready | T08, T10 to T13, T21 | Organization journey, bypass, offboarding, switching and privacy tests green |
 | M3 Family ready | T09, T33 | Family journey green; NotFamily settled |
-| M4 Hardening | T20, T22, T25 to T32 | Staging rehearsal done; security re-check clean; owner signs the release checklist |
+| M4 Hardening | T20, T22, T25 to T32, T39 | Staging rehearsal done; security re-check clean; owner signs the release checklist |
 
 M1 and M2 run side by side after M0. M3 needs M0 and the shared parts of M1. Operations tasks T25 to T30
 start as soon as hosting is chosen (D8) and run alongside M1 to M3. T22 is client-only and can run any time after M0.
