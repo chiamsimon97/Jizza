@@ -45,6 +45,8 @@ Status values: Not started, In progress, Blocked, Done.
 | T35 | Bring the Playwright suite up to date with the redesigned web app (finding B2) | R9 | Shared | P0 | M1 | T02 | All 55 existing browser tests pass on the tip; no test weakened or skipped | `npm run test:e2e` | M | Not started | 15 tests fail on old selectors and texts |
 | T36 | Fix phone-width overflow on Memory, Guardrails, Activity, Usage, Run history and the phone menu (finding B3) | R9 | Shared | P1 | M1 | T35 | Nothing wider than 390 px; responsive tests pass | `responsive.spec.ts` | S | Not started | Elements reach 414 to 585 px |
 | T37 | Stop the "unload is not allowed" console error from `sockjs-client` on current Chrome (finding B1) | R7 | Shared | P1 | M1 | T02 | No console error on any page; real-time updates still arrive and reconnect | Playwright + T15 | S | Not started | Hits every page |
+| T38 | Chat reply continued after a restart (G21) names actions that started with no result and must not repeat them (Hermes leftover 7, SC-002) | R4 | Personal | P0 | M1 | none | Unconfirmed actions named with the background-task rule; finished and failed steps not called unconfirmed | `ResumePromptTest` (3 tests) | S | Done | `TurnRunner.resumePrompt`; 3 tests pass, 12 Dec 2026 |
+| T39 | Weekly live evals check the nightly review's recipe suggestions (Hermes leftover 9, SC-002) | R17 | Personal | P1 | M4 | ANTHROPIC_API_KEY repo secret (F22) for the weekly run | 4 cases pass at 0.8 on a real model: repeated request becomes a recipe, one request doesn't, user's words update a recipe, a locked recipe is never updated | `RecipeSuggestionLiveEvalTest` in `weekly-evals.yml`; grading checked by `RecipeSuggestionCasesTest` (3 tests) | S | In progress | Built 12 Dec 2026; first live run waits on the repo secret |
 
 ## Owner actions the backlog waits on
 
@@ -53,3 +55,4 @@ Status values: Not started, In progress, Blocked, Done.
 - **T04:** share the private JZ review, or confirm its open items.
 - **T29:** supply or approve privacy policy and terms text.
 - **T33:** say whether `NotFamily.tsx` was intended.
+- **T39 / F22:** add the `ANTHROPIC_API_KEY` repository secret so the weekly evals run.

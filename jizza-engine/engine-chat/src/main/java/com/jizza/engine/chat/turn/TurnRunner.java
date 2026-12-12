@@ -239,35 +239,55 @@ public class TurnRunner implements ChatService {
   public TurnRef resume(UUID userId, UUID jobId) {
     String asked = store.claimInterrupted(userId, jobId);
     ChatJobEntity job = store.job(userId, jobId);
-    List<String> finished = new java.util.ArrayList<>();
+    java.util.Map<String, String> labels = new java.util.LinkedHashMap<>();
     java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
     for (var e : events.findByJobIdOrderBySeqAsc(jobId)) {
       if (!com.jizza.engine.api.activity.ActivityTypes.TOOL_CALL.equals(e.getType())) continue;
       var p = e.getPayload();
       String id = p.path("id").asText(String.valueOf(e.getSeq()));
-      String label = p.path("label").asText(p.path("tool").asText("a step"));
-      states.put(id, label + "|" + p.path("state").asText(""));
+      labels.put(id, p.path("label").asText(p.path("tool").asText("a step")));
+      states.put(id, p.path("state").asText(""));
     }
-    for (String v : states.values()) {
-      int bar = v.lastIndexOf('|');
-      String state = v.substring(bar + 1);
-      String label = v.substring(0, bar);
-      finished.add("- " + label + ": " + switch (state) {
-        case "done" -> "finished";
-        case "failed" -> "failed";
-        default -> "was running when Jizza stopped (it may or may not have happened)";
-      });
-    }
-    String steps = finished.isEmpty() ? "No step had finished yet."
-        : "Steps from before the restart:\n" + String.join("\n", finished);
-    String prompt = "[System event, not typed by the user] Jizza restarted while answering the "
-        + "user's message below, and the user asked to continue. " + steps + "\nDo not do again a "
-        + "step that finished and changed something; say it is done. Check before redoing a step "
-        + "that was running. Then carry on and answer the message.\n<message>" + asked + "</message>";
+    String prompt = resumePrompt(asked, labels, states);
     com.fasterxml.jackson.databind.node.ObjectNode noteData = Json.obj()
         .put("resumedJobId", jobId.toString());
     return continueConversation(userId, job.getConversationId(), "continuation", null,
         "You asked Jizza to continue after a restart.", noteData, () -> prompt);
+  }
+
+  /**
+   * The prompt that continues a reply cut off by a restart. Steps that started and never recorded a
+   * result are named as unconfirmed, with the same rule a background task's retry gets: never
+   * repeat one unless it certainly did not happen, otherwise stop and name it so the user checks.
+   */
+  static String resumePrompt(String asked, java.util.Map<String, String> labels,
+                             java.util.Map<String, String> states) {
+    List<String> lines = new java.util.ArrayList<>();
+    List<String> unconfirmed = new java.util.ArrayList<>();
+    labels.forEach((id, label) -> {
+      String state = states.getOrDefault(id, "");
+      switch (state) {
+        case "done" -> lines.add("- " + label + ": finished");
+        case "failed" -> lines.add("- " + label + ": failed");
+        default -> {
+          lines.add("- " + label + ": was running when Jizza stopped (it may or may not have happened)");
+          unconfirmed.add(label);
+        }
+      }
+    });
+    StringBuilder b = new StringBuilder("[System event, not typed by the user] Jizza restarted while ")
+        .append("answering the user's message below, and the user asked to continue. ")
+        .append(lines.isEmpty() ? "No step had finished yet." : "Steps from before the restart:\n"
+            + String.join("\n", lines))
+        .append("\nDo not do again a step that finished and changed something; say it is done.");
+    if (!unconfirmed.isEmpty()) {
+      b.append(" These actions had started when Jizza stopped, and Jizza never got their result: ")
+          .append(String.join(", ", unconfirmed)).append(". Do not repeat any of them unless you can see ")
+          .append("for certain that it did not happen. If you cannot tell, do not repeat it: tell the user ")
+          .append("which action may already have happened and ask them to check before you go on.");
+    }
+    b.append(" Then carry on and answer the message.\n<message>").append(asked).append("</message>");
+    return b.toString();
   }
 
   /** How long a continuation waits for a reply already running in its conversation. */
