@@ -37,8 +37,12 @@ public class ChildRuns {
     if (saga == null) throw new ValidationException("The workflow engine is not available");
     boolean inheritBrowser = execution.node().config() == null
         || !execution.node().config().path("newBrowserSession").asBoolean(false);
+    // A For each step starts one run per item; the engine caps what nested loops multiply to.
+    JsonNode items = execution.context().hasState(execution.node().id())
+        ? execution.context().state(execution.node().id()).path("items") : null;
+    int width = items != null && items.isArray() ? Math.max(1, items.size()) : 1;
     return saga.startChild(execution.runId(), execution.node().id(), workflowId, input,
-        inheritBrowser).id();
+        inheritBrowser, width).id();
   }
 
   public Optional<WorkflowRunEntity> find(UUID runId) {

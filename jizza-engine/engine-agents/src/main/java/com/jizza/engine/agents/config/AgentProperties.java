@@ -27,6 +27,15 @@ public class AgentProperties {
   private Map<String, ModelPrice> pricing = new HashMap<>();
 
   /**
+   * The price charged for a platform model missing from {@link #pricing}: on the high side, so a
+   * model nobody priced is not free against the budget. Null charges such a model nothing.
+   */
+  private ModelPrice unpricedModel = ModelPrice.of(5.0, 25.0);
+
+  public ModelPrice getUnpricedModel() { return unpricedModel; }
+  public void setUnpricedModel(ModelPrice v) { this.unpricedModel = v; }
+
+  /**
    * Whether a person's own AI server may be on this machine or the local network (Ollama, LM
    * Studio). Link-local and cloud-metadata addresses are refused either way. Turn off wherever
    * people other than the machine's owner can sign in, since the server fetches the address.
@@ -268,6 +277,13 @@ public class AgentProperties {
     public void setCacheReadMultiplier(double v) { this.cacheReadMultiplier = v; }
     public double getCacheWriteMultiplier() { return cacheWriteMultiplier; }
     public void setCacheWriteMultiplier(double v) { this.cacheWriteMultiplier = v; }
+    static ModelPrice of(double inputPerMillion, double outputPerMillion) {
+      ModelPrice p = new ModelPrice();
+      p.inputPerMillion = inputPerMillion;
+      p.outputPerMillion = outputPerMillion;
+      return p;
+    }
+
     public double getInputPerMillion() { return inputPerMillion; }
     public void setInputPerMillion(double v) { this.inputPerMillion = v; }
     public double getOutputPerMillion() { return outputPerMillion; }

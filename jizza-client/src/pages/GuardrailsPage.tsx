@@ -25,6 +25,9 @@ function agentRule(rules: AutonomyRuleDto[], agentId: string, type: ActionType) 
   return rules.find(r => r.agentId === agentId && !r.workflowId && r.toolRef === tokenFor(type))
 }
 
+/** Actions "let Jizza decide" covers only when the person ticks it for that row. */
+const JIZZA_OPT_IN_TYPES: ActionType[] = ['UPDATE', 'DELETE', 'SEND', 'MONEY']
+
 export function GuardrailsPage() {
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: OVERVIEW_KEY, queryFn: guardrailsApi.overview })
@@ -50,10 +53,24 @@ export function GuardrailsPage() {
     })
   }
 
-  const saveLimits = (limits: GuardrailLimits | null) => {
+  /** "Jizza may approve these" for sending, updating, deleting and payments: off unless ticked. */
+  const setJizzaMayApprove = (agent: AgentGuardrails, type: ActionType, on: boolean) => {
+    const existing = agentRule(data?.rules ?? [], agent.id, type)
+    const { jizzaMayApprove: _was, ...rest } = (existing?.limits as Record<string, unknown> | null) ?? {}
+    const limits = on ? { ...rest, jizzaMayApprove: true } : Object.keys(rest).length ? rest : null
+    saveRule.mutate({
+      id: existing?.id, agentId: agent.id, toolRef: tokenFor(type), rule: existing?.rule ?? agent.modes[type].rule,
+      limits,
+      precedence: existing?.precedence ?? 10, locked: existing?.locked ?? false,
+    })
+  }
+
+  const saveLimits = (edited: GuardrailLimits | null) => {
     if (!editing) return
     const { agent, type } = editing
     const existing = agentRule(data?.rules ?? [], agent.id, type)
+    // The dialog edits conditions only; keep the opt-in ticked on the row.
+    const limits = existing?.limits?.jizzaMayApprove === true ? { ...(edited ?? {}), jizzaMayApprove: true } : edited
     saveRule.mutate({
       id: existing?.id, agentId: agent.id, toolRef: tokenFor(type),
       rule: existing?.rule ?? agent.modes[type].rule, limits: limits as Record<string, unknown> | null,
@@ -83,7 +100,8 @@ export function GuardrailsPage() {
             {data.agents.map(agent => (
               <AgentCard key={agent.id} agent={agent} rules={data.rules} busy={saveRule.isPending}
                 onMode={(type, mode, handOff) => changeMode(agent, type, mode, handOff)}
-                onLimits={type => setEditing({ agent, type })} />
+                onLimits={type => setEditing({ agent, type })}
+                onJizzaMayApprove={(type, on) => setJizzaMayApprove(agent, type, on)} />
             ))}
           </section>
 
@@ -135,9 +153,10 @@ interface AgentCardProps {
   busy: boolean
   onMode: (type: ActionType, mode: GuardrailMode, handOff?: boolean) => void
   onLimits: (type: ActionType) => void
+  onJizzaMayApprove: (type: ActionType, on: boolean) => void
 }
 
-function AgentCard({ agent, rules, busy, onMode, onLimits }: AgentCardProps) {
+function AgentCard({ agent, rules, busy, onMode, onLimits, onJizzaMayApprove }: AgentCardProps) {
   return (
     <Card padding="md">
       <div className="mb-3 flex items-center gap-2">
@@ -164,6 +183,18 @@ function AgentCard({ agent, rules, busy, onMode, onLimits }: AgentCardProps) {
                 {cell.rule === 'JIZZA' && (type === 'MONEY' || type === 'DELETE') && (
                   <p className="text-xs text-amber-600 dark:text-amber-400">
                     Jizza decides this only with a per-call limit or condition and a budget; until then you are asked.
+                  </p>
+                )}
+                {cell.rule === 'JIZZA' && JIZZA_OPT_IN_TYPES.includes(type) && !agent.orchestrator && (
+                  <label className="mt-1 flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+                    <input type="checkbox" checked={own?.limits?.jizzaMayApprove === true} disabled={busy}
+                      onChange={e => onJizzaMayApprove(type, e.target.checked)} />
+                    Let Jizza approve these without asking me
+                  </label>
+                )}
+                {cell.rule === 'JIZZA' && JIZZA_OPT_IN_TYPES.includes(type) && own?.limits?.jizzaMayApprove !== true && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    Until you tick this, you are asked: messages and updates can carry text from other people.
                   </p>
                 )}
               </div>

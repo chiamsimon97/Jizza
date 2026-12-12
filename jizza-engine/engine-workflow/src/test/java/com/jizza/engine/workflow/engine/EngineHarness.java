@@ -155,6 +155,8 @@ public final class EngineHarness {
   public final WorkflowValidator validator;
   public final WorkflowRunRepository runs;
   public final WorkflowRunStepRepository steps;
+  /** Saved snapshots of earlier versions. */
+  public final WorkflowVersionRepository versions = mock(WorkflowVersionRepository.class);
 
   @SuppressWarnings("unchecked")
   public EngineHarness(WorkflowGraph graph) {
@@ -333,7 +335,7 @@ public final class EngineHarness {
         new CountingAgentStep());
     deviceActions.setClock(clock);
 
-    engine = new SagaWorkflowEngine(workflows, mock(WorkflowVersionRepository.class), runs, steps,
+    engine = new SagaWorkflowEngine(workflows, versions, runs, steps,
         validator, killSwitch, mock(AuditLog.class), busProvider, executors, clock,
         sandbox);
     engine.setDeviceCommands(deviceCommands);

@@ -12,7 +12,7 @@ export const MODE_LABELS: Record<GuardrailMode, string> = {
 export const MODE_HINTS: Record<GuardrailMode, string> = {
   ALLOW: 'The agent goes ahead on its own.',
   ASK: 'The agent waits for your approval.',
-  JIZZA: 'Jizza approves only when one of your instructions clearly covers it; otherwise you are asked.',
+  JIZZA: 'Jizza approves only when one of your instructions clearly covers it; otherwise you are asked. Updates, deletes, messages and payments also need "Let Jizza approve these" ticked.',
   DENY: 'The agent never does this, even if you approve it in the moment.',
 }
 

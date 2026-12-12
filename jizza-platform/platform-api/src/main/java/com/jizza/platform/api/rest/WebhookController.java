@@ -93,7 +93,7 @@ public class WebhookController {
       return webhooks.list(CurrentUser.userId()).stream()
           .map(subscription -> new Responses.WebhookEndpoint(subscription.id(),
               url(subscription.endpointToken()), subscription.workflowId(),
-              subscription.enabled()))
+              subscription.enabled(), !subscription.signed()))
           .toList();
     }
 
@@ -103,7 +103,8 @@ public class WebhookController {
       var subscription = webhooks.subscribe(CurrentUser.userId(), request.connectionId(),
           request.workflowId(), request.verifyConfig());
       return new Responses.WebhookEndpoint(subscription.id(),
-          url(subscription.endpointToken()), subscription.workflowId(), true);
+          url(subscription.endpointToken()), subscription.workflowId(), true,
+          !subscription.signed());
     }
 
     @DeleteMapping("/{id}")

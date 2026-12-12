@@ -36,7 +36,7 @@ class TaskDispatcherTest {
     props = new SchedulerProperties();
     when(tasks.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(tasks.findByStatus(any())).thenReturn(List.of());
-    dispatcher = new TaskDispatcher(tasks, runner, new RecurrenceCalculator(), props);
+    dispatcher = new TaskDispatcher(tasks, runner, new RecurrenceCalculator(), props, Runnable::run);
   }
 
   private ScheduledTaskEntity task(Instant nextRunAt, ScheduleType type) {
@@ -53,6 +53,22 @@ class TaskDispatcherTest {
     t.setCatchUpPolicy(CatchUpPolicy.RUN_ONCE);
     t.setCreatedAt(Instant.now().minus(Duration.ofDays(30)));
     return t;
+  }
+
+  @Test
+  void zeroThreadsRunsEveryClaimedTaskInsideThePollItself() {
+    props.setDispatchThreads(0);
+    var inline = new TaskDispatcher(tasks, runner, new RecurrenceCalculator(), props);
+    var first = task(Instant.now().minusSeconds(5), ScheduleType.ONE_TIME);
+    var second = task(Instant.now().minusSeconds(5), ScheduleType.ONE_TIME);
+    when(tasks.findDue(any(), any())).thenReturn(List.of(first, second));
+    when(runner.claim(any())).thenReturn(true);
+
+    inline.dispatchDue();
+
+    // Both ran before dispatchDue returned: no pool thread was involved.
+    verify(runner).run(first.getId());
+    verify(runner).run(second.getId());
   }
 
   @Test
@@ -156,5 +172,45 @@ class TaskDispatcherTest {
     dispatcher.reconcileOnStartup();
 
     assertThat(future.getNextRunAt()).isEqualTo(due);
+  }
+
+  @Test
+  void dueTasksAreTakenInTurnAcrossPeople() {
+    UUID busy = UUID.randomUUID();
+    var a1 = task(Instant.now().minusSeconds(9), ScheduleType.RECURRING);
+    var a2 = task(Instant.now().minusSeconds(8), ScheduleType.RECURRING);
+    var a3 = task(Instant.now().minusSeconds(7), ScheduleType.RECURRING);
+    var b1 = task(Instant.now().minusSeconds(1), ScheduleType.RECURRING);
+    a1.setUserId(busy);
+    a2.setUserId(busy);
+    a3.setUserId(busy);
+
+    assertThat(TaskDispatcher.takeTurns(List.of(a1, a2, a3, b1)))
+        .containsExactly(a1, b1, a2, a3);
+  }
+
+  @Test
+  void onePersonCannotFillThePoolWhileOthersWait() {
+    UUID busy = UUID.randomUUID();
+    List<ScheduledTaskEntity> theirs = new java.util.ArrayList<>();
+    for (int i = 0; i < 10; i++) {
+      var t = task(Instant.now().minusSeconds(60 - i), ScheduleType.RECURRING);
+      t.setUserId(busy);
+      theirs.add(t);
+    }
+    var someoneElse = task(Instant.now().minusSeconds(1), ScheduleType.RECURRING);
+    List<ScheduledTaskEntity> due = new java.util.ArrayList<>(theirs);
+    due.add(someoneElse);
+    when(tasks.findDue(any(), any())).thenReturn(due);
+    when(runner.claim(any())).thenReturn(true);
+    // A pool that never finishes anything, so running counts only go up.
+    List<Runnable> held = new java.util.ArrayList<>();
+    dispatcher = new TaskDispatcher(tasks, runner, new RecurrenceCalculator(), props, held::add);
+
+    dispatcher.dispatchDue();
+
+    assertThat(held).hasSize(props.getMaxRunningPerUser() + 1);
+    verify(runner).claim(someoneElse.getId());
+    verify(runner, times(props.getMaxRunningPerUser() + 1)).claim(any());
   }
 }

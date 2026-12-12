@@ -2,6 +2,7 @@ package com.jizza.engine.agents.llm;
 
 import com.jizza.engine.api.enums.ModelTier;
 import com.jizza.engine.api.error.JizzaException;
+import com.jizza.engine.api.llm.CostAccountant;
 import com.jizza.engine.api.llm.LlmCallContext;
 import com.jizza.engine.api.llm.LlmClient;
 import com.jizza.engine.api.llm.LlmResponse;
@@ -25,10 +26,21 @@ public class RoutingLlmClient implements LlmClient {
 
   private final LlmClient platform;
   private final Supplier<ModelProviders> providers;
+  private final Supplier<CostAccountant> costs;
 
   public RoutingLlmClient(LlmClient platform, Supplier<ModelProviders> providers) {
+    this(platform, providers, () -> null);
+  }
+
+  /**
+   * @param costs checked before each platform model call made for a person, so the spend ceiling
+   *              holds mid-run and across runs started together, not only when a run starts
+   */
+  public RoutingLlmClient(LlmClient platform, Supplier<ModelProviders> providers,
+                          Supplier<CostAccountant> costs) {
     this.platform = platform;
     this.providers = providers;
+    this.costs = costs;
   }
 
   /** The client that serves platform models. */
@@ -42,7 +54,10 @@ public class RoutingLlmClient implements LlmClient {
   @Override
   public LlmResponse complete(String model, List<Msg> messages, List<ToolSpec> tools) {
     var ref = ModelRefs.parse(model);
-    if (ref.isEmpty()) return platform.complete(model, messages, tools);
+    if (ref.isEmpty()) {
+      checkBudget();
+      return platform.complete(model, messages, tools);
+    }
     return named(model, clientFor(ref.get()).complete(ref.get().modelId(), messages, tools));
   }
 
@@ -50,8 +65,18 @@ public class RoutingLlmClient implements LlmClient {
   public LlmResponse stream(String model, List<Msg> messages, List<ToolSpec> tools,
                             Consumer<String> onText) {
     var ref = ModelRefs.parse(model);
-    if (ref.isEmpty()) return platform.stream(model, messages, tools, onText);
+    if (ref.isEmpty()) {
+      checkBudget();
+      return platform.stream(model, messages, tools, onText);
+    }
     return named(model, clientFor(ref.get()).stream(ref.get().modelId(), messages, tools, onText));
+  }
+
+  /** Models on a person's own key are theirs to pay for; only platform calls count here. */
+  private void checkBudget() {
+    UUID userId = LlmCallContext.userId().orElse(null);
+    CostAccountant accountant = userId == null ? null : costs.get();
+    if (accountant != null) accountant.requireWithinBudget(userId);
   }
 
   private LlmClient clientFor(ModelRefs.Ref ref) {

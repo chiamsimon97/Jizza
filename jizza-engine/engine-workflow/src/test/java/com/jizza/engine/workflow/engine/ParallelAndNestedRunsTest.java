@@ -505,6 +505,28 @@ class ParallelAndNestedRunsTest {
   }
 
   @Test
+  void nestedForEachStepsCannotFanOutPastTheTreeLimit() {
+    EngineHarness harness = new EngineHarness(doubler());
+    WorkflowEntity leaf = harness.addWorkflow("Double it", doubler());
+    // The middle workflow loops over its own three items: 3 x 3 = 9 runs at the bottom.
+    WorkflowEntity middle = harness.addWorkflow("Each again", new WorkflowGraph(
+        List.of(node("start", NodeType.TRIGGER, null),
+            node("each", NodeType.FOR_EACH, "{\"workflowId\":\"" + leaf.getId()
+                + "\",\"items\":\"[1, 2, 3]\"}"),
+            node("finish", NodeType.END, null)),
+        List.of(edge("start", "each"), edge("each", "finish"))));
+    setGraph(harness.workflow, forEach(middle.getId(), ""));
+    harness.engine.setMaxFanOut(5);
+
+    var run = harness.engine.start(harness.workflow.getId(), 1,
+        Json.read("{\"amounts\":[1,2,3]}"), "manual");
+
+    assertThat(run.status()).isNotEqualTo(RunStatus.DONE);
+    assertThat(harness.runRows.stream().filter(r -> r.getWorkflowId().equals(leaf.getId())))
+        .as("no leaf run starts once the tree would pass the limit").isEmpty();
+  }
+
+  @Test
   void forEachRefusesMoreItemsThanItsLimit() {
     EngineHarness harness = new EngineHarness(doubler());
     WorkflowEntity child = harness.addWorkflow("Double it", doubler());

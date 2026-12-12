@@ -21,12 +21,13 @@ public class AgentConfig {
    */
   @Bean
   public LlmClient llmClient(AgentProperties props, ObjectProvider<ChatFiles> chatFiles,
-                             ObjectProvider<ModelProviders> providers) {
+                             ObjectProvider<ModelProviders> providers,
+                             ObjectProvider<com.jizza.engine.api.llm.CostAccountant> costs) {
     String apiKey = props.getAnthropic().getApiKey();
     LlmClient platform = apiKey == null || apiKey.isBlank()
         ? new UnconfiguredLlmClient()
         : new AnthropicLlmClient(props, chatFiles::getIfAvailable);
     // Models on the person's own key (F1) go to their connection; everything else to the platform.
-    return new RoutingLlmClient(platform, providers::getIfAvailable);
+    return new RoutingLlmClient(platform, providers::getIfAvailable, costs::getIfAvailable);
   }
 }

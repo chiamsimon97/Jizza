@@ -24,6 +24,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <mapstruct.version>1.6.3</mapstruct.version>
     <jexl.version>3.4.0</jexl.version>
+    <re2j.version>1.8</re2j.version>
     <shedlock.version>5.16.0</shedlock.version>
     <bouncycastle.version>1.78.1</bouncycastle.version>
     <swagger-parser.version>2.1.22</swagger-parser.version>
@@ -138,6 +139,9 @@
       </dependency>
       <dependency>
         <groupId>org.apache.commons</groupId><artifactId>commons-jexl3</artifactId><version>${jexl.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.re2j</groupId><artifactId>re2j</artifactId><version>${re2j.version}</version>
       </dependency>
       <dependency>
         <groupId>net.javacrumbs.shedlock</groupId><artifactId>shedlock-spring</artifactId><version>${shedlock.version}</version>

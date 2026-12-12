@@ -37,6 +37,20 @@ public interface CostAccountant {
   /** @return true when the user is still inside their configured budget. */
   boolean withinBudget(UUID userId);
 
+  /**
+   * Refuses a model call once the user is over their budget. Called before every platform model
+   * call, not only when a run starts, so a long run or many runs at once stop near the ceiling.
+   *
+   * @throws com.jizza.engine.api.error.BudgetExceededException when the ceiling is reached
+   */
+  default void requireWithinBudget(UUID userId) {
+    if (userId != null && !withinBudget(userId)) {
+      throw new com.jizza.engine.api.error.BudgetExceededException(
+          "The model spend ceiling for this window has been reached; raise "
+              + "jizza.agents.budget.per-window-units or wait for the window to roll over.");
+    }
+  }
+
   /** Spend so far in the current accounting window, in the configured currency unit. */
   double spendInWindow(UUID userId);
 

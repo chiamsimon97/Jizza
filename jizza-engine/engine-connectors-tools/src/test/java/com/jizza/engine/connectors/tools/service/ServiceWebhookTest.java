@@ -66,6 +66,10 @@ class ServiceWebhookTest {
     ServiceTriggerRepository triggers = mock(ServiceTriggerRepository.class);
     when(triggers.findByEndpointToken("tok")).thenReturn(Optional.of(trigger));
     when(triggers.findById(trigger.getId())).thenReturn(Optional.of(trigger));
+    // The unique key on (trigger, item): the first claim of an id wins, every later one loses.
+    java.util.Set<String> claimed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    when(triggers.claimItem(any(), any())).thenAnswer(
+        i -> claimed.add(i.getArgument(0) + ":" + i.getArgument(1)) ? 1 : 0);
     ConnectionRepository services = mock(ConnectionRepository.class);
     when(services.findById(service.getId())).thenReturn(Optional.of(service));
     EncryptionService encryption = mock(EncryptionService.class);
@@ -101,6 +105,28 @@ class ServiceWebhookTest {
     assertThat(items.getValue()).extracting(i -> i.path("id").asInt()).containsExactly(3);
     assertThat(about.getValue().path("source").asText()).isEqualTo("webhook");
     assertThat(trigger.getLastReceivedAt()).isNotNull();
+  }
+
+  @Test
+  void twoDeliveriesOfTheSameEventAtOnceStartItOnce() throws Exception {
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    var go = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.Callable<Integer> deliver = () -> {
+      go.await();
+      return runner.receiveWebhook("tok", "[{\"id\":7}]", Map.of()).runs();
+    };
+    var a = pool.submit(deliver);
+    var b = pool.submit(deliver);
+    go.countDown();
+
+    assertThat(a.get() + b.get()).isEqualTo(1);
+    pool.shutdown();
+  }
+
+  @Test
+  void theSameIdTwiceInOneDeliveryStartsOnce() {
+    assertThat(runner.receiveWebhook("tok", "[{\"id\":8},{\"id\":8}]", Map.of()).runs())
+        .isEqualTo(1);
   }
 
   @Test

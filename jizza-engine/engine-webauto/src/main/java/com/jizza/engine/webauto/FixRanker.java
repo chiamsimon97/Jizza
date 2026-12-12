@@ -56,10 +56,11 @@ class FixRanker {
     LlmClient client = llm.getIfAvailable();
     if (!enabled || client == null || candidates.size() < 2) return candidates;
     try {
+      CostAccountant accountant = costs.getIfAvailable();
+      if (accountant != null) accountant.requireWithinBudget(userId);
       String model = client.modelFor(ModelTier.ROUTING);
       LlmResponse response = client.complete(model,
           List.of(Msg.system(PROMPT), Msg.user(describe(lost, candidates))), List.of());
-      CostAccountant accountant = costs.getIfAvailable();
       if (accountant != null) accountant.record(userId, model, response, "webauto:fix-ranking");
       return reorder(candidates, response.text());
     } catch (RuntimeException e) {

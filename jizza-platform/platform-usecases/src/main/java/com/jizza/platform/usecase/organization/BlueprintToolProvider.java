@@ -94,8 +94,17 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
     this.workflows = workflows;
   }
 
+  /** Off unless Org Blueprints is turned on (JIZZA_ORG_BLUEPRINTS_ENABLED): then no agent has these tools. */
+  private boolean enabled;
+
+  @org.springframework.beans.factory.annotation.Value("${jizza.org-blueprints.enabled:false}")
+  public void setEnabled(boolean enabled) {
+    this.enabled = enabled;
+  }
+
   @Override
   public List<ToolSpec> toolsFor(UUID agentId) {
+    if (!enabled) return List.of();
     Optional<AgentDto> agent = agents.byId(agentId);
     if (agent.isEmpty() || accounts(agent.get().userId()).isEmpty()) return List.of();
     ObjectNode org = JsonSchemas.string("The organization account. Needed only when the person is in more than one.");
@@ -147,7 +156,7 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
 
   @Override
   public boolean supports(UUID agentId, String toolName) {
-    return TYPES.containsKey(toolName);
+    return enabled && TYPES.containsKey(toolName);
   }
 
   @Override
@@ -171,6 +180,7 @@ public class BlueprintToolProvider implements ToolProvider, ActionTypeSource {
 
   @Override
   public ToolResult invoke(UUID agentId, ToolCall call) {
+    if (!enabled) return ToolResult.error("Org Blueprints is turned off on this server");
     Optional<AgentDto> agent = agents.byId(agentId);
     if (agent.isEmpty()) return ToolResult.error("Unknown agent");
     UUID user = agent.get().userId();

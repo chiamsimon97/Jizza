@@ -184,6 +184,21 @@ public class PolicyAutonomyGate implements AutonomyGate {
   @Override
   public Decision evaluate(GuardrailContext ctx) {
     Decision decision = evaluateRules(ctx);
+    // A workflow's agent step works on data strangers may have written, so it keeps to the tools
+    // it lists and asks before opening a site its workflow doesn't already use (JZ-09).
+    com.jizza.engine.api.autonomy.AgentStepScope.Frame step =
+        com.jizza.engine.api.autonomy.AgentStepScope.current();
+    if (step != null) {
+      if (!step.allowsTool(ctx.toolRef())) {
+        return decision.withRule(AutonomyRule.DENY, ctx.toolRef()
+            + " is not one of the tools this workflow step may use");
+      }
+      var site = step.newSite(ctx.args());
+      if (site.isPresent() && decision.rule().strictness() < AutonomyRule.ASK.strictness()) {
+        return decision.withRule(AutonomyRule.ASK, "This workflow step wants to open "
+            + site.get() + ", a site the workflow doesn't use, so it needs your approval");
+      }
+    }
     if (decision.rule().strictness() < AutonomyRule.ASK.strictness()
         && alwaysAsks(ctx)) {
       return decision.withRule(AutonomyRule.ASK,
@@ -589,6 +604,12 @@ public class PolicyAutonomyGate implements AutonomyGate {
         // matches an item against the page's list can still pick it on its own.
         out = out.askedBecauseJizzaActs("Jizza doesn't approve its own actions, so this "
             + "needs your approval");
+      } else if (needsOptIn(type) && !jizzaMayApprove(policy)) {
+        // Arguments to a send or an update can carry text written by someone else, which could
+        // talk a model into approving. Jizza reviews these only where the person turned that on
+        // for this rule; otherwise the person is asked (JZ-37).
+        out = out.withRule(AutonomyRule.ASK, "Jizza decides " + type.name().toLowerCase(Locale.ROOT)
+            + " actions only when you turn that on for this rule, so this needs your approval");
       }
     }
     if (ceiling != null && ceiling.strictness() > out.rule().strictness()) {
@@ -598,6 +619,18 @@ public class PolicyAutonomyGate implements AutonomyGate {
       out = out.withRule(ceiling, reason).withMatched(ceilingLabel);
     }
     return out;
+  }
+
+  /** The kinds of action "let Jizza decide" covers only with the person's explicit say-so. */
+  static boolean needsOptIn(ActionType type) {
+    return type == ActionType.UPDATE || type == ActionType.DELETE || type == ActionType.SEND
+        || type == ActionType.MONEY;
+  }
+
+  /** The person ticked "Jizza may approve these" on the rule ({@code limits.jizzaMayApprove}). */
+  static boolean jizzaMayApprove(AutonomyPolicyEntity policy) {
+    return policy != null && policy.getLimits() != null
+        && policy.getLimits().path("jizzaMayApprove").asBoolean(false);
   }
 
   private boolean matches(AutonomyPolicyEntity policy, GuardrailContext ctx, ActionType type) {

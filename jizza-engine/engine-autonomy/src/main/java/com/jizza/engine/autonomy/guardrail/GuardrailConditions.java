@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -54,11 +53,15 @@ public class GuardrailConditions {
   private static final int MAX_EXPRESSION_LENGTH = 500;
 
   private final JexlEngine engine;
-  private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
-    Thread thread = new Thread(runnable, "jizza-guardrail");
-    thread.setDaemon(true);
-    return thread;
-  });
+  /** Conditions checked at once; more are refused (and count as not met) rather than queued. */
+  private static final int MAX_THREADS = 8;
+
+  private final ExecutorService executor = new java.util.concurrent.ThreadPoolExecutor(0,
+      MAX_THREADS, 60, TimeUnit.SECONDS, new java.util.concurrent.SynchronousQueue<>(), runnable -> {
+        Thread thread = new Thread(runnable, "jizza-guardrail");
+        thread.setDaemon(true);
+        return thread;
+      });
 
   public GuardrailConditions() {
     JexlFeatures features = new JexlFeatures()
@@ -75,7 +78,11 @@ public class GuardrailConditions {
         .register(false);
     this.engine = new JexlBuilder()
         .features(features)
-        .permissions(JexlPermissions.RESTRICTED)
+        // A condition sees model-written arguments, so a regex in it must not backtrack forever:
+        // String's regex methods are closed and =~ runs on a linear-time engine (JZ-24).
+        .permissions(JexlPermissions.RESTRICTED.compose(
+            "java.lang { String { repeat(); matches(); replaceAll(); replaceFirst(); split(); } }"))
+        .arithmetic(new SafeMatchArithmetic(true))
         .strict(true)
         .silent(false)
         .safe(false)
@@ -232,7 +239,12 @@ public class GuardrailConditions {
     }
     MapContext context = new MapContext();
     context.set("args", Json.mapper().convertValue(args, Map.class));
-    Future<Object> future = executor.submit(() -> compiled.evaluate(context));
+    Future<Object> future;
+    try {
+      future = executor.submit(() -> compiled.evaluate(context));
+    } catch (java.util.concurrent.RejectedExecutionException e) {
+      return false;
+    }
     try {
       return Boolean.TRUE.equals(future.get(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
     } catch (TimeoutException e) {
@@ -243,6 +255,32 @@ public class GuardrailConditions {
       return false;
     } catch (java.util.concurrent.ExecutionException e) {
       return false;
+    }
+  }
+
+  /** {@code =~} with a text pattern matches on {@link com.jizza.engine.api.util.SafeRegex}. */
+  private static final class SafeMatchArithmetic extends org.apache.commons.jexl3.JexlArithmetic {
+    SafeMatchArithmetic(boolean strict) { super(strict); }
+
+    private SafeMatchArithmetic(boolean strict, java.math.MathContext context, int scale) {
+      super(strict, context, scale);
+    }
+
+    @Override
+    protected org.apache.commons.jexl3.JexlArithmetic createWithOptions(boolean strict,
+        java.math.MathContext context, int scale) {
+      return new SafeMatchArithmetic(strict, context, scale);
+    }
+
+    @Override
+    public Boolean contains(Object container, Object value) {
+      if (value != null && container instanceof java.util.regex.Pattern p) {
+        return com.jizza.engine.api.util.SafeRegex.matches(p.pattern(), value.toString());
+      }
+      if (value != null && container instanceof CharSequence regex) {
+        return com.jizza.engine.api.util.SafeRegex.matches(regex.toString(), value.toString());
+      }
+      return super.contains(container, value);
     }
   }
 

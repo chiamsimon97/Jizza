@@ -51,8 +51,22 @@ class DefaultCostAccountantTest {
   }
 
   @Test
-  void treatsAnUnpricedModelAsZeroRatherThanGuessing() {
+  void chargesAnUnpricedPlatformModelAtTheConservativeFallbackRate() {
+    // 1M in at 5 and 1M out at 25: a model nobody priced is not free against the ceiling.
     assertThat(accountant.cost("some-new-model", 1_000_000, 1_000_000))
+        .isEqualByComparingTo("30.0");
+  }
+
+  @Test
+  void theFallbackCanBeTurnedOffToChargeUnpricedModelsNothing() {
+    props.setUnpricedModel(null);
+    assertThat(accountant.cost("some-new-model", 1_000_000, 1_000_000))
+        .isEqualByComparingTo(BigDecimal.ZERO);
+  }
+
+  @Test
+  void aLocalModelOnThePersonsOwnServerStaysFree() {
+    assertThat(accountant.cost(UUID.randomUUID(), "ollama:llama3.3:70b", 1_000_000, 1_000_000, 0, 0))
         .isEqualByComparingTo(BigDecimal.ZERO);
   }
 

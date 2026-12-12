@@ -1,8 +1,10 @@
 package com.jizza.engine.persistence.repository;
 
+import com.jizza.engine.api.enums.ScheduleType;
 import com.jizza.engine.api.enums.TaskStatus;
 import com.jizza.engine.persistence.entity.ScheduledTaskEntity;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +25,7 @@ public interface ScheduledTaskRepository extends JpaRepository<ScheduledTaskEnti
   List<ScheduledTaskEntity> findDue(@Param("status") TaskStatus status, @Param("now") Instant now);
 
   List<ScheduledTaskEntity> findByStatus(TaskStatus status);
+
+  long countByUserIdAndScheduleTypeAndStatusIn(UUID userId, ScheduleType scheduleType,
+                                               Collection<TaskStatus> statuses);
 }

@@ -66,10 +66,11 @@ public class DefaultWorkflowIntents implements WorkflowIntents {
     LlmClient client = llm.getIfAvailable();
     WorkflowLibrary lib = library.getIfAvailable();
     if (client == null || lib == null) throw new ValidationException("Suggestions are not available here");
+    CostAccountant accountant = costs.getIfAvailable();
+    if (accountant != null) accountant.requireWithinBudget(userId);
     String model = client.modelFor(ModelTier.ROUTING);
     LlmResponse response = client.complete(model,
         List.of(Msg.system(PROMPT), Msg.user(describe(workflow))), List.of());
-    CostAccountant accountant = costs.getIfAvailable();
     if (accountant != null) accountant.record(userId, model, response, "workflow:intents");
     Suggestion s = parse(response.text());
     if (s == null) throw new ValidationException("Jizza could not suggest how you'd ask for this one. Try again");

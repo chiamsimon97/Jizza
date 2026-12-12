@@ -63,6 +63,8 @@ public abstract class E2eSupport {
 
     // Pollers off: each test drives the scheduler and queue itself so assertions are deterministic.
     registry.add("jizza.scheduler.enabled", () -> "false");
+    // Tests read a task's outcome right after a dispatch tick, so tasks run inside the tick.
+    registry.add("jizza.scheduler.dispatch-threads", () -> "0");
     registry.add("jizza.platform.queue.enabled", () -> "false");
     registry.add("jizza.notifications.sweep-interval", () -> "PT1H");
     // A model-written title would replace the first words typed with the scripted model's reply;

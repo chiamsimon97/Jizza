@@ -96,4 +96,20 @@ class RecurrenceCalculatorTest {
     assertThat(calculator.zoneOf(null)).isEqualTo(ZoneId.of("Asia/Kolkata"));
     assertThat(calculator.zoneOf("  ")).isEqualTo(ZoneId.of("Asia/Kolkata"));
   }
+
+  @Test
+  void aScheduleThatRunsMoreOftenThanOnceAMinuteIsRefused() {
+    assertThatThrownBy(() -> calculator.validate("* * * * * *", "UTC"))
+        .isInstanceOf(ValidationException.class).hasMessageContaining("more often");
+    assertThatThrownBy(() -> calculator.validate("0,1 * * * * *", "UTC"))
+        .as("one short gap among long ones still counts")
+        .isInstanceOf(ValidationException.class);
+  }
+
+  @Test
+  void everyMinuteAndSlowerSchedulesAreAccepted() {
+    calculator.validate("0 * * * * *", "UTC");
+    calculator.validate("0 0 9 * * *", "Asia/Kolkata");
+    calculator.validate("FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0", "Asia/Kolkata");
+  }
 }

@@ -206,13 +206,18 @@ public class DefaultServiceRunner implements ServiceRunner {
     } else {
       items = payload.isArray() ? items(payload, null) : List.of(payload);
     }
-    // A service that sends an event twice starts nothing twice, when its items carry an id.
+    // A service that sends an event twice starts nothing twice, when its items carry an id. Each
+    // id is claimed with one insert, so two deliveries of the same event arriving together cannot
+    // both see it as new (JZ-60); ids remembered the older way still count as seen.
     Set<String> seen = new java.util.HashSet<>();
     if (trigger.getSeenIds() != null) trigger.getSeenIds().forEach(id -> seen.add(id.asText()));
     List<JsonNode> fresh = items.stream().filter(i -> {
       String id = idOf(i, trigger.getIdField());
-      return id == null || !seen.contains(id);
+      if (id == null) return true;
+      if (seen.contains(id)) return false;
+      return triggers.claimItem(trigger.getId(), id.length() > 512 ? id.substring(0, 512) : id) == 1;
     }).toList();
+    triggers.forgetItemsBefore(trigger.getId(), Instant.now().minus(java.time.Duration.ofDays(90)));
     trigger.setSeenIds(remember(trigger, items));
     trigger.setLastReceivedAt(Instant.now());
     triggers.save(trigger);

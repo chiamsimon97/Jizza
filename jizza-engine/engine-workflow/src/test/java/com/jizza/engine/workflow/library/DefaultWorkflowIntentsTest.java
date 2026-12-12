@@ -65,6 +65,29 @@ class DefaultWorkflowIntentsTest {
     assertThat(DefaultWorkflowIntents.describe(w)).contains("rail.example");
   }
 
+  @Test
+  void suggestingIsRefusedOnceThePersonIsOverTheirBudget() {
+    UUID userId = UUID.randomUUID();
+    WorkflowEntity w = new WorkflowEntity();
+    w.setId(UUID.randomUUID());
+    w.setUserId(userId);
+    w.setName("Simon");
+    w.setGraph(Json.read("{\"nodes\":[]}"));
+    WorkflowRepository repo = mock(WorkflowRepository.class);
+    when(repo.findById(w.getId())).thenReturn(Optional.of(w));
+    LlmClient llm = mock(LlmClient.class);
+    var costs = mock(com.jizza.engine.api.llm.CostAccountant.class);
+    org.mockito.Mockito.doThrow(new com.jizza.engine.api.error.BudgetExceededException("over"))
+        .when(costs).requireWithinBudget(userId);
+    var intents = new DefaultWorkflowIntents(repo, provider(mock(WorkflowLibrary.class)),
+        provider(llm), provider(costs));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> intents.suggest(userId, w.getId()))
+        .isInstanceOf(com.jizza.engine.api.error.BudgetExceededException.class);
+    org.mockito.Mockito.verify(llm, org.mockito.Mockito.never()).complete(
+        org.mockito.ArgumentMatchers.anyString(), anyList(), anyList());
+  }
+
   @SuppressWarnings("unchecked")
   private static <T> ObjectProvider<T> provider(T value) {
     ObjectProvider<T> p = mock(ObjectProvider.class);

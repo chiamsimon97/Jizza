@@ -70,6 +70,7 @@ class RunRequestReader {
   /** The workflow the person asked to run and what they gave for it; null when they asked for none. */
   Reading read(UUID userId, String message, List<Candidate> candidates, ZoneId zone) {
     if (candidates.isEmpty()) return null;
+    if (costs != null) costs.requireWithinBudget(userId);
     String model = llm.modelFor(ModelTier.ROUTING);
     LlmResponse response = llm.complete(model,
         List.of(Msg.system(PROMPT), Msg.user(describe(message, candidates, zone))), List.of());

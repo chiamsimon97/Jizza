@@ -250,6 +250,11 @@ jizza:
     budget:
       per-window-units: ${JIZZA_LLM_BUDGET:5.0}
       window: 24h
+    # A platform model missing from `pricing` is charged at this rate, so it still counts towards
+    # the budget. Models on a person's own key (Ollama included) are not charged to the platform.
+    unpriced-model:
+      input-per-million: 5.0
+      output-per-million: 25.0
 
   # MCP servers whose tools agents may use. Each tool reaches the model as mcp_<server>__<tool>
   # and runs through the Capability Registry like any other: kill switch, guardrails, audit.
@@ -338,17 +343,33 @@ jizza:
       allow-plain-http: false
       allow-hosts: ${JIZZA_EGRESS_ALLOW_HOSTS:}
 
+  # Inbound webhooks. A new endpoint needs a signing secret unless this is on; older endpoints
+  # without one keep working and are shown as unsigned. Each endpoint takes this many deliveries
+  # a minute.
+  webhooks:
+    allow-unsigned-new: ${JIZZA_WEBHOOKS_ALLOW_UNSIGNED:false}
+    per-endpoint-per-minute: 120
+
   scheduler:
     enabled: true
     default-timezone: ${JIZZA_TIMEZONE:Asia/Kolkata}
     default-catch-up-policy: run_once
     poll-interval: 20s
     stale-run-after: 30m
+    # A recurring task cannot run more often than this, and one person can keep at most this
+    # many recurring tasks active.
+    min-interval: ${JIZZA_SCHEDULER_MIN_INTERVAL:1m}
+    # Due tasks run on a small pool, taking turns across people.
+    dispatch-threads: ${JIZZA_SCHEDULER_THREADS:4}
+    max-running-per-user: 2
+    max-active-recurring-per-user: ${JIZZA_SCHEDULER_MAX_RECURRING_PER_USER:200}
 
   # Workflow runs. Ready HTTP, connector, MCP, agent and script steps on parallel paths run at the
   # same time, up to max-concurrent-steps per run (1 runs them one after another). A Join stops
   # waiting default-timeout after the first path reaches it, unless the step sets its own.
   workflow:
+    # The most runs one run tree may start through nested For each steps (items multiply).
+    max-fan-out: ${JIZZA_WORKFLOW_MAX_FAN_OUT:10000}
     parallel:
       max-concurrent-steps: ${JIZZA_WORKFLOW_MAX_CONCURRENT_STEPS:8}
     join:

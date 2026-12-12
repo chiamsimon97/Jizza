@@ -181,4 +181,52 @@ class JexlSandboxTest {
   void refusesAFormulaThatIsTooLong() {
     refuses("1 + ".repeat(JexlSandbox.MAX_LENGTH / 4 + 1) + "1");
   }
+
+  @Test
+  void textCannotBeMultipliedInOneStep() {
+    refuses("'x'.repeat(100000000)");
+  }
+
+  @Test
+  void javasBacktrackingRegexMethodsAreClosed() {
+    // matches() still answers, but through the linear-time engine rather than String's own.
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThat(sandbox.evaluate("'" + "a".repeat(40) + "!'.matches('(a+)+$')", Map.of())
+            .asBoolean()).isFalse());
+    assertThat(sandbox.evaluate("'aab'.matches('a+b')", Map.of()).asBoolean()).isTrue();
+    // replaceAll and replaceFirst keep working for scripts, on the linear-time engine.
+    assertThat(sandbox.evaluate("'a1b22c'.replaceAll('[0-9]+', '-')", Map.of()).asText())
+        .isEqualTo("a-b-c");
+    assertThat(sandbox.evaluate("'abab'.replaceFirst('(a)b', '$1x')", Map.of()).asText())
+        .isEqualTo("axab");
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThat(sandbox.evaluate("'" + "a".repeat(40) + "!'.replaceAll('(a+)+$', 'x')",
+            Map.of()).asText()).endsWith("!"));
+    assertThat(sandbox.evaluate("'ab'.repeat(3)", Map.of()).asText()).isEqualTo("ababab");
+  }
+
+  @Test
+  void theMatchOperatorRunsOnALinearEngine() {
+    org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+        () -> assertThat(sandbox.evaluate("'" + "a".repeat(40) + "!' =~ '(a+)+$'", Map.of())
+            .asBoolean()).isFalse());
+    assertThat(sandbox.evaluate("'abc' =~ 'a.c'", Map.of()).asBoolean()).isTrue();
+  }
+
+  @Test
+  void aScriptThatDoublesTextStopsAtTheSizeLimit() {
+    long start = System.nanoTime();
+    assertThatThrownBy(() -> sandbox.runScript(
+        "var s = 'x'; for (var i : 1..40) { s = s + s; } return s.length();", Map.of()))
+        .isInstanceOf(SandboxViolationException.class)
+        .hasMessageContaining("longer than");
+    assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(2));
+  }
+
+  @Test
+  void theFormulaSplitAndReplaceStillWork() {
+    assertThat(sandbox.evaluate("'a, b'.split(',')", Map.of()).size()).isEqualTo(2);
+    assertThat(sandbox.evaluate("'abc'.replace('b', 'x')", Map.of()).asText()).isEqualTo("axc");
+    refuses("'x'.replace('x', '" + "y".repeat(2000) + "').replace('y', '" + "z".repeat(2000) + "')");
+  }
 }

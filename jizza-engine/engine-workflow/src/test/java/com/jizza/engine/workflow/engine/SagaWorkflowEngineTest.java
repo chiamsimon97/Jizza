@@ -596,6 +596,31 @@ class SagaWorkflowEngineTest {
   }
 
   @Test
+  void anUnattendedStartCannotNameAnOlderVersionThatWasNeverApproved() {
+    EngineHarness harness = linear();
+    harness.workflow.setVersion(2);
+    var draft = new com.jizza.engine.persistence.entity.WorkflowVersionEntity();
+    draft.setWorkflowId(harness.workflow.getId());
+    draft.setVersion(1);
+    draft.setGraph(harness.workflow.getGraph());
+    draft.setStatus(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);
+    org.mockito.Mockito.when(harness.versions.findByWorkflowIdAndVersion(harness.workflow.getId(), 1))
+        .thenReturn(java.util.Optional.of(draft));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            harness.engine.start(harness.workflow.getId(), 1, Json.obj().put("amount", 1),
+                "webhook:abc"))
+        .isInstanceOf(com.jizza.engine.api.error.ValidationException.class)
+        .hasMessageContaining("not approved");
+
+    draft.setStatus(com.jizza.engine.api.enums.WorkflowStatus.APPROVED);
+    assertThat(harness.engine.start(harness.workflow.getId(), 1, Json.obj().put("amount", 1),
+        "scheduled_task:abc").status())
+        .as("a schedule bound to an earlier approved version still runs")
+        .isEqualTo(RunStatus.DONE);
+  }
+
+  @Test
   void aDraftRunsUnattendedFromTheLibraryOnlyForTheStepsTheUserAllowed() {
     EngineHarness harness = linear();
     harness.workflow.setStatus(com.jizza.engine.api.enums.WorkflowStatus.DRAFT);

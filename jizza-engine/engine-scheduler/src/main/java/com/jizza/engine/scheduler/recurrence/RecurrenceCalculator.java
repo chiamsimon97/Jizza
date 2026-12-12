@@ -2,6 +2,7 @@ package com.jizza.engine.scheduler.recurrence;
 
 import com.jizza.engine.api.enums.CatchUpPolicy;
 import com.jizza.engine.api.error.ValidationException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -27,14 +28,48 @@ public class RecurrenceCalculator {
     }
   }
 
+  /** The shortest gap allowed between two runs of a schedule, unless configured otherwise. */
+  public static final Duration DEFAULT_MIN_INTERVAL = Duration.ofMinutes(1);
+
+  /** How many upcoming runs are compared when checking the gap between them. */
+  private static final int GAPS_CHECKED = 30;
+
   /** Validates an expression at save time, so a bad rule fails when the user types it. */
   public void validate(String expression, String timezone) {
+    validate(expression, timezone, DEFAULT_MIN_INTERVAL);
+  }
+
+  /**
+   * As {@link #validate(String, String)}, and also refuses a schedule that would run more often
+   * than {@code minInterval}: each run is a full agent or workflow run, so a per-second cron would
+   * cost a run every poll.
+   */
+  public void validate(String expression, String timezone, Duration minInterval) {
     ZoneId zone = zoneOf(timezone);
     ZonedDateTime now = ZonedDateTime.now(zone);
-    if (next(expression, timezone, now, now, 0).isEmpty()) {
+    Optional<ZonedDateTime> first = next(expression, timezone, now, now, 0);
+    if (first.isEmpty()) {
       throw new ValidationException(
           "That schedule has no future occurrences: " + expression);
     }
+    if (minInterval == null || minInterval.isZero() || minInterval.isNegative()) return;
+    // Several gaps, not one: "0,1 * * * * *" is one second apart and then fifty-nine.
+    ZonedDateTime previous = first.get();
+    for (int i = 1; i <= GAPS_CHECKED; i++) {
+      Optional<ZonedDateTime> following = next(expression, timezone, now, previous, i);
+      if (following.isEmpty()) return;
+      if (Duration.between(previous, following.get()).compareTo(minInterval) < 0) {
+        throw new ValidationException("That schedule runs more often than once every "
+            + describe(minInterval) + ", which is the most often a task can run");
+      }
+      previous = following.get();
+    }
+  }
+
+  private static String describe(Duration d) {
+    if (d.toSeconds() % 60 != 0) return d.toSeconds() + " seconds";
+    long minutes = d.toMinutes();
+    return minutes == 1 ? "minute" : minutes + " minutes";
   }
 
   public Optional<Instant> nextAfter(String expression, String timezone, Instant anchor,
