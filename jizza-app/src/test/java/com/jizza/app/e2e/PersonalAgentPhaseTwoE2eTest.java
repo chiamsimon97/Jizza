@@ -252,4 +252,34 @@ class PersonalAgentPhaseTwoE2eTest extends E2eSupport {
     assertThat(me.api().get("/api/agents/" + jizza + "/recipes").json().get(0).path("uses").asInt()).isEqualTo(1);
     assertThat(signUp().api().get("/api/agents/" + jizza + "/recipes").status()).isEqualTo(404);
   }
+
+  @Test
+  void recipeChangesAreVersionsThatCanBeRestoredAndLocked() {
+    Person me = signUp();
+    UUID jizza = agents.orchestrator(me.id()).id();
+    var created = me.api().post("/api/agents/" + jizza + "/recipes", Map.of("name", "Weekly report",
+        "whenToUse", "When I ask for my weekly report", "steps", "1. List what I finished"));
+    String id = created.json().path("id").asText();
+    assertThat(created.json().path("version").asInt()).isEqualTo(1);
+    assertThat(created.json().path("source").asText()).isEqualTo("person");
+
+    var edited = me.api().patch("/api/recipes/" + id, Map.of("steps", "1. List what I finished\n2. Add what is next"));
+    assertThat(edited.json().path("version").asInt()).isEqualTo(2);
+    // Switching it off is not a new version of the text.
+    assertThat(me.api().patch("/api/recipes/" + id, Map.of("enabled", false)).json().path("version").asInt()).isEqualTo(2);
+
+    var versions = me.api().get("/api/recipes/" + id + "/versions").json();
+    assertThat(versions.size()).isEqualTo(2);
+    assertThat(versions.get(0).path("version").asInt()).isEqualTo(2);
+
+    var restored = me.api().post("/api/recipes/" + id + "/restore", Map.of("version", 1));
+    assertThat(restored.ok()).as(restored.body()).isTrue();
+    assertThat(restored.json().path("version").asInt()).isEqualTo(3);
+    assertThat(restored.json().path("steps").asText()).isEqualTo("1. List what I finished");
+    assertThat(me.api().get("/api/recipes/" + id + "/versions").json().get(0).path("reason").asText()).contains("Restored version 1");
+
+    var locked = me.api().patch("/api/recipes/" + id, Map.of("locked", true));
+    assertThat(locked.json().path("locked").asBoolean()).isTrue();
+    assertThat(signUp().api().get("/api/recipes/" + id + "/versions").status()).isEqualTo(404);
+  }
 }

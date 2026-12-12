@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Pencil, Plus, Trash2, Workflow } from 'lucide-react'
+import { BookOpen, History, Lock, LockOpen, Pencil, Plus, Trash2, Workflow } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Switch'
 import { SlideOver, Field, fieldClass } from '@/components/ui/SlideOver'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { recipesApi, workflowRequest, type Recipe, type RecipeDraft } from '@/api/recipes'
+import { Badge } from '@/components/ui/Badge'
+import { recipesApi, updateAvailable, workflowRequest, type Recipe, type RecipeDraft } from '@/api/recipes'
 import { useAssistantStore } from '@/jizza/assistantStore'
 import type { AgentDto } from '@/types'
 
@@ -19,8 +20,10 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
   const key = ['recipes', agent.id]
   const { data } = useQuery({ queryKey: key, queryFn: () => recipesApi.list(agent.id) })
   const [editing, setEditing] = useState<Recipe | 'new' | null>(null)
+  const [history, setHistory] = useState<Recipe | null>(null)
   const done = () => void qc.invalidateQueries({ queryKey: key })
   const toggle = useMutation({ mutationFn: (r: Recipe) => recipesApi.update(r.id, { enabled: !r.enabled }), onSuccess: done })
+  const lock = useMutation({ mutationFn: (r: Recipe) => recipesApi.update(r.id, { locked: !r.locked }), onSuccess: done })
   const remove = useMutation({ mutationFn: (id: string) => recipesApi.remove(id), onSuccess: done })
   const send = useAssistantStore(s => s.send)
   const setDockOpen = useAssistantStore(s => s.setDockOpen)
@@ -41,17 +44,30 @@ export function RecipesTab({ agent }: { agent: AgentDto }) {
         <Card key={r.id} padding="lg">
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{r.name}</h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{r.name}</h3>
+                {r.source === 'review' && <Badge variant="info">Suggested by the review</Badge>}
+                {r.source === 'org' && <Badge variant="info">From your organization</Badge>}
+                {updateAvailable(r) && <Badge variant="warning">Newer version from your organization</Badge>}
+                {r.locked && <Badge>Locked</Badge>}
+                {r.unused && <Badge variant="warning">Not used for 60 days</Badge>}
+              </div>
               <p className="text-sm text-gray-600 dark:text-gray-300">When: {r.whenToUse}</p>
-              <p className="mt-1 text-xs text-gray-500">{r.uses ? `Used ${r.uses} ${r.uses === 1 ? 'time' : 'times'}` : 'Not used yet'}{r.apps.length ? ` · Apps: ${r.apps.join(', ')}` : ''}</p>
+              <p className="mt-1 text-xs text-gray-500">{r.uses ? `Used ${r.uses} ${r.uses === 1 ? 'time' : 'times'}` : 'Not used yet'}{r.apps.length ? ` · Apps: ${r.apps.join(', ')}` : ''}{r.version > 1 ? ` · Version ${r.version}` : ''}</p>
             </div>
             <Switch checked={r.enabled} label={r.enabled ? `Turn ${r.name} off` : `Turn ${r.name} on`} onChange={() => toggle.mutate(r)} />
             <Button size="sm" variant="ghost" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}><Pencil className="h-4 w-4" /></Button>
+            <Button size="sm" variant="ghost" onClick={() => lock.mutate(r)} aria-label={r.locked ? `Unlock ${r.name}` : `Lock ${r.name}`}
+              title={r.locked ? 'Unlock: suggestions and organization updates can be offered again' : 'Lock: no suggestions or organization updates for this recipe'}>
+              {r.locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setHistory(r)} aria-label={`Versions of ${r.name}`}><History className="h-4 w-4" /></Button>
             <Button size="sm" variant="ghost" onClick={() => toWorkflow(r)}><Workflow className="h-4 w-4" />Turn into workflow</Button>
             <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => remove.mutate(r.id)}><Trash2 className="h-4 w-4" /></Button>
           </div>
         </Card>
       ))}
+      {history && <RecipeHistory recipe={history} onClose={() => setHistory(null)} onRestored={() => { setHistory(null); done() }} />}
       {editing && <RecipeForm agentId={agent.id} recipe={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); done() }} />}
     </div>
   )
@@ -79,6 +95,36 @@ function RecipeForm({ agentId, recipe, onClose, onSaved }: { agentId: string; re
         {save.error && <p role="alert" className="text-sm text-red-600">{(save.error as Error).message}</p>}
         <Button type="submit" loading={save.isPending}>{recipe ? 'Save' : 'Add recipe'}</Button>
       </form>
+    </SlideOver>
+  )
+}
+
+const SOURCE: Record<Recipe['source'], string> = { person: 'You', review: 'Memory review, approved by you', org: 'Your organization' }
+
+/** Every saved version, newest first. Restoring keeps history: it saves the old text as a new version. */
+function RecipeHistory({ recipe, onClose, onRestored }: { recipe: Recipe; onClose: () => void; onRestored: () => void }) {
+  const { data } = useQuery({ queryKey: ['recipe-versions', recipe.id], queryFn: () => recipesApi.versions(recipe.id) })
+  const restore = useMutation({ mutationFn: (v: number) => recipesApi.restore(recipe.id, v), onSuccess: onRestored })
+  return (
+    <SlideOver open onClose={onClose} title={`Versions of ${recipe.name}`} description="Restoring saves the old text as a new version, so nothing is lost.">
+      <ol className="space-y-3">
+        {data?.map(v => (
+          <li key={v.version} className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">Version {v.version}</span>
+              {v.version === recipe.version && <Badge variant="success">Current</Badge>}
+              <span className="text-xs text-gray-500">{SOURCE[v.source] ?? v.source} · {new Date(v.at).toLocaleString()}</span>
+              <span className="flex-1" />
+              {v.version !== recipe.version && (
+                <Button size="sm" variant="ghost" loading={restore.isPending && restore.variables === v.version} onClick={() => restore.mutate(v.version)}>Restore</Button>
+              )}
+            </div>
+            {v.reason && <p className="mt-1 text-xs text-gray-500">{v.reason}</p>}
+            <pre className="mt-2 whitespace-pre-wrap font-sans text-xs text-gray-700 dark:text-gray-300">{v.steps}</pre>
+          </li>
+        ))}
+      </ol>
+      {restore.error && <p role="alert" className="mt-3 text-sm text-red-600">{(restore.error as Error).message}</p>}
     </SlideOver>
   )
 }
