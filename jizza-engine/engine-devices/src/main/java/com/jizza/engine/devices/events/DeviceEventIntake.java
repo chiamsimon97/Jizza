@@ -3,6 +3,8 @@ package com.jizza.engine.devices.events;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jizza.engine.api.audit.AuditLog;
+import com.jizza.engine.api.authz.PermissionEvaluator;
+import com.jizza.engine.api.authz.Permissions;
 import com.jizza.engine.api.enums.ActorType;
 import com.jizza.engine.api.enums.WorkflowStatus;
 import com.jizza.engine.api.error.ValidationException;
@@ -33,6 +35,11 @@ import org.springframework.stereotype.Component;
  * <p>A workflow listens by its trigger's config: {@code {"source":"device","event":"file.added"}},
  * optionally with {@code deviceId} for one device. Only approved, enabled workflows of the device's
  * owner start, as with every unattended trigger.
+ *
+ * <p>A shared machine (enrolled with a token) has no owner, so its events act as the person who made
+ * the token, but only while that person is still an active member of the machine's account who may
+ * use its devices. Once they leave or lose the permission, the machine's events are dropped: they
+ * start nothing and record nothing in that person's account (JZ-33).
  */
 @Component
 public class DeviceEventIntake {
@@ -51,16 +58,19 @@ public class DeviceEventIntake {
   private final ObjectProvider<WorkflowEngine> engine;
   private final AuditLog audit;
   private final ObjectProvider<RecordingIntake> recordingIntake;
+  private final ObjectProvider<PermissionEvaluator> permissions;
 
   public DeviceEventIntake(ObjectProvider<JobQueue> queue, DeviceRepository devices,
                            WorkflowRepository workflows, ObjectProvider<WorkflowEngine> engine,
-                           AuditLog audit, ObjectProvider<RecordingIntake> recordingIntake) {
+                           AuditLog audit, ObjectProvider<RecordingIntake> recordingIntake,
+                           ObjectProvider<PermissionEvaluator> permissions) {
     this.queue = queue;
     this.devices = devices;
     this.workflows = workflows;
     this.engine = engine;
     this.audit = audit;
     this.recordingIntake = recordingIntake;
+    this.permissions = permissions;
   }
 
   @PostConstruct
@@ -95,7 +105,7 @@ public class DeviceEventIntake {
     UUID deviceId = UUID.fromString(payload.path("deviceId").asText());
     DeviceEntity device = devices.findById(deviceId).orElse(null);
     if (device == null || !"active".equals(device.getStatus())) return 0;
-    UUID owner = device.getOwnerUserId() != null ? device.getOwnerUserId() : device.getEnrolledBy();
+    UUID owner = actingUser(device);
     if (owner == null) return 0;
     String name = payload.path("name").asText();
     if (name.startsWith(RECORDING_PREFIX) || name.startsWith(DESKTOP_RECORDING_PREFIX)) {
@@ -122,6 +132,24 @@ public class DeviceEventIntake {
       }
     }
     return started;
+  }
+
+  /**
+   * Whom the device's events act as: its owner, or for a shared machine the person who enrolled it
+   * while they may still use the account's devices. Null when no one may.
+   */
+  private UUID actingUser(DeviceEntity device) {
+    if (device.getOwnerUserId() != null) return device.getOwnerUserId();
+    UUID enrolledBy = device.getEnrolledBy();
+    if (enrolledBy == null) return null;
+    PermissionEvaluator evaluator = permissions.getIfAvailable();
+    if (evaluator == null
+        || !evaluator.isAllowed(enrolledBy, device.getWorkspaceId(), Permissions.DEVICE_USE)) {
+      log.info("Dropped an event from shared device {}: whoever enrolled it is no longer a member "
+          + "who may use the account's devices", device.getId());
+      return null;
+    }
+    return enrolledBy;
   }
 
   static boolean listens(WorkflowEntity workflow, UUID deviceId, String name) {

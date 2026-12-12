@@ -25,6 +25,8 @@ import java.util.UUID;
  * @param createdBy     who paired it, or who made the enrollment token it joined with
  * @param createdByEmail that person's email, for showing; null when they were deleted
  * @param updatedAt     when its record last changed: a setting, a sign-in or a new manifest
+ * @param signInApprovalFrom for a newly paired personal device, when it may start approving smart
+ *                      sign-ins (its probation ends, JZ-03); null once it may, or for a shared one
  */
 public record DeviceDto(UUID id, UUID workspaceId, UUID ownerUserId, String name,
                         DevicePlatform platform, String osVersion, String appVersion,
@@ -33,7 +35,22 @@ public record DeviceDto(UUID id, UUID workspaceId, UUID ownerUserId, String name
                         List<String> actions, boolean shellEnabled, List<String> blockedActions,
                         Instant lastSeenAt, Instant createdAt, List<DeviceActionSpec> tools,
                         JsonNode items, String hostname, boolean autoUpdate, UUID createdBy,
-                        String createdByEmail, Instant updatedAt) {
+                        String createdByEmail, Instant updatedAt, Instant signInApprovalFrom) {
+
+  /** A device with no sign-in probation to show. */
+  public DeviceDto(UUID id, UUID workspaceId, UUID ownerUserId, String name,
+                   DevicePlatform platform, String osVersion, String appVersion,
+                   Integer protocolVersion, DeviceStatus status, List<String> tags,
+                   String keyStorage, boolean online, String state, JsonNode capabilities,
+                   List<String> actions, boolean shellEnabled, List<String> blockedActions,
+                   Instant lastSeenAt, Instant createdAt, List<DeviceActionSpec> tools,
+                   JsonNode items, String hostname, boolean autoUpdate, UUID createdBy,
+                   String createdByEmail, Instant updatedAt) {
+    this(id, workspaceId, ownerUserId, name, platform, osVersion, appVersion, protocolVersion,
+        status, tags, keyStorage, online, state, capabilities, actions, shellEnabled,
+        blockedActions, lastSeenAt, createdAt, tools, items, hostname, autoUpdate, createdBy,
+        createdByEmail, updatedAt, null);
+  }
 
   /** A device whose app described no tools or saved items of its own. */
   public DeviceDto(UUID id, UUID workspaceId, UUID ownerUserId, String name,

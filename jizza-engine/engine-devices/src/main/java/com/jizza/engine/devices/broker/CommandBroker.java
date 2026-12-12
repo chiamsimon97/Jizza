@@ -882,6 +882,13 @@ public class CommandBroker implements DeviceCommands {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public List<DeviceCommandDto> recentBy(UUID deviceId, UUID userId, int limit) {
+    return commands.findByDeviceIdAndUserIdOrderByCreatedAtDesc(deviceId, userId,
+        PageRequest.of(0, Math.max(1, Math.min(limit, 200)))).stream().map(this::toDto).toList();
+  }
+
+  @Override
   public DeviceCommandDto await(UUID commandId, Duration wait) {
     CompletableFuture<Void> future = waiting.computeIfAbsent(commandId, id -> new CompletableFuture<>());
     DeviceCommandDto now = find(commandId).orElseThrow(() -> new NotFoundException("Command", commandId));

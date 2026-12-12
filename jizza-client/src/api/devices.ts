@@ -12,12 +12,13 @@ export const devicesApi = {
   get: (id: string) => api.get<Device>(base(id)),
   /** Every action device apps build to, for the builder's Device action step. */
   catalog: () => api.get<DeviceActionSpec[]>('/api/devices/catalog'),
-  /** Asks for step-up. A six-digit code and QR payload, valid for ten minutes, used once. */
+  /** Asks for step-up. A pairing code (six digits for now) and QR payload, valid for ten minutes, used once. */
   pair: () => api.post<DevicePairingCode>('/api/devices/pairings'),
   /** Whether an agent has used the key yet. */
   pairing: (pairingId: string) => api.get<DevicePairingStatus>(`/api/devices/pairings/${pairingId}`),
   /** Download links by platform and architecture (windows-x64, macos-arm64, android, ...). */
   installers: () => api.get<Record<string, string>>('/api/devices/installers'),
+  /** Asks for step-up when it unblocks an action (that loosens the device's guardrails). */
   update: (id: string, body: { name?: string; tags?: string[]; shellEnabled?: false; blockedActions?: string[]; autoUpdate?: boolean }) =>
     api.patch<Device>(base(id), body),
   /** Asks for step-up. What a tool the device added itself does; null goes back to moving money. */
@@ -25,6 +26,8 @@ export const devicesApi = {
     api.patch<Device>(`${base(id)}/tools/${encodeURIComponent(tool)}`, { actionType }),
   /** Asks for step-up: shell widens what the device can be told to do. */
   enableShell: (id: string) => api.post<Device>(`${base(id)}/shell`),
+  /** Asks for step-up. "Yes, I paired this": a new device may approve sign-ins straight away. */
+  confirm: (id: string) => api.post<Device>(`${base(id)}/confirm`),
   disable: (id: string) => api.post<Device>(`${base(id)}/disable`),
   enable: (id: string) => api.post<Device>(`${base(id)}/enable`),
   remove: (id: string) => api.delete<void>(base(id)),

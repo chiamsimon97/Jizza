@@ -21,12 +21,34 @@ public interface DeviceAgentGateway {
    * @param enrollmentToken ... or an enrollment token (a workspace machine), exactly one of them
    * @param publicKey       {@code ed25519:<base64 of the X.509 key>}
    */
-  /** @param hostname the machine's own host name, optional; shown as the agent's host */
+  /**
+   * @param hostname          the machine's own host name, optional; shown as the agent's host
+   * @param approvalPublicKey optional {@code p256:<base64 SPKI>}: a second key the phone uses only
+   *                          to sign approvals and sign-ins, after Face ID or the passcode (JZ-17)
+   */
   record Enrollment(String code, String enrollmentToken, String publicKey, String keyStorage,
                     String name, String platform, String osVersion, String appVersion,
-                    List<Integer> protocol, String hostname) {}
+                    List<Integer> protocol, String hostname, String approvalPublicKey) {
 
-  record Enrolled(UUID deviceId, String serverSigningKey, int protocolVersion) {}
+    /** An enrollment without an approval key, as apps sent before JZ-17. */
+    public Enrollment(String code, String enrollmentToken, String publicKey, String keyStorage,
+                      String name, String platform, String osVersion, String appVersion,
+                      List<Integer> protocol, String hostname) {
+      this(code, enrollmentToken, publicKey, keyStorage, name, platform, osVersion, appVersion,
+          protocol, hostname, null);
+    }
+  }
+
+  /**
+   * What a device learns when it joins. {@code accountName} and {@code accountEmail} say whose
+   * account it joined (the account's name, and the email of the person whose pairing code or
+   * enrollment token it used), so an app can show "Connected to ... (...)" and a person can spot a
+   * code someone else gave them. Either is null when it cannot be found.
+   * {@code approvalKeyRegistered} is true only when the enrollment's approval key was valid and
+   * stored; an app keeps its approval key only then.
+   */
+  record Enrolled(UUID deviceId, String serverSigningKey, int protocolVersion, String accountName,
+                  String accountEmail, boolean approvalKeyRegistered) {}
 
   record Challenge(String nonce, Instant expiresAt) {}
 
@@ -76,6 +98,28 @@ public interface DeviceAgentGateway {
    */
   default java.util.Optional<Owned> personalOwner(Caller caller) {
     return java.util.Optional.empty();
+  }
+
+  /**
+   * Whether this device may approve a smart sign-in now. A newly paired personal device may not
+   * until its probation ends ({@code jizza.devices.sign-in-probation}, 24 hours) or its owner
+   * confirms it in Settings > Devices (JZ-03). A shared machine never may.
+   */
+  default boolean mayApproveSignIn(Caller caller) {
+    return false;
+  }
+
+  /** Whether the device registered an approval key at enrollment (JZ-17). */
+  default boolean hasApprovalKey(Caller caller) {
+    return false;
+  }
+
+  /**
+   * Whether {@code signature} (base64 DER ECDSA, as the phone sends it) is the device's approval
+   * key signing {@code text}'s UTF-8 bytes. False when the device has no approval key.
+   */
+  default boolean verifyApproval(Caller caller, String text, String signature) {
+    return false;
   }
 
   /**

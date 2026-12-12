@@ -19,6 +19,7 @@ import com.jizza.engine.api.device.DeviceDto;
 import com.jizza.engine.api.device.DeviceStatus;
 import com.jizza.engine.api.device.Devices;
 import com.jizza.engine.api.error.PermissionDeniedException;
+import com.jizza.engine.api.error.StepUpRequiredException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,5 +74,40 @@ class DeviceUseCaseWriteTest {
       // Later steps use collaborators this test does not stub; the permission check came first.
     }
     verify(permissions).isAllowed(eq(member), eq(workspace), eq(Permissions.DEVICE_MANAGE));
+  }
+
+  /** JZ-08: unblocking an action or turning shell on needs a fresh step-up; blocking more does not. */
+  @Test
+  void unblockingAnActionOrTurningShellOnNeedsAFreshStepUp() {
+    when(permissions.isAllowed(member, workspace, Permissions.DEVICE_MANAGE)).thenReturn(true);
+    DeviceDto shared = devices.find(sharedId).orElseThrow();
+    when(shared.blockedActions()).thenReturn(List.of("fs.write", "shell.run"));
+    when(shared.shellEnabled()).thenReturn(false);
+    when(devices.update(any(), any())).thenReturn(shared);
+    Access access = new Access(member, workspace);
+    var unblock = new Devices.DeviceChanges(null, null, null, List.of("shell.run"), null, null);
+    var shellOn = new Devices.DeviceChanges(null, null, true, null, null, null);
+    var blockMore = new Devices.DeviceChanges(null, null, null,
+        List.of("fs.write", "shell.run", "fs.delete"), null, null);
+
+    assertThatThrownBy(() -> useCase.update(access, sharedId, unblock, () -> false))
+        .isInstanceOf(StepUpRequiredException.class);
+    assertThatThrownBy(() -> useCase.update(access, sharedId, shellOn, () -> false))
+        .isInstanceOf(StepUpRequiredException.class);
+    verify(devices, never()).update(any(), any());
+
+    useCase.update(access, sharedId, blockMore, () -> false);
+    verify(devices).update(sharedId, blockMore);
+    useCase.update(access, sharedId, unblock, () -> true);
+    verify(devices).update(sharedId, unblock);
+  }
+
+  /** JZ-03: only the person who paired a device can vouch for it; a shared machine has no one. */
+  @Test
+  void onlyThePersonWhoPairedADeviceCanConfirmIt() {
+    when(permissions.isAllowed(member, workspace, Permissions.DEVICE_MANAGE)).thenReturn(true);
+    assertThatThrownBy(() -> useCase.confirm(new Access(member, workspace), sharedId))
+        .isInstanceOf(com.jizza.engine.api.error.ValidationException.class);
+    verify(devices, never()).confirm(any());
   }
 }
