@@ -224,8 +224,6 @@ public class MemoryReviewService implements MemoryReviews {
   private Structures structures;
   private JdbcTemplate jdbc;
 
-  /** Agents' record structures (Kai, Vita, Cato): the review may suggest moving a fact into one. */
-  @Autowired(required = false)
   private ObjectProvider<com.jizza.engine.api.knowledge.Recipes> recipes;
 
   /** The agents' recipes: shown to the review, and where an approved recipe suggestion goes. */
@@ -240,6 +238,8 @@ public class MemoryReviewService implements MemoryReviews {
     return r;
   }
 
+  /** Agents' record structures (Kai, Vita, Cato): the review may suggest moving a fact into one. */
+  @Autowired(required = false)
   public void setStructures(Structures structures, JdbcTemplate jdbc) {
     this.structures = structures;
     this.jdbc = jdbc;
