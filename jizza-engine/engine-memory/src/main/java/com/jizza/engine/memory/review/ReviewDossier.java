@@ -60,6 +60,24 @@ final class ReviewDossier {
   final Map<String, ToolFailures> tools = new LinkedHashMap<>();
   final Map<String, StepFailures> steps = new LinkedHashMap<>();
   final Map<UUID, List<KnowledgeEntry>> lessons = new LinkedHashMap<>();
+
+  /** An agent's existing recipe, as the review may suggest improving it. */
+  record RecipeRef(String ref, UUID agentId, com.jizza.engine.api.knowledge.Recipes.Recipe recipe) {}
+
+  /** The team's recipes, by ref ("r1"...). */
+  final Map<String, RecipeRef> recipes = new LinkedHashMap<>();
+
+  /** Adds each agent's enabled recipes, so the review can see what is already written. */
+  ReviewDossier withRecipes(Map<UUID, List<com.jizza.engine.api.knowledge.Recipes.Recipe>> byAgent) {
+    int n = recipes.size();
+    for (var e : byAgent.entrySet()) {
+      for (var r : e.getValue()) {
+        String ref = "r" + (++n);
+        recipes.put(ref, new RecipeRef(ref, e.getKey(), r));
+      }
+    }
+    return this;
+  }
   /** Older facts shown beside a changed one that reads like them; they alone are nothing new. */
   final java.util.Set<String> contextOnly = new java.util.HashSet<>();
   /** The record slots a fact may be moved into (Kai, Vita, Cato), by slot id. */
@@ -170,6 +188,14 @@ final class ReviewDossier {
         for (KnowledgeEntry l : known) {
           list.add((l.lesson().aboutLabel() == null ? "" : l.lesson().aboutLabel() + ": ") + l.content());
         }
+      }
+      ArrayNode recipeList = null;
+      for (RecipeRef r : recipes.values()) {
+        if (!r.agentId().equals(a.entity().getId())) continue;
+        if (recipeList == null) recipeList = node.putArray("recipes");
+        ObjectNode rn = recipeList.addObject().put("ref", r.ref()).put("name", r.recipe().name())
+            .put("when_to_use", clip(r.recipe().whenToUse(), 300)).put("steps", clip(r.recipe().steps(), 700));
+        if (r.recipe().locked()) rn.put("locked", true);
       }
     }
     ArrayNode factList = root.putArray("facts");

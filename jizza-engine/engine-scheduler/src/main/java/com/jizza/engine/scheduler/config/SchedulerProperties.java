@@ -35,6 +35,12 @@ public class SchedulerProperties {
   /** How many recurring tasks one person may have active at once. */
   private int maxActiveRecurringPerUser = 200;
 
+  /** Whether an agent running a scheduled task may itself schedule more tasks. Off: it may not. */
+  private boolean allowAgentSchedulingInRuns = false;
+
+  public boolean isAllowAgentSchedulingInRuns() { return allowAgentSchedulingInRuns; }
+  public void setAllowAgentSchedulingInRuns(boolean v) { this.allowAgentSchedulingInRuns = v; }
+
   public String getDefaultTimezone() { return defaultTimezone; }
   public void setDefaultTimezone(String v) { this.defaultTimezone = v; }
   public CatchUpPolicy getDefaultCatchUpPolicy() { return defaultCatchUpPolicy; }

@@ -12,6 +12,7 @@ import com.jizza.engine.api.agent.Agent;
 import com.jizza.engine.api.agent.AgentRequest;
 import com.jizza.engine.api.agent.AgentResult;
 import com.jizza.engine.api.agent.TeamTrail;
+import com.jizza.engine.api.background.BackgroundTasks;
 import com.jizza.engine.api.chat.ChatScope;
 import com.jizza.engine.api.cosmos.AccessContext;
 import com.jizza.engine.api.enums.ModelTier;
@@ -39,6 +40,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -83,6 +86,7 @@ public class DelegationToolProvider implements ToolProvider {
   private final Agent baseAgent;
   private final DelegationRecorder recorder;
   private final AgentProperties.Teams limits;
+  private ObjectProvider<BackgroundTasks> background;
   private final ExecutorService fanOut =
       Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("jizza-delegate-", 0).factory());
 
@@ -100,6 +104,12 @@ public class DelegationToolProvider implements ToolProvider {
     this.limits = props == null ? new AgentProperties.Teams() : props.getTeams();
   }
 
+  /** Optional: where a long hand-off goes when Jizza asks for it to run in the background. */
+  @Autowired(required = false)
+  public void setBackground(ObjectProvider<BackgroundTasks> background) {
+    this.background = background;
+  }
+
   @Override
   public List<ToolSpec> toolsFor(UUID agentId) {
     if (coordinatingThreads(agentId)) return List.of();
@@ -109,12 +119,18 @@ public class DelegationToolProvider implements ToolProvider {
     String roster = rosterFor(manager);
     String keyHelp = "Who to ask. One of: " + roster
         + (manager.isOrchestrator() ? deeperFor(manager) : "");
-    ObjectNode oneSchema = JsonSchemas.object(new LinkedHashMap<>(Map.of(
+    LinkedHashMap<String, com.fasterxml.jackson.databind.JsonNode> oneProps = new LinkedHashMap<>(Map.of(
         "agent_key", JsonSchemas.string(keyHelp),
         "task", JsonSchemas.string(
             "The self-contained task for that agent, including any context they need. "
-                + "They cannot see the conversation."))),
-        List.of("agent_key", "task"));
+                + "They cannot see the conversation.")));
+    if (manager.isOrchestrator() && background != null) {
+      oneProps.put("in_background", Json.obj().put("type", "boolean").put("description",
+          "True when the task needs many steps or a long time (going through many items, long "
+              + "research). The user is asked to approve, it runs under Tasks, and they are told "
+              + "when it's done. Leave it out for anything that can be answered now."));
+    }
+    ObjectNode oneSchema = JsonSchemas.object(oneProps, List.of("agent_key", "task"));
 
     ObjectNode item = JsonSchemas.object(new LinkedHashMap<>(Map.of(
         "agent_key", JsonSchemas.string(keyHelp),
@@ -167,6 +183,10 @@ public class DelegationToolProvider implements ToolProvider {
     JsonNode args = call.args() == null ? Json.obj() : call.args();
 
     if (DELEGATE.equals(call.name())) {
+      if (args.path("in_background").asBoolean(false)) {
+        ToolResult queued = inBackground(manager, args.path("agent_key").asText(), args.path("task").asText());
+        if (queued != null) return queued;
+      }
       return delegateOne(manager, args.path("agent_key").asText(), args.path("task").asText());
     }
     if (DELEGATE_MANY.equals(call.name())) {
@@ -191,6 +211,46 @@ public class DelegationToolProvider implements ToolProvider {
       recorder.record(outcome.contribution());
     }
     return ToolResult.ok(outcome.node());
+  }
+
+  /**
+   * A long hand-off becomes background work the person approves, instead of holding the chat turn.
+   * Null means it runs now after all: no background work here, no chat (a workflow step), or this
+   * already is a background task's chat.
+   */
+  private ToolResult inBackground(AgentEntity manager, String agentKey, String task) {
+    if (!manager.isOrchestrator() || background == null) return null;
+    BackgroundTasks tasks = background.getIfAvailable();
+    var scope = ChatScope.current().orElse(null);
+    if (tasks == null || scope == null) return null;
+    if (tasks.worksIn(manager.getUserId(), scope.conversationId())) return null;
+    Optional<AgentEntity> report = resolve(manager, agentKey);
+    if (report.isEmpty()) {
+      return ToolResult.error("No one with key '" + agentKey + "' on your team. Available: "
+          + rosterFor(manager));
+    }
+    if (!report.get().isEnabled()) {
+      return ToolResult.error(report.get().getName() + " is currently paused, so that part "
+          + "of the request cannot be handled.");
+    }
+    String name = report.get().getName();
+    String title = name + ": " + abbreviate(task == null ? "" : task.strip().replaceAll("\\s+", " "));
+    if (title.length() > 120) title = title.substring(0, 119) + "…";
+    String ask = "Hand this to " + name + " (agent_key " + report.get().getKey()
+        + ") with delegate_to_specialist, then report back what they found:\n" + task;
+    try {
+      var created = tasks.create(manager.getUserId(), title, ask,
+          List.of("Have " + name + " do it and report back"), null, null, scope.conversationId(), false);
+      Activity.emit(ActivityTypes.AGENT_MESSAGE, manager.getId(), manager.getName(), p -> p
+          .put("toAgentId", report.get().getId().toString()).put("toAgentName", name)
+          .put("text", task).put("kind", "background").put("depth", 1));
+      return ToolResult.ok(Json.obj().put("agent_key", report.get().getKey()).put("agent_name", name)
+          .put("status", "waiting_for_approval").put("backgroundTaskId", created.id().toString())
+          .put("note", "This runs in the background once the user approves. Tell them it shows "
+              + "under Tasks and that they'll be told when " + name + " is done."));
+    } catch (RuntimeException e) {
+      return ToolResult.error(e.getMessage());
+    }
   }
 
   private ToolResult delegateMany(AgentEntity manager, JsonNode delegations) {
@@ -309,23 +369,25 @@ public class DelegationToolProvider implements ToolProvider {
     CHAIN.set(next);
     try {
       recorded = TeamTrail.record(() -> baseAgent.run(new AgentRequest(report.getUserId(),
-          report.getId(), task, null, List.of(), tierOf(report), false, trace, chain.trial())));
+          report.getId(), SpecialistReport.ask(task), null, List.of(), tierOf(report), false, trace, chain.trial())));
       AgentResult result = recorded.value();
       tokens = result.inputTokens() + result.outputTokens();
       chain.tokens().addAndGet(tokens);
-      node.put("answer", result.text());
+      String answer = SpecialistReport.read(result, node);
+      node.put("answer", answer);
       if (result.truncatedByBudget()) node.put("truncated", true);
-      summary = result.text();
+      summary = answer;
       int spent = tokens;
       Activity.emit(ActivityTypes.AGENT_MESSAGE, report.getId(), report.getName(), p -> p
           .put("toAgentId", manager.getId().toString()).put("toAgentName", manager.getName())
-          .put("text", result.text() == null ? "" : result.text()).put("kind", "answer")
+          .put("text", answer).put("kind", "answer")
           .put("depth", depth).put("tokens", spent));
     } catch (JobCancelledException e) {
       throw e;
     } catch (RuntimeException e) {
       log.warn("Agent {} failed on a delegated task", report.getKey(), e);
       node.put("error", e.getMessage());
+      node.put("status", SpecialistReport.FAILED);
       summary = "failed: " + e.getMessage();
       failed = true;
       Activity.emit(ActivityTypes.AGENT_MESSAGE, report.getId(), report.getName(), p -> p

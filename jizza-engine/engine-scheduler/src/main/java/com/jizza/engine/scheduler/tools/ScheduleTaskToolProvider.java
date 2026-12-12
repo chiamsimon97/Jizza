@@ -19,7 +19,12 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** {@code schedule_task}, available to every agent (R17). The owning agent is the caller. */
+/**
+ * {@code schedule_task}, available to every agent (R17). The owning agent is the caller.
+ *
+ * <p>Not offered while the agent is itself running a scheduled task, unless {@code
+ * jizza.scheduler.allow-agent-scheduling-in-runs} is on, so a task cannot schedule more of itself.
+ */
 @Component
 public class ScheduleTaskToolProvider implements ToolProvider {
 
@@ -28,6 +33,7 @@ public class ScheduleTaskToolProvider implements ToolProvider {
   private final SchedulerService scheduler;
   private final AgentRepository agents;
   private final ToolSpec spec;
+  private boolean allowInRuns;
 
   public ScheduleTaskToolProvider(SchedulerService scheduler, AgentRepository agents) {
     this.scheduler = scheduler;
@@ -48,14 +54,30 @@ public class ScheduleTaskToolProvider implements ToolProvider {
         true);
   }
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setProperties(com.jizza.engine.scheduler.config.SchedulerProperties props) {
+    this.allowInRuns = props != null && props.isAllowAgentSchedulingInRuns();
+  }
+
+  /** For tests. */
+  public void setAllowInRuns(boolean allow) { this.allowInRuns = allow; }
+
+  private boolean refusedHere() {
+    return !allowInRuns && com.jizza.engine.api.scheduler.ScheduledRun.active();
+  }
+
   @Override
-  public List<ToolSpec> toolsFor(UUID agentId) { return List.of(spec); }
+  public List<ToolSpec> toolsFor(UUID agentId) { return refusedHere() ? List.of() : List.of(spec); }
 
   @Override
   public boolean supports(UUID agentId, String toolName) { return SCHEDULE_TASK.equals(toolName); }
 
   @Override
   public ToolResult invoke(UUID agentId, ToolCall call) {
+    if (refusedHere()) {
+      return ToolResult.error("A scheduled task cannot schedule more tasks. Say in the answer what "
+          + "should be scheduled, and the person can add it.");
+    }
     AgentEntity agent = agents.findById(agentId).orElse(null);
     if (agent == null) return ToolResult.error("Unknown agent");
 

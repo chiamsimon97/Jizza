@@ -263,10 +263,11 @@ public class TaskRunner {
   private String runAgent(ScheduledTaskEntity task) {
     String instruction = instruction(task);
 
-    AgentResult result = baseAgent.run(new AgentRequest(task.getUserId(), task.getAgentId(),
-        instruction, task.getPayload(), java.util.List.of(), ModelTier.STANDARD, true,
-        com.jizza.engine.api.cosmos.AccessContext.task(task.getId()).toTrace())
-        .autonomous(true));
+    AgentResult result = com.jizza.engine.api.scheduler.ScheduledRun.during(task.getId(), () ->
+        baseAgent.run(new AgentRequest(task.getUserId(), task.getAgentId(),
+            instruction, task.getPayload(), java.util.List.of(), ModelTier.STANDARD, true,
+            com.jizza.engine.api.cosmos.AccessContext.task(task.getId()).toTrace())
+            .autonomous(true)));
 
     audit.record(task.getUserId(), ActorType.AGENT, task.getAgentId(), "task.ran", task.getTitle(),
         Json.obj().put("truncated", result.truncatedByBudget()));

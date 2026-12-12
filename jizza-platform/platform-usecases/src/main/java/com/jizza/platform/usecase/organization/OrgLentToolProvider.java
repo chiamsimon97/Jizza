@@ -3,6 +3,8 @@ package com.jizza.platform.usecase.organization;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jizza.engine.api.activity.Activity;
+import com.jizza.engine.api.activity.ActivityTypes;
 import com.jizza.engine.api.autonomy.ActionTypeSource;
 import com.jizza.engine.api.blueprint.JobStore;
 import com.jizza.engine.api.connector.IdempotencyKey;
@@ -105,6 +107,10 @@ public class OrgLentToolProvider implements ToolProvider, ActionTypeSource {
     }
     ObjectNode clean = args.isObject() ? ((ObjectNode) args).deepCopy() : Json.obj();
     clean.remove(JOB_ARG);
+    // From here the turn works with the organization's content: hold the rest of it to the
+    // organization's rules for memory, as reading the Job itself does (BlueprintToolProvider).
+    Activity.emit(ActivityTypes.ORG_CONTENT, agentId, t.sourceName(),
+        p -> p.put("workspaceId", t.orgId().toString()));
 
     ToolResult result;
     try {

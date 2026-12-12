@@ -17,7 +17,10 @@ const KIND: Record<ProposalKind, { label: string; variant: 'default' | 'success'
   update: { label: 'Change', variant: 'info' },
   lesson: { label: 'Lesson', variant: 'default' },
   move: { label: 'Move to record', variant: 'success' },
+  recipe: { label: 'New recipe', variant: 'info' },
+  recipe_update: { label: 'Better recipe', variant: 'info' },
 }
+const isRecipe = (k: ProposalKind) => k === 'recipe' || k === 'recipe_update'
 const ANSWERED: Record<string, string> = {
   approved: 'Approved', dismissed: 'Dismissed', expired: 'Expired', stale: 'No longer applied',
 }
@@ -168,7 +171,7 @@ function ProposalCard({ proposal: p, busy, onApprove, onDismiss }: {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(p.content ?? '')
   const [showEvidence, setShowEvidence] = useState(false)
-  const editable = p.content != null && (p.kind === 'merge' || p.kind === 'update' || p.kind === 'lesson')
+  const editable = p.content != null && (p.kind === 'merge' || p.kind === 'update' || p.kind === 'lesson' || isRecipe(p.kind))
   const kind = KIND[p.kind]
   return (
     <article className="flex flex-col gap-2 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
@@ -179,7 +182,7 @@ function ProposalCard({ proposal: p, busy, onApprove, onDismiss }: {
       </div>
       {editing ? (
         <form className="flex flex-col gap-2" onSubmit={e => { e.preventDefault(); onApprove(text.trim()) }}>
-          <textarea className={fieldClass} rows={3} value={text} maxLength={p.kind === 'lesson' ? 600 : 2000}
+          <textarea className={fieldClass} rows={isRecipe(p.kind) ? 6 : 3} value={text} maxLength={p.kind === 'lesson' ? 600 : 2000}
             onChange={e => setText(e.target.value)} aria-label="Wording to save" />
           <div className="flex gap-2">
             <Button size="sm" type="submit" loading={busy} disabled={!text.trim()}><Check className="h-3.5 w-3.5" /> Save and approve</Button>
@@ -188,6 +191,9 @@ function ProposalCard({ proposal: p, busy, onApprove, onDismiss }: {
         </form>
       ) : (
         <p className="text-sm text-gray-900 dark:text-gray-100">{p.summary}</p>
+      )}
+      {!editing && isRecipe(p.kind) && p.content && (
+        <pre className="whitespace-pre-wrap rounded-lg bg-gray-50 p-2 font-sans text-xs text-gray-700 dark:bg-gray-900 dark:text-gray-300">{p.content}</pre>
       )}
       {p.reason && <p className="text-xs text-gray-500 dark:text-gray-400">{p.reason}</p>}
       {p.kind === 'merge' && p.facts.length > 0 && (

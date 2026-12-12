@@ -159,7 +159,18 @@ class OrgLendE2eTest extends OrgJobsSupport {
 
     claim(who("Priya Nair"), "Product management", job, "pm");
     // The server is not real, so the call fails, but it was made for the Job and is noted on it.
-    lent.invoke(priyaAgent, new ToolCall("c3", tool, Json.obj().put("summary", "x").put("orgJobId", job)));
+    // The turn that used the lent app is from then on held to the organization's memory rules.
+    var events = new java.util.concurrent.CopyOnWriteArrayList<com.jizza.engine.api.activity.ActivityEvent>();
+    com.jizza.engine.api.activity.ActivitySink sink = new com.jizza.engine.api.activity.ActivitySink() {
+      @Override public void emit(com.jizza.engine.api.activity.ActivityEvent event) { events.add(event); }
+      @Override public boolean cancelled() { return false; }
+    };
+    com.jizza.engine.api.activity.Activity.run(sink, () ->
+        lent.invoke(priyaAgent, new ToolCall("c3", tool, Json.obj().put("summary", "x").put("orgJobId", job))));
+    assertThat(events).anySatisfy(e -> {
+      assertThat(e.type()).isEqualTo(com.jizza.engine.api.activity.ActivityTypes.ORG_CONTENT);
+      assertThat(e.payload().path("workspaceId").asText()).isEqualTo(acme.workspace.toString());
+    });
     boolean noted = false;
     for (JsonNode e : job(acme.anita, job).path("events")) {
       if ("app_used".equals(e.path("kind").asText())) noted = true;
