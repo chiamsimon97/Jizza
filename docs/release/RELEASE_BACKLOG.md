@@ -12,7 +12,7 @@ Status values: Not started, In progress, Blocked, Done.
 | T02 | Full test run on the tip (mvn with PostgreSQL, vitest, Playwright) and baseline report | all | Shared | P0 | M0 | T01 | RELEASE_TEST_REPORT.md lists every failure | Report | S | Not started | |
 | T03 | Fix the 4 date-dependent Vita tests (VitaMedicines, VitaSharing) | R14 | Personal | P1 | M1 | T02 | Tests pass on any date | Run with a fixed clock | S | Not started | |
 | T04 | JZ review ledger: each of JZ-01 to JZ-60 fixed, accepted or open | R1 | Shared | P0 | M0 | Owner shares the private review, or confirms from it | No open critical or high | Ledger in RELEASE_TEST_REPORT.md | S | Not started | |
-| T05 | Close stale Jizza PRs #2, #6 to #10 | all | Shared | P2 | M0 | none | No open PR older than the release line | GitHub | S | Not started | |
+| T05 | Close stale Jizza PRs #2, #6 to #10 | all | Shared | P2 | M0 | none | No open PR older than the release line | GitHub | S | Done | #2, #6, #7, #8, #9, #10 closed 12 Dec 2026 (reopen any if wanted) |
 | T06 | Switch matrix in `application-prod.yml` (section 4 of the plan) | R2 | Shared | P0 | M0 | D3 | Prod profile sets each switch; off areas show nothing | Boot with prod profile | S | Not started | |
 | T07 | Personal journey Playwright test (8 steps, desktop and 390 px) | R3-R7 | Personal | P0 | M1 | T02 | Passes 3 runs in a row | CI | M | Not started | |
 | T08 | Organization journey test (12 steps, owner plus 2 members) | R8 | Org | P0 | M2 | T02 | Passes 3 runs in a row | CI | L | Not started | |
