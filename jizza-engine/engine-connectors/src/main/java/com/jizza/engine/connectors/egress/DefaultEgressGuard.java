@@ -49,6 +49,7 @@ public class DefaultEgressGuard implements EgressGuard {
   private final Lookup lookup;
   private final AtomicBoolean warned = new AtomicBoolean();
 
+  @org.springframework.beans.factory.annotation.Autowired
   public DefaultEgressGuard(ConnectorProperties props) {
     this(props, InetAddress::getAllByName);
   }
